@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Trash2, X, Loader2, ClipboardList, FileSearch, UploadCloud, ArrowRight, Eye,
-  Plus, ChevronDown, ChevronUp, CheckCircle2, FileText,
+  Plus, ChevronDown, CheckCircle2, FileText,
 } from 'lucide-react'
 import { cn, formatShortDate } from '../../lib/utils'
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
@@ -52,7 +52,6 @@ const PATH_EYEBROWS: Record<ReviewCreationPath, string> = {
 }
 
 const PAGE_SIZE = 25
-const DISCLOSURE_KEY = 'systematic_review_hide_disclosure'
 
 type SortBy = 'updated' | 'title' | 'created'
 
@@ -343,21 +342,10 @@ export default function SystematicReviewPage() {
   const [newReviewPath, setNewReviewPath] = useState<ReviewCreationPath | null>(null)
   const [pendingDelete, setPendingDelete] = useState<SystematicReview | null>(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const [disclosureOpen, setDisclosureOpen] = useState(() => {
-    try { return localStorage.getItem(DISCLOSURE_KEY) === 'true' } catch { return false }
-  })
   const [newReviewMenuOpen, setNewReviewMenuOpen] = useState(false)
   const newReviewMenuRef = useRef<HTMLDivElement>(null)
   const newReviewTriggerRef = useRef<HTMLButtonElement>(null)
   const menuItemRefs = useRef<(HTMLElement | null)[]>([])
-
-  const toggleDisclosure = () => {
-    setDisclosureOpen(open => {
-      const next = !open
-      try { localStorage.setItem(DISCLOSURE_KEY, String(next)) } catch { /* ignore */ }
-      return next
-    })
-  }
 
   const closeNewReviewMenu = (returnFocus: boolean) => {
     setNewReviewMenuOpen(false)
@@ -552,30 +540,6 @@ export default function SystematicReviewPage() {
           </div>
         )}
 
-
-        {/* ── What can you do here? ────────────────────────────────────────── */}
-        {hasAnyReviews && (
-          <div className="mb-5 border border-slate-200 rounded-xl overflow-hidden">
-            <button
-              onClick={toggleDisclosure}
-              aria-expanded={disclosureOpen}
-              className="flex items-center justify-between w-full px-4 py-2.5 text-left hover:bg-slate-50 transition-colors"
-            >
-              <span className="text-[12px] font-medium text-slate-600">What can you do here?</span>
-              {disclosureOpen ? <ChevronUp size={14} className="text-slate-400" /> : <ChevronDown size={14} className="text-slate-400" />}
-            </button>
-            {disclosureOpen && (
-              <div className="px-4 pb-3.5 pt-0.5 flex flex-col gap-2 border-t border-slate-100">
-                {PATH_OPTIONS.map(opt => (
-                  <p key={opt.path} className="text-[12px] text-slate-500 flex items-start gap-2">
-                    <span className="text-[var(--color-purple-text)] mt-0.5 shrink-0">{opt.icon}</span>
-                    <span><span className="font-medium text-slate-700">{opt.title}.</span> {opt.description}</span>
-                  </p>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* ── Empty state (no reviews at all yet) ──────────────────────────── */}
         {loaded && !hasAnyReviews && debouncedSearch === '' && (

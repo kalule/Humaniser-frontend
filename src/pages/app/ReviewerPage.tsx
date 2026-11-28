@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import {
-  Eye, FileText, Trash2, X, Plus, ChevronDown, ChevronUp, RotateCw, ScrollText, GraduationCap, FileSearch, ClipboardList,
+  Eye, FileText, Trash2, X, Plus, RotateCw, ScrollText, GraduationCap, FileSearch, ClipboardList,
 } from 'lucide-react'
 import { cn, formatShortDate } from '../../lib/utils'
 import { useReviewerStore } from '../../store/reviewerStore'
@@ -41,7 +41,6 @@ const TYPE_META: Record<ReviewType, { icon: React.ReactNode; label: string; desc
 const FILTER_VALUES: (ReviewType | 'all')[] = ['all', 'Proposal', 'Thesis', 'Manuscript', 'LiteratureReview']
 
 const PAGE_SIZE = 25
-const DISCLOSURE_KEY = 'reviewer_hide_disclosure'
 
 type SortBy = 'updated' | 'score' | 'title'
 
@@ -75,18 +74,8 @@ export default function ReviewerPage() {
   const [pendingDelete, setPendingDelete] = useState<DocumentReviewSummary | null>(null)
   const [visibleCount,  setVisibleCount]  = useState(PAGE_SIZE)
   const [pendingRuns,   setPendingRuns]   = useState<PendingRun[]>([])
-  const [disclosureOpen, setDisclosureOpen] = useState(() => {
-    try { return localStorage.getItem(DISCLOSURE_KEY) === 'true' } catch { return false }
-  })
   const newReviewTriggerRef = useRef<HTMLButtonElement>(null)
 
-  const toggleDisclosure = () => {
-    setDisclosureOpen(open => {
-      const next = !open
-      try { localStorage.setItem(DISCLOSURE_KEY, String(next)) } catch { /* ignore */ }
-      return next
-    })
-  }
 
   useEffect(() => {
     reviewerStore.loadReviews().catch(() => {})
@@ -220,30 +209,6 @@ export default function ReviewerPage() {
             <Plus size={14} /> New review
           </button>
         </div>
-
-        {/* ── What can you do here? ────────────────────────────────────────── */}
-        {hasAnyReviews && (
-          <div className="mb-5 border border-slate-200 rounded-xl overflow-hidden">
-            <button
-              onClick={toggleDisclosure}
-              aria-expanded={disclosureOpen}
-              className="flex items-center justify-between w-full px-4 py-2.5 text-left hover:bg-slate-50 transition-colors"
-            >
-              <span className="text-[12px] font-medium text-slate-600">What can you do here?</span>
-              {disclosureOpen ? <ChevronUp size={14} className="text-slate-400" /> : <ChevronDown size={14} className="text-slate-400" />}
-            </button>
-            {disclosureOpen && (
-              <div className="px-4 pb-3.5 pt-0.5 flex flex-col gap-2 border-t border-slate-100">
-                {(Object.keys(TYPE_META) as ReviewType[]).map(type => (
-                  <p key={type} className="text-[12px] text-slate-500 flex items-start gap-2">
-                    <span className="text-[var(--color-purple-text)] mt-0.5 shrink-0">{TYPE_META[type].icon}</span>
-                    <span><span className="font-medium text-slate-700">{TYPE_META[type].label}.</span> {TYPE_META[type].description}</span>
-                  </p>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* ── Empty state (no reviews at all yet) ──────────────────────────── */}
         {!hasAnyReviews && (
