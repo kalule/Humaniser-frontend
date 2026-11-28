@@ -73,11 +73,13 @@ export function ReviewStep({ review, onChanged }: { review: Review; onChanged: (
   const blocking = open.filter(i => i.severity === 'Blocking')
   const warnings = open.filter(i => i.severity === 'Warning')
   const ready = !!data?.readiness.ready && !running
+  // Server switch LiteratureReviewStudio:BlockExportOnIssues off: no readiness line, no issue lists.
+  const showIssues = data?.readiness.issuesShown !== false
 
   return (
     <div className="space-y-4">
       <Panel title="Check and export" id="lr-review" actions={<button type="button" onClick={() => void check()} disabled={busy || running} className={btn.secondary}><ShieldCheck size={16} aria-hidden /> Check the review</button>}>
-        {data ? <Notice tone={data.readiness.ready ? 'success' : 'warning'} role="status">{readinessText(data.readiness)}</Notice> : null}
+        {data && showIssues ? <Notice tone={data.readiness.ready ? 'success' : 'warning'} role="status">{readinessText(data.readiness)}</Notice> : null}
         <div className="mt-2 space-y-2">
           <RunBanner run={verify.run} label="Checking" />
           {isRunActive(repair.run) ? <RunBanner run={repair.run} label="Fixing" /> : null}
@@ -88,13 +90,13 @@ export function ReviewStep({ review, onChanged }: { review: Review; onChanged: (
           <button type="button" onClick={() => void download('docx')} disabled={!ready || busy} className={btn.secondary}><Download size={16} aria-hidden /> Word</button>
           <button type="button" onClick={() => void download('pdf')} disabled={!ready || busy} className={btn.secondary}><Download size={16} aria-hidden /> PDF</button>
         </div>
-        {!ready ? <p className="mt-2 text-[12px] text-slate-600">Export opens once nothing blocking is left and every section has been checked as it now reads.</p> : null}
+        {!ready && showIssues ? <p className="mt-2 text-[12px] text-slate-600">Export opens once nothing blocking is left and every section has been checked as it now reads.</p> : null}
         <p className="mt-2 text-[12px] text-slate-600">In the editor the text is yours to change; the studio's checks apply to what you export from here.</p>
       </Panel>
 
-      <IssueGroup title={`Blocking (${blocking.length})`} empty="Nothing blocking." issues={blocking} busy={busy || running} onFix={fix} onDismiss={dismiss} />
-      <IssueGroup title={`Warnings (${warnings.length})`} empty="No warnings." issues={warnings} busy={busy || running} onFix={fix} onDismiss={dismiss} />
-      {data && data.issues.some(i => i.status === 'Dismissed') ? (
+      {showIssues ? <IssueGroup title={`Blocking (${blocking.length})`} empty="Nothing blocking." issues={blocking} busy={busy || running} onFix={fix} onDismiss={dismiss} /> : null}
+      {showIssues ? <IssueGroup title={`Warnings (${warnings.length})`} empty="No warnings." issues={warnings} busy={busy || running} onFix={fix} onDismiss={dismiss} /> : null}
+      {showIssues && data && data.issues.some(i => i.status === 'Dismissed') ? (
         <Panel title="Dismissed" id="lr-dismissed">
           <ul className="space-y-1.5 text-[13px] text-slate-700">{data.issues.filter(i => i.status === 'Dismissed').map(i => <li key={i.id}>{i.message} <span className="text-slate-500">— your reason: {i.dismissReason}</span></li>)}</ul>
         </Panel>

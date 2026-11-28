@@ -137,7 +137,8 @@ export interface Issue {
   id: string; sectionCode: string | null; severity: 'Blocking' | 'Warning'; code: string; message: string; claimText: string | null; sourceIds: string[]
   status: 'Open' | 'Repaired' | 'Dismissed' | 'Stale'; repairAttempts: number; canDismiss: boolean; dismissReason: string | null; createdAt: string
 }
-export interface Readiness { ready: boolean; blockingOpen: number; warningsOpen: number; notDrafted: string[]; notVerified: string[] }
+/** issuesShown false (server LiteratureReviewStudio:BlockExportOnIssues off): the Review step hides the readiness line and the issue lists. */
+export interface Readiness { ready: boolean; blockingOpen: number; warningsOpen: number; notDrafted: string[]; notVerified: string[]; issuesShown?: boolean }
 export interface IssueList { issues: Issue[]; readiness: Readiness }
 
 // ── Steps ───────────────────────────────────────────────────────────────────────────────────────────────
