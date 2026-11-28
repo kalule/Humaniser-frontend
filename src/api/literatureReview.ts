@@ -2,6 +2,7 @@ import client from './client'
 import type {
   ApproveResult, BulkResult, BulkUndoResult, Coverage, Exclusion, Extraction, Gap, ImportResult, IssueList, Issue, Outline, OutlineSection, PoolSource,
   Landmark, Reason, Review, ReviewOptions, ReviewRun, ReviewSummary, ScopeAdvice, ScreeningItem, ScreeningList, Section, SourceCheck, Theme,
+  TypeRecommendation,
 } from '../lib/literatureReview'
 import type { ScreeningQuery } from '../lib/literatureReviewScreening'
 
@@ -13,6 +14,8 @@ export interface ScopeInput {
   question?: string; title?: string; academicLevel?: string; discipline?: string; reviewType?: string; citationStyle?: string
   targetWords?: number; yearFrom?: number | null; yearTo?: number | null; clearYearFrom?: boolean; clearYearTo?: boolean
   criteria?: { include: string[]; exclude: string[] }; currentStep?: number; revision?: number
+  /** Needed to change the type once an outline exists: the outline and drafts are rebuilt. */
+  confirmTypeChange?: boolean
 }
 
 export const literatureReviewApi = {
@@ -21,6 +24,7 @@ export const literatureReviewApi = {
   options: () => client.get<ReviewOptions>(`${base}/options`).then(data),
   list: () => client.get<ReviewSummary[]>(base).then(data),
   create: (input: ScopeInput) => client.post<Review>(base, input).then(data),
+  recommendType: (input: string) => client.post<TypeRecommendation>(`${base}/recommend-type`, { input }).then(data),
   get: (id: string) => client.get<Review>(`${base}/${id}`).then(data),
   update: (id: string, input: ScopeInput) => client.patch<Review>(`${base}/${id}`, input).then(data),
   remove: (id: string) => client.delete(`${base}/${id}`).then(() => undefined),

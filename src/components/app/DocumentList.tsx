@@ -23,6 +23,8 @@ export interface DocumentListEntry {
   icon: ReactNode
   iconClassName: string
   title: string
+  /** Hover text for the title when it should say more than the title (a review's full question). Defaults to the title. */
+  titleTooltip?: string
   // Compact single-line metadata, e.g. "9 Jul 2026 · MASTERS · APA7" — kept as
   // one scannable line rather than separate table columns, per the AI Thesis
   // + Proposal Studio UX audit.
@@ -105,7 +107,7 @@ function DocumentListRow({ entry }: { entry: DocumentListEntry }) {
 
       <div className="min-w-0 flex-1 basis-[180px]">
         <p
-          title={entry.title}
+          title={entry.titleTooltip ?? entry.title}
           className="min-w-0 text-[13px] font-semibold text-slate-800 group-hover:text-orange-600 transition-colors line-clamp-2 leading-snug"
         >
           {entry.title}

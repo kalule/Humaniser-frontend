@@ -13,8 +13,9 @@ import { ScreenStep } from '../../components/literatureReview/ScreenStep'
 import { ThemesStep } from '../../components/literatureReview/ThemesStep'
 import { DraftStep } from '../../components/literatureReview/DraftStep'
 import { ReviewStep } from '../../components/literatureReview/ReviewStep'
+import { NewReviewForm } from '../../components/literatureReview/NewReviewForm'
 import { Notice } from '../../components/literatureReview/ui'
-import { btn, inputClass } from '../../components/literatureReview/styles'
+import { btn } from '../../components/literatureReview/styles'
 import { MatrixListPanel } from './LiteratureMatrixPage'
 import {
   errorMessage, reachedStep, REVIEW_TYPE_LABELS, STATUS_LABELS, STEPS, stepIndex,
@@ -86,7 +87,9 @@ function ReviewList() {
     .filter(r => !search.trim() || `${r.title} ${r.question}`.toLowerCase().includes(search.trim().toLowerCase()))
     .map(r => ({
       id: r.id, icon: <BookOpenCheck size={18} aria-hidden />, iconClassName: 'bg-purple-tint text-purple-text', title: r.title,
-      metaLine: `${REVIEW_TYPE_LABELS[r.reviewType] ?? r.reviewType} · ${r.sourceCount} source${r.sourceCount === 1 ? '' : 's'} · Updated ${formatShortDate(r.updatedAt)}`,
+      titleTooltip: r.question && r.question !== r.title ? r.question : undefined,
+      badges: [{ label: REVIEW_TYPE_LABELS[r.reviewType] ?? r.reviewType, className: 'border-slate-200 bg-slate-50 text-slate-700' }],
+      metaLine: `${r.sourceCount} source${r.sourceCount === 1 ? '' : 's'} · Updated ${formatShortDate(r.updatedAt)}`,
       statusBadge: { label: STATUS_LABELS[r.status], className: r.status === 'Ready' ? 'bg-green-50 text-green-800' : 'bg-purple-tint text-purple-text', progressPct: r.progressPercent },
       onOpen: () => navigate(`/app/literature-review/${r.id}`),
       inlineActions: [],
@@ -102,11 +105,12 @@ function ReviewList() {
   if (list.state === 'error') return <Notice tone="error">{list.message} <button type="button" onClick={load} className={btn.link}>Try again</button></Notice>
   return (
     <>
-      <p className="mb-4 max-w-3xl text-[15px] text-slate-800">
-        Go from a research question to a checked literature review: find and screen sources, extract the evidence, find themes across studies, then draft with every claim tied to a source.
-        For a formal systematic review, use <Link to="/app/systematic-review" className={btn.link}>Systematic Review</Link>.
-      </p>
-      {creating ? <NewReviewForm onCancel={() => setCreating(false)} onCreated={r => navigate(`/app/literature-review/${r.id}`)} /> : null}
+      {creating ? <NewReviewForm onCancel={() => setCreating(false)} onCreated={r => navigate(`/app/literature-review/${r.id}`)} /> : (
+        <p className="mb-4 max-w-3xl text-[15px] text-slate-800">
+          Go from a research question to a checked literature review: find and screen sources, extract the evidence, find themes across studies, then draft with every claim tied to a source.
+          For a formal systematic review, use <Link to="/app/systematic-review" className={btn.link}>Systematic Review</Link>.
+        </p>
+      )}
       <DocumentList
         entries={entries}
         totalCount={list.state === 'ready' ? list.value.length : 0}
@@ -120,40 +124,6 @@ function ReviewList() {
       />
       {dialog}
     </>
-  )
-}
-
-function NewReviewForm({ onCreated, onCancel }: { onCreated: (r: Review) => void; onCancel: () => void }) {
-  const [question, setQuestion] = useState('')
-  const [reviewType, setReviewType] = useState('Thematic')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try { onCreated(await literatureReviewApi.create({ question, reviewType })) }
-    catch (err) { setError(errorMessage(err, 'The review could not be created.')) } finally { setBusy(false) }
-  }
-  return (
-    <form onSubmit={submit} className="mb-5 space-y-3 rounded-xl border border-slate-200 p-4" noValidate>
-      <div>
-        <label htmlFor="lr-new-question" className="block text-[14px] font-medium text-slate-900">Research question or topic</label>
-        <textarea id="lr-new-question" rows={2} value={question} maxLength={1000} onChange={e => setQuestion(e.target.value)} autoFocus
-          placeholder="For example: How does social media use relate to anxiety in adolescents?" className={inputClass + ' mt-1'} />
-      </div>
-      <div>
-        <label htmlFor="lr-new-type" className="block text-[14px] font-medium text-slate-900">Type of review</label>
-        <select id="lr-new-type" value={reviewType} onChange={e => setReviewType(e.target.value)} className={inputClass + ' mt-1 max-w-sm'}>
-          {Object.entries(REVIEW_TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </div>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="flex gap-2">
-        <button type="submit" disabled={busy} className={btn.primary}>{busy ? 'Creating…' : 'Create review'}</button>
-        <button type="button" onClick={onCancel} className={btn.secondary}>Cancel</button>
-      </div>
-    </form>
   )
 }
 

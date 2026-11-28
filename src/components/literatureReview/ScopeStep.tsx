@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Lightbulb, Plus, X } from 'lucide-react'
 import { literatureReviewApi, type ScopeInput } from '../../api/literatureReview'
 import {
-  cleanList, errorMessage, LEVEL_LABELS, REVIEW_TYPE_HINTS, REVIEW_TYPE_LABELS, STYLE_LABELS,
+  cleanList, errorMessage, LEVEL_LABELS, REVIEW_TYPE_HINTS, REVIEW_TYPE_LABELS, reviewTypeChoices, STYLE_LABELS,
   type Review, type ReviewOptions, type ScopeAdvice,
 } from '../../lib/literatureReview'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice, Panel } from './ui'
 import { btn, inputClass } from './styles'
 
@@ -19,6 +20,7 @@ const ASSESSMENT: Record<ScopeAdvice['assessment'], string> = {
 export function ScopeStep({ review, options, onSaved, onNext }: {
   review: Review; options: ReviewOptions; onSaved: (r: Review) => void; onNext: () => void
 }) {
+  const { confirm, dialog } = useConfirm()
   const [form, setForm] = useState({
     question: review.question, title: review.title, reviewType: review.reviewType, academicLevel: review.academicLevel,
     discipline: review.discipline ?? '', citationStyle: review.citationStyle, targetWords: String(review.targetWords),
@@ -33,10 +35,11 @@ export function ScopeStep({ review, options, onSaved, onNext }: {
   const [adviceError, setAdviceError] = useState<string | null>(null)
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
 
-  const save = async (andNext: boolean) => {
+  const save = async (andNext: boolean, confirmTypeChange = false) => {
     setBusy(true)
     setError(null)
     const input: ScopeInput = {
+      confirmTypeChange,
       question: form.question, title: form.title, reviewType: form.reviewType, academicLevel: form.academicLevel, discipline: form.discipline,
       citationStyle: form.citationStyle, targetWords: Number(form.targetWords) || undefined,
       yearFrom: form.yearFrom ? Number(form.yearFrom) : undefined, yearTo: form.yearTo ? Number(form.yearTo) : undefined,
@@ -49,6 +52,17 @@ export function ScopeStep({ review, options, onSaved, onNext }: {
       onSaved(saved)
       if (andNext) onNext()
     } catch (err) {
+      // The type shapes the outline and drafts; once they exist, changing it rebuilds them, so the student confirms first.
+      if ((err as { serverCode?: string }).serverCode === 'TYPE_CHANGE_NEEDS_CONFIRMATION') {
+        setBusy(false)
+        const ok = await confirm({
+          title: 'Change the type of review?',
+          message: `The outline will be rebuilt for a ${REVIEW_TYPE_LABELS[form.reviewType] ?? form.reviewType} review and the drafted sections will be written again. Your sources and themes are kept.`,
+          confirmLabel: 'Change type',
+        })
+        if (ok) return save(andNext, true)
+        return
+      }
       setError(errorMessage(err, 'Your changes could not be saved. Try again.'))
     } finally {
       setBusy(false)
@@ -85,7 +99,7 @@ export function ScopeStep({ review, options, onSaved, onNext }: {
           <fieldset>
             <legend className="text-[14px] font-medium text-slate-900">Type of review</legend>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {options.reviewTypes.map(t => (
+              {reviewTypeChoices(review.reviewType).filter(t => options.reviewTypes.includes(t)).map(t => (
                 <label key={t} className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2.5 text-[13px] has-[:checked]:border-purple-accent has-[:checked]:bg-purple-tint/40">
                   <input type="radio" name="lr-type" value={t} checked={form.reviewType === t} onChange={set('reviewType')} className="mt-0.5" />
                   <span><span className="font-semibold text-slate-900">{REVIEW_TYPE_LABELS[t] ?? t}</span><span className="block text-slate-700">{REVIEW_TYPE_HINTS[t]}</span></span>
@@ -156,6 +170,7 @@ export function ScopeStep({ review, options, onSaved, onNext }: {
           </div>
         ) : null}
       </Panel>
+      {dialog}
     </div>
   )
 }

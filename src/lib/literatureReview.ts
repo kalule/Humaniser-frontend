@@ -174,16 +174,53 @@ export const STATUS_LABELS: Record<ReviewStatus, string> = {
   Synthesising: 'Finding themes', Outlining: 'Outlining', Drafting: 'Drafting', Reviewing: 'Checking', Ready: 'Ready to export',
 }
 
+// Narrative and Thematic behave the same, so both read "Narrative (thematic)"; new reviews store Thematic.
 export const REVIEW_TYPE_LABELS: Record<string, string> = {
-  Narrative: 'Narrative', Thematic: 'Thematic', Scoping: 'Scoping', Critical: 'Critical', ThesisChapter: 'Thesis literature chapter',
+  Narrative: 'Narrative (thematic)', Thematic: 'Narrative (thematic)', Scoping: 'Scoping', Integrative: 'Integrative',
+  Critical: 'Critical', ThesisChapter: 'Thesis literature chapter',
 }
 
 export const REVIEW_TYPE_HINTS: Record<string, string> = {
-  Narrative: 'A broad, readable overview of what is known.',
-  Thematic: 'Organised around the themes the studies share.',
+  Narrative: 'Groups the studies into themes and compares what they found.',
+  Thematic: 'Groups the studies into themes and compares what they found.',
   Scoping: 'Maps what kinds of evidence exist and where it is thin.',
+  Integrative: 'Brings together quantitative, qualitative and conceptual studies.',
   Critical: 'Weighs the strength and limits of the evidence.',
   ThesisChapter: 'The literature chapter of a dissertation or thesis.',
+}
+
+/** The types offered for a new review. Critical stays readable on existing reviews but is no longer offered. */
+export const OFFERED_REVIEW_TYPES = ['Thematic', 'Scoping', 'Integrative', 'ThesisChapter'] as const
+
+/** The offered types, plus the review's own type when it is an older one, so it stays selected. */
+export function reviewTypeChoices(current?: string): string[] {
+  const offered: string[] = [...OFFERED_REVIEW_TYPES]
+  // An older Narrative review keeps its stored value under the shared "Narrative (thematic)" choice, so saving changes nothing.
+  if (current === 'Narrative') return offered.map(t => t === 'Thematic' ? 'Narrative' : t)
+  if (!current || offered.includes(current)) return offered
+  return [...offered, current]
+}
+
+/** POST /literature-reviews/recommend-type. RecommendedType "Systematic" means: use the Systematic Review module. */
+export interface TypeRecommendation {
+  recommendedType: 'Thematic' | 'Scoping' | 'Integrative' | 'Systematic'
+  confidenceLabel: 'High' | 'Medium' | 'Low'
+  reasonPlainLanguage: string
+  questionSuitability: 'topic' | 'question' | 'focused question'
+  suggestedQuestion: string | null
+  alternativeQuestion: string | null
+  alternativeType: string | null
+  alternativeCondition: string | null
+  whatItWillDo: string[]
+  caution: string | null
+  limitations: string[]
+  clarifyingQuestion: string | null
+  keywords: string[]
+  basis: 'rules' | 'rules+model'
+}
+
+export function typeLabel(type: string): string {
+  return type === 'Systematic' ? 'Systematic review' : REVIEW_TYPE_LABELS[type] ?? type
 }
 
 export const LEVEL_LABELS: Record<string, string> = { Undergraduate: 'Undergraduate', Masters: 'Masters', Doctoral: 'Doctoral (PhD)' }
