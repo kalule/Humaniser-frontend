@@ -304,6 +304,19 @@ export function describeCitation(hit: CitationHit & { text?: string }, surroundi
 }
 
 /**
+ * Which cited source of a grouped parenthetical citation ("(A, 2020; B, 2021)") sits at `offset`
+ * characters into the citation text: the number of ";" before it. -1 when the citation names one
+ * source only, so the card shows the whole citation.
+ */
+export function clauseIndexAt(hitText: string, offset: number): number {
+  if (!hitText.startsWith('(') || !hitText.includes(';')) return -1
+  const at = Math.max(0, Math.min(offset, hitText.length))
+  const count = hitText.slice(1, -1).split(';').map(c => c.trim()).filter(Boolean).length
+  const index = (hitText.slice(0, at).match(/;/g) ?? []).length
+  return Math.min(index, count - 1)
+}
+
+/**
  * The text that replaces one cited source with another, keeping the citation's form:
  * a parenthetical clause stays a clause inside the same brackets, a narrative citation
  * ("Klishi (2024)") stays narrative. Null when the style cannot be swapped this way (IEEE

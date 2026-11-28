@@ -81,6 +81,16 @@ describe('inline citations in the Document editor', () => {
     expect(screen.queryByRole('button', { name: /Swap citation/ })).toBeNull()
   })
 
+  it('shows only the pointed-at source of a grouped citation', async () => {
+    const { container } = renderEditor('Outages raise costs (Klishi, 2024; Nkohla, 2023).')
+    await waitFor(() => expect(container.querySelector('.dm-cite')).not.toBeNull())
+    // jsdom has no layout, so the pointer resolves to the start of the citation: the first source.
+    fireEvent.mouseOver(container.querySelector('.dm-cite')!)
+    const card = await screen.findByRole('group', { name: 'Citation details' })
+    expect(card.textContent).toContain('Title klishi')
+    expect(card.textContent).not.toContain('Title nkohla')
+  })
+
   it('closes on Escape', async () => {
     const { container } = renderEditor('Outages raise costs (Klishi, 2024).')
     await waitFor(() => expect(container.querySelector('.dm-cite')).not.toBeNull())

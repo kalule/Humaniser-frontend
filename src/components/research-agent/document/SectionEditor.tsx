@@ -9,9 +9,10 @@ import { paraphraseApi } from '../../../api/paraphrase'
 import { useSectionAutosave, type SaveFailure, type SaveState } from '../../../hooks/useSectionAutosave'
 import { sectionEditorExtensions, stripLeadingHeadingLines } from './sectionEditorExtensions'
 import {
-  describeCitation, findCitations, inTextCitationFor, removeCitationText, swapCitationText,
+  clauseIndexAt, describeCitation, findCitations, inTextCitationFor, removeCitationText, swapCitationText,
   type CitationCardEntry, type CitationContext,
 } from '../../../lib/citationCard'
+import type { EditorView } from '@tiptap/pm/view'
 import { CitationDecorations, citationAt, citationDecorationsKey, dirtyRanges, type CitationMeta, type LocatedCitation } from './citationDecorations'
 import { CitationCard } from './CitationCard'
 import { PendingCells } from './pendingCells'
@@ -41,7 +42,26 @@ export interface SectionEditorProps {
   citationsPending?: boolean
 }
 
-interface OpenCard { at: LocatedCitation; entries: CitationCardEntry[]; top: number; left: number; viaKeyboard: boolean }
+/** The document position under the pointer inside a citation mark; the mark's start when the browser cannot tell. */
+function pointerPos(view: EditorView, event: MouseEvent, el: Element): number {
+  const from = view.posAtDOM(el, 0)
+  const to = from + (el.textContent?.length ?? 0)
+  try {
+    const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
+    if (hit && hit.pos >= from && hit.pos <= to) return hit.pos
+  } catch { /* no layout: fall through */ }
+  return from + 1
+}
+
+/** Where the card opens: under the citation's line, at the pointer (a grouped citation can be long). */
+function anchorAt(el: Element, event: MouseEvent): { bottom: number; left: number } {
+  const rect = el.getBoundingClientRect()
+  const left = event.clientX > 0 ? Math.max(rect.left, event.clientX - 24) : rect.left
+  return { bottom: rect.bottom, left }
+}
+
+/** `firstEntry`: index of entries[0] among the citation's sources (a grouped citation shows only the one pointed at). */
+interface OpenCard { at: LocatedCitation; entries: CitationCardEntry[]; firstEntry: number; ctx: CitationContext; top: number; left: number; viaKeyboard: boolean }
 interface MenuAt { from: number; to: number; top: number; left: number }
 interface OpenSuggestion extends Suggestion { from: number; to: number; top: number; left: number }
 
@@ -98,6 +118,8 @@ export function SectionEditor({
   const citationRef = useRef<CitationContext>(citationCtx)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [card, setCard] = useState<OpenCard | null>(null)
+  const cardRef = useRef<OpenCard | null>(null)
+  cardRef.current = card
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [suggestion, setSuggestion] = useState<OpenSuggestion | null>(null)
   // Read by the editor's key handler, which is created once and would otherwise see stale state.
@@ -180,9 +202,17 @@ export function SectionEditor({
     const at = citationAt(editor.state.doc, pos, citationRef.current, dirtyRanges(editor.state))
     if (!at) return false
     const box = wrapper.getBoundingClientRect()
-    const entries = describeCitation({ from: 0, to: at.text.length, inner: at.inner, text: at.text }, at.surrounding, citationRef.current, at.dirty)
+    const all = describeCitation({ from: 0, to: at.text.length, inner: at.inner, text: at.text }, at.surrounding, citationRef.current, at.dirty)
+    // "(A, 2020; B, 2021)": show only the source under the pointer or caret, not the whole group.
+    const index = all.length > 1 ? clauseIndexAt(at.text, pos - at.from) : -1
+    const one = index >= 0 && index < all.length
+    const entries = one ? [all[index]] : all
+    const firstEntry = one ? index : 0
     cancelClose()
-    setCard({ at, entries, top: rect.bottom - box.top + 6, left: Math.max(0, Math.min(rect.left - box.left, box.width - 360)), viaKeyboard })
+    const open = cardRef.current
+    if (open && open.ctx === citationRef.current && open.at.from === at.from && open.at.text === at.text
+      && open.at.dirty === at.dirty && open.firstEntry === firstEntry && open.viaKeyboard === viaKeyboard) return true
+    setCard({ at, entries, firstEntry, ctx: citationRef.current, top: rect.bottom - box.top + 6, left: Math.max(0, Math.min(rect.left - box.left, box.width - 360)), viaKeyboard })
     return true
   }, [])
 
@@ -210,7 +240,14 @@ export function SectionEditor({
         mouseover: (view, event) => {
           const el = (event.target as HTMLElement | null)?.closest?.('.dm-cite')
           if (!el) return false
-          openCardAt(view.posAtDOM(el, 0) + 1, el.getBoundingClientRect(), false)
+          openCardAt(pointerPos(view, event, el), anchorAt(el, event), false)
+          return false
+        },
+        // Moving along a grouped citation ("(A, 2020; B, 2021)") switches the card to the source pointed at.
+        mousemove: (view, event) => {
+          const el = (event.target as HTMLElement | null)?.closest?.('.dm-cite')
+          if (!el || cardRef.current?.viaKeyboard) return false
+          openCardAt(pointerPos(view, event, el), anchorAt(el, event), false)
           return false
         },
         mouseout: (_view, event) => {
@@ -412,8 +449,8 @@ export function SectionEditor({
       <EditorContent editor={editor} className="dm-prose dm-editor" />
       {card && (
         <CitationCard entries={card.entries} swapTo={swapSources}
-          canSwap={editable && citationRef.current.style !== 'ieee'} onSwap={handleSwap}
-          onRemove={editable && removable ? handleRemove : undefined}
+          canSwap={editable && citationRef.current.style !== 'ieee'} onSwap={(i, source) => handleSwap(card.firstEntry + i, source)}
+          onRemove={editable && removable ? i => handleRemove(card.firstEntry + i) : undefined}
           onClose={() => { setCard(null); editorRef.current?.commands.focus() }}
           onPointerEnter={cancelClose} onPointerLeave={() => { if (!card.viaKeyboard) scheduleClose() }}
           style={{ top: card.top, left: card.left }} />

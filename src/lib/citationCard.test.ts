@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CitationFlag, FetchedLiterature } from '../types/research'
-import { describeCitation, findCitations, swapCitationText, type CitationContext } from './citationCard'
+import { clauseIndexAt, describeCitation, findCitations, swapCitationText, type CitationContext } from './citationCard'
 
 function lit(id: string, authors: string, year: number, extra: Partial<FetchedLiterature> = {}): FetchedLiterature {
   return { id, title: `Title ${id}`, authors, year, doi: `10.1/${id}`, harvardCitation: '', apaCitation: '', source: 'OpenAlex',
@@ -79,5 +79,19 @@ describe('source card (PR 10)', () => {
     const e = card(lit('klishi', 'Lindiwe Klishi', 2024, { hasFullText: true, isRetracted: true, qualityFlags: ['retracted', 'protocol', 'non_english_title'] }))
     expect(e.qualityFlags).toEqual(['Retracted', 'Protocol, not results', 'Non-English title'])
     expect(e.sourceExists).toBe(true)
+  })
+})
+
+describe('clauseIndexAt', () => {
+  const text = '(Arima et al., 2026; Green, 2016; Mafini, 2019)'
+  it('finds the source under an offset in a grouped citation', () => {
+    expect(clauseIndexAt(text, 0)).toBe(0)
+    expect(clauseIndexAt(text, text.indexOf('Green'))).toBe(1)
+    expect(clauseIndexAt(text, text.indexOf('Mafini') + 3)).toBe(2)
+    expect(clauseIndexAt(text, text.length)).toBe(2)
+  })
+  it('is -1 for a single-source or narrative citation', () => {
+    expect(clauseIndexAt('(Klishi, 2024)', 3)).toBe(-1)
+    expect(clauseIndexAt('Klishi (2024)', 3)).toBe(-1)
   })
 })

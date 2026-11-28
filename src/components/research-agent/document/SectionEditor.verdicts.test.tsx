@@ -102,9 +102,10 @@ describe('citation verdict dots', () => {
       const { container } = renderEditor('Outages raise costs (Klishi, 2024; Nkohla, 2023).')
       await waitFor(() => expect(container.querySelector('.dm-cite')).not.toBeNull())
       fireEvent.mouseOver(container.querySelector('.dm-cite')!)
-      fireEvent.click(await screen.findByRole('button', { name: 'Remove Nkohla, 2023 from this citation' }))
+      // The card shows the pointed-at source only (jsdom: the first one).
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Klishi, 2024 from this citation' }))
       await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
-      expect(saveSection).toHaveBeenLastCalledWith('p', '1.0', expect.stringContaining('Outages raise costs (Klishi, 2024).'))
+      expect(saveSection).toHaveBeenLastCalledWith('p', '1.0', expect.stringContaining('Outages raise costs (Nkohla, 2023).'))
     } finally {
       vi.useRealTimers()
     }
