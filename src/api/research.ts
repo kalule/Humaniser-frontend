@@ -294,7 +294,9 @@ export const researchApi = {
     unwrap(await client.post<Wrap<GenerationStatus>>(
       `/api/v1/research/projects/${projectId}/generate-autonomous`,
       { targetWordCount, autoRepairValidation },
-      { timeout: autoRepairValidation ? 45_000 : 20_000 },
+      // The server runs its readiness checks (evidence, gap dossier, corpus hash) before queueing the run; on a
+      // project with many included full-text sources that takes ~30s, so 20s reported a timeout for a run that started.
+      { timeout: 90_000 },
     )),
 
   getGenerationStatus: async (projectId: string): Promise<GenerationStatus> =>

@@ -69,8 +69,17 @@ export function useProposalRun(projectId: string, initial?: GenerationStatus | n
     busy.current = true
     setResuming(true)
     try {
-      const next = await useResearchStore.getState().generateAutonomous(projectId, targetWords)
-      setStatus(next)
+      const store = useResearchStore.getState()
+      try {
+        const next = await store.generateAutonomous(projectId, targetWords)
+        setStatus(next)
+      } catch (err) {
+        // A client timeout does not mean the server refused: it may still have started the run. Report the
+        // failure only when the run is not actually going.
+        const current = await store.getGenerationStatus(projectId).catch(() => null)
+        if (!current || !isRunActive(current)) throw err
+        setStatus(current)
+      }
       setRevision(v => v + 1)
     } finally {
       busy.current = false
