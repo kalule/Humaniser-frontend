@@ -319,6 +319,9 @@ export interface ScreeningCandidateFilters {
 
 export type SectionStatus = 'NotStarted' | 'Generating' | 'Draft' | 'Edited' | 'Approved'
 
+export type SectionImprovementState =
+  'Pending' | 'Running' | 'Applied' | 'SkippedEdited' | 'SkippedApproved' | 'Failed' | 'Interrupted'
+
 export interface ProjectSection {
   code:         string        // "1.0", "2.0", etc. — real identifier, always use for API calls
   // Reader-facing chapter label — usually equal to `code`, but diverges for proposal-stage
@@ -341,6 +344,9 @@ export interface ProjectSection {
   // few seconds later. Bounded server-side to a ~15min window past generation, so this never gets
   // stuck showing "pending" forever.
   citationsPendingVerification: boolean
+  // Background improvement of a first draft that was saved and opened at once (length, citation fixes, new sources and
+  // the full checks run afterwards). Null when none was queued. The section is open and editable whatever this says.
+  improvementState?: SectionImprovementState | null
   // Set when a background generation run fails after this section already flipped to
   // Generating — generate/regenerate now return as soon as the run is enqueued, long before a
   // failure could happen, so this (surfaced via the sections poll) is the only way the student

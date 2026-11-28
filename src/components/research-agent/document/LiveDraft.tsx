@@ -18,7 +18,9 @@ export function LiveDraftBody({ projectId, code }: { projectId: string; code: st
   const live = useLiveDraft(projectId, code)
   const checking = live.streamEnded
   const note = checking
-    ? 'Checking citations and claims. The section opens for review when this finishes.'
+    // The first draft is saved after quick checks and opens straight away; citation fixes and the full checks continue
+    // in the background (Research:BackgroundSectionImprovement). A draft that fails the quick checks takes longer.
+    ? 'Saving the draft. It opens for review as soon as it is saved; citations keep being improved after that.'
     : live.text ? 'The agent is writing this section.' : 'The agent is reading sources for this section.'
   return (
     <div>

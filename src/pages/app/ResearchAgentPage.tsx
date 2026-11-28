@@ -5313,6 +5313,7 @@ function ChapterWriterView({
                   bibliography={bibliography}
                   citationFlags={citationFlags}
                   citationsPendingVerification={activeSection.citationsPendingVerification}
+                  improvementState={activeSection.improvementState}
                   methodologyReviewAdvisory={activeSection.methodologyReviewAdvisory}
                   onContentChange={handleContentChange}
                   onSave={() => handleSave()}

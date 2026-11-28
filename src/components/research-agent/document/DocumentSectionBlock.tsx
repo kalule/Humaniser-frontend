@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, type RefObject } from 'react'
-import { AlertTriangle, ExternalLink, GitCompare, History, Loader2, Lock, SearchCheck, Square } from 'lucide-react'
+import { AlertTriangle, ExternalLink, GitCompare, History, Info, Loader2, Lock, SearchCheck, Square } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { sectionCheckLink } from '../../../lib/citationCheckView'
 import type { ProjectSection } from '../../../types/research'
@@ -12,6 +12,7 @@ import { SectionStatusChip } from './SectionStatusMark'
 import { SectionEditor } from './SectionEditor'
 import { LiveDraftBody, WritingChip } from './LiveDraft'
 import { countUncostedRows } from './pendingCells'
+import { APPROVE_WHILE_IMPROVING, IMPROVING_DETAIL, IMPROVING_LABEL, improvementNote, isImprovementActive } from '../../../lib/sectionImprovement'
 
 export interface DocumentSectionBlockProps {
   projectId:     string
@@ -90,6 +91,8 @@ function DocumentSectionBlockImpl({
   const review = status === 'needs_review' || status === 'stale' || status === 'edited_after_approval'
   const uncosted = hasBody ? countUncostedRows(section.content) : 0
   const blockedRewrite = !draft.allowed
+  const improving = hasBody && isImprovementActive(section.improvementState)
+  const outcome = hasBody ? improvementNote(section) : null
 
   return (
     <section
@@ -108,6 +111,13 @@ function DocumentSectionBlockImpl({
           {label}
         </h3>
         {status === 'writing' ? <WritingChip projectId={projectId} code={section.code} /> : <SectionStatusChip status={status} />}
+        {improving && (
+          <span className="inline-flex items-center gap-1 shrink-0 text-[11px] rounded-full px-2 py-0.5"
+            style={{ background: 'var(--surface-rail)', color: 'var(--text-secondary)', fontFamily: 'Inter, system-ui, sans-serif' }}
+            title={IMPROVING_DETAIL} aria-label={`${IMPROVING_LABEL}. ${IMPROVING_DETAIL}`}>
+            <Loader2 size={10} className="animate-spin" aria-hidden="true" /> {IMPROVING_LABEL}…
+          </span>
+        )}
         <div className="flex-1" />
         {status === 'writing' && (
           <button type="button" onClick={() => onStop(section.code)} disabled={isStopping}
@@ -173,6 +183,17 @@ function DocumentSectionBlockImpl({
             Review changes
           </button>
         </div>
+      )}
+
+      {outcome && (
+        <p className="m-0 mb-3 flex items-start gap-2 text-[13px] leading-[1.45] rounded-lg px-3 py-2 bg-white" role="status"
+          style={{ border: `1px solid ${outcome.tone === 'warning' ? 'var(--color-amber)' : 'var(--border-strong)'}`,
+            color: outcome.tone === 'warning' ? 'var(--color-amber-text)' : 'var(--text-secondary)', fontFamily: 'Inter, system-ui, sans-serif' }}>
+          {outcome.tone === 'warning'
+            ? <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+            : <Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" />}
+          <span>{outcome.text}</span>
+        </p>
       )}
 
       {hasBody && flags.length > 0 && (
@@ -271,6 +292,9 @@ function DocumentSectionBlockImpl({
               </button>
             )}
           </div>
+          {improving && (
+            <p className="m-0 mt-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>{APPROVE_WHILE_IMPROVING}</p>
+          )}
           {blockedRewrite && draft.reason && draft.blocker !== 'writing' && (
             <p className="m-0 mt-2 text-[12px]" style={{ color: 'var(--color-amber-text)' }}>Rewrite unavailable: {draft.reason}</p>
           )}
@@ -299,6 +323,8 @@ export const DocumentSectionBlock = memo(DocumentSectionBlockImpl, (a, b) =>
   && a.section.status === b.section.status
   && a.section.lockedBy === b.section.lockedBy
   && a.section.citationsPendingVerification === b.section.citationsPendingVerification
+  && a.section.improvementState === b.section.improvementState
+  && a.section.generatedAt === b.section.generatedAt
   && a.projectId === b.projectId
   && a.onDemoted === b.onDemoted && a.registerFlush === b.registerFlush
   && a.onDraft === b.onDraft && a.onStop === b.onStop && a.isStopping === b.isStopping && a.onDraftNow === b.onDraftNow

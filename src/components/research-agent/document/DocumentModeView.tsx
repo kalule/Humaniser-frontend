@@ -40,6 +40,7 @@ import { AbstractFormatToggle, FrameworkFigurePanel } from './FrameworkFigurePan
 import { BudgetCostEditor } from './BudgetCostEditor'
 import { BUDGET_COSTS_KEY, type BudgetCosts } from '../../../lib/budgetTable'
 import { ABSTRACT_FORMAT_KEY, FRAMEWORK_FIGURE_KEY } from '../../../types/frameworkFigure'
+import { isImprovementActive } from '../../../lib/sectionImprovement'
 import '../../../styles/research-agent-editor.css'
 import '../../../styles/research-document-mode.css'
 
@@ -362,7 +363,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
   }, [runStatus, sectionLabel, logActivity])
 
   // ── Data: citation flags for every section in one request, refreshed when sections change ──
-  const flagsKey = sections.map(s => `${s.code}:${s.status}:${s.generatedAt ?? ''}:${s.citationsPendingVerification}`).join('|')
+  const flagsKey = sections.map(s => `${s.code}:${s.status}:${s.generatedAt ?? ''}:${s.citationsPendingVerification}:${s.improvementState ?? ''}`).join('|')
   useEffect(() => {
     if (!sections.length) return
     let cancelled = false
@@ -423,8 +424,9 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
   }, [runSectionCheck, logActivity])
   const handleCheckCitationsCb = useCallback((code: string) => { void handleCheckCitations(code) }, [handleCheckCitations])
 
-  // Poll while anything is being written, so a run started here or in Guided lands in place.
-  const anyWriting = writing.length > 0
+  // Poll while anything is being written, so a run started here or in Guided lands in place, and while a saved draft is
+  // still being improved in the background, so the improved text and its flags appear without a refresh.
+  const anyWriting = writing.length > 0 || sections.some(s => isImprovementActive(s.improvementState))
   useEffect(() => {
     if (!anyWriting) return
     const poll = () => { useResearchStore.getState().loadSections(project.id).catch(() => {}) }

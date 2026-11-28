@@ -21,7 +21,8 @@ import {
 import { cn } from '../../lib/utils'
 import { CREDIT_COSTS } from '../../config/creditCosts'
 import { countBodyWords } from '../../lib/wordCount'
-import type { SectionStatus, CitationFixAction, CitationStyle, CitationFlag, FetchedLiterature } from '../../types/research'
+import type { SectionStatus, SectionImprovementState, CitationFixAction, CitationStyle, CitationFlag, FetchedLiterature } from '../../types/research'
+import { IMPROVING_DETAIL, IMPROVING_LABEL, isImprovementActive } from '../../lib/sectionImprovement'
 import type { ParsedReference } from '../../lib/citationFormat'
 import {
   scanTextForCitations, resolveHitAgainstLiterature, resolveIeeeHit, findFlagForHit,
@@ -63,6 +64,8 @@ interface DocumentSurfaceProps {
   // already run by the time this is ever true; only claim/journal/author mismatch flags can
   // still land after this clears.
   citationsPendingVerification?: boolean
+  /** Background improvement of a draft saved early (citation fixes, sources, length); the draft is open meanwhile. */
+  improvementState?: SectionImprovementState | null
   isUnderReferenced?: boolean
   citationTarget?: number
   resolvedCitationCount?: number
@@ -310,6 +313,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   bibliography,
   citationFlags,
   citationsPendingVerification,
+  improvementState,
   isUnderReferenced,
   citationTarget,
   resolvedCitationCount,
@@ -1010,7 +1014,11 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
               </span>
             )}
 
-            {citationsPendingVerification && (
+            {isImprovementActive(improvementState) ? (
+              <span className="flex items-center gap-1 text-[11px] text-slate-400" title={IMPROVING_DETAIL}>
+                <Loader2 size={10} className="animate-spin" /> {IMPROVING_LABEL}…
+              </span>
+            ) : citationsPendingVerification && (
               <span
                 className="flex items-center gap-1 text-[11px] text-slate-400"
                 title="Checking each citation's claim, journal, and authors against the real source — mismatches (if any) will appear as flags in a few seconds."

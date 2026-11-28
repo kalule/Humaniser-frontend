@@ -179,6 +179,25 @@ describe('DocumentModeView', () => {
     }
   })
 
+  it('a saved draft still being improved is open for review, says so, and can be approved without waiting', () => {
+    seed([section('1.0', 'Approved', 'Intro.'), section('1.2', 'Draft', 'Background first draft.', { improvementState: 'Running', generatedAt: new Date().toISOString(), citationsPendingVerification: true })])
+    renderView()
+    const region = sectionRegion('1.2')
+    expect(region.getByText('Ready for review')).toBeTruthy()
+    expect(region.getByText(/Improving citations/)).toBeTruthy()
+    expect(region.getByText(/Approving now keeps this draft as it is/)).toBeTruthy()
+    expect(region.getByRole('button', { name: 'Approve' })).toBeTruthy()
+    expect(region.getByText('Background first draft.').getAttribute('data-editable')).toBe('true')
+  })
+
+  it('says how a recent improvement ended and stops showing the improving mark', () => {
+    seed([section('1.0', 'Approved', 'Intro.'), section('1.2', 'Draft', 'My own edit.', { improvementState: 'SkippedEdited', generatedAt: new Date().toISOString() })])
+    renderView()
+    const region = sectionRegion('1.2')
+    expect(region.queryByText(/Improving citations/)).toBeNull()
+    expect(region.getByText(/You edited this section, so the automatic citation fixes were skipped/)).toBeTruthy()
+  })
+
   it('shows every section with a status that is not conveyed by colour alone', () => {
     renderView()
     expect(outline().getByText('1 approved · 1 to review · 2 to go')).toBeTruthy()
