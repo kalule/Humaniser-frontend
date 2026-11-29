@@ -40,6 +40,11 @@ export async function downloadSvgAsPng(
   scale = 2,
   background = '#ffffff',
 ): Promise<void> {
+  downloadBlob(await rasterizeSvg(svg, scale, background), filename)
+}
+
+/** The SVG as a PNG blob at `scale`x (shared by the PNG download, the Word figure and the export bundle). */
+export async function rasterizeSvg(svg: SVGSVGElement, scale = 2, background = '#ffffff'): Promise<Blob> {
   const { markup, width, height } = serializeSvg(svg)
   const img = new Image()
   img.decoding = 'async'
@@ -61,5 +66,15 @@ export async function downloadSvgAsPng(
 
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
   if (!blob) throw new Error('Could not encode the figure as PNG.')
-  downloadBlob(blob, filename)
+  return blob
+}
+
+/** Base64 (no data: prefix) of a blob, for posting an image to the server. */
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''))
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the image.'))
+    reader.readAsDataURL(blob)
+  })
 }

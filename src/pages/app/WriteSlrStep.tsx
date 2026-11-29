@@ -10,6 +10,9 @@ import type {
   ManuscriptSection, ManuscriptSectionKey, SystematicReviewDetail,
 } from '../../types/systematicReview'
 import type { ApiError } from '../../types'
+import { prismaApi, prismaUnreconciled, type PrismaUnreconciledDetails } from '../../api/prisma'
+import { prismaPngBase64 } from '../../components/prisma/prismaExport'
+import PrismaFlowDiagram from '../../components/app/PrismaFlowDiagram'
 
 interface WriteSlrStepProps {
   reviewId: string
@@ -181,6 +184,20 @@ export default function WriteSlrStep({ reviewId, detail, onSaved }: WriteSlrStep
   const [exportError, setExportError] = useState<string | null>(null)
   const [consistencyIssues, setConsistencyIssues] = useState<ManuscriptIssue[] | null>(null)
   const [readinessBlockers, setReadinessBlockers] = useState<ManuscriptBlocker[] | null>(null)
+  // PRISMA 2020 arithmetic gate: while the counts do not reconcile the server refuses to generate or export, and this says why.
+  const [prismaBlock, setPrismaBlock] = useState<PrismaUnreconciledDetails | null>(null)
+  const [showPrisma, setShowPrisma] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    prismaApi.flow(reviewId)
+      .then(f => {
+        if (cancelled) return
+        setPrismaBlock(f.reconciled ? null : { issues: f.issues.filter(i => i.severity === 'error').map(i => ({ rule: i.rule, boxId: i.boxId, message: i.message, fix: i.fix })) })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [reviewId, detail.manuscript?.generatedAt])
 
   const manuscript = detail.manuscript
   const hasManuscript = manuscript !== null && manuscript.sections.length > 0
@@ -204,7 +221,9 @@ export default function WriteSlrStep({ reviewId, detail, onSaved }: WriteSlrStep
       onSaved()
     } catch (err) {
       const blockers = extractReadinessBlockers(err)
-      if (blockers) setReadinessBlockers(blockers)
+      const prisma = prismaUnreconciled(err)
+      if (prisma) setPrismaBlock(prisma)
+      else if (blockers) setReadinessBlockers(blockers)
       else setGenerateError('Could not generate the manuscript. Please try again.')
     } finally {
       setGenerating(false)
@@ -221,7 +240,14 @@ export default function WriteSlrStep({ reviewId, detail, onSaved }: WriteSlrStep
     setConsistencyIssues(null)
     setExporting(true)
     try {
-      const blob = await store.exportManuscript(reviewId, acknowledgeConflicts)
+      // The PRISMA diagram goes into the manuscript as Figure 1, drawn from the same server counts as the Results text. If the
+      // figure cannot be drawn in this browser the manuscript is still exported, without it.
+      let figure: string | null = null
+      try {
+        const flow = await prismaApi.flow(reviewId)
+        if (flow.reconciled) figure = await prismaPngBase64(flow)
+      } catch { figure = null }
+      const blob = await prismaApi.manuscriptWithFigure(reviewId, figure, acknowledgeConflicts)
       const safeTitle = (detail.researchQuestion || 'systematic-review')
         .slice(0, 60)
         .replace(/[^\w\- ]/g, '')
@@ -229,7 +255,9 @@ export default function WriteSlrStep({ reviewId, detail, onSaved }: WriteSlrStep
       downloadBlob(blob, `${safeTitle || 'systematic-review'}.docx`)
     } catch (err) {
       const issues = extractConsistencyIssues(err)
-      if (issues) setConsistencyIssues(issues)
+      const prisma = prismaUnreconciled(err)
+      if (prisma) setPrismaBlock(prisma)
+      else if (issues) setConsistencyIssues(issues)
       else setExportError('Could not export the manuscript. Please try again.')
     } finally {
       setExporting(false)
@@ -263,6 +291,28 @@ export default function WriteSlrStep({ reviewId, detail, onSaved }: WriteSlrStep
     </div>
   ) : null
 
+  const prismaPanel = prismaBlock ? (
+    <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 mb-4 text-left">
+      <p className="text-[12px] font-semibold text-amber-900 mb-1.5">
+        The PRISMA counts don&apos;t reconcile, so the manuscript can&apos;t be generated or exported yet
+      </p>
+      <ul className="space-y-1 mb-2.5">
+        {(prismaBlock.issues.length > 0 ? prismaBlock.issues : [{ message: 'The study-selection counts do not add up.', fix: '', boxId: '', rule: '' }]).map((issue, i) => (
+          <li key={i} className="text-[11.5px] leading-relaxed text-amber-900">{issue.message} {issue.fix}</li>
+        ))}
+      </ul>
+      <p className="text-[11px] text-amber-800 mb-2.5">
+        The Methods and Results state these numbers, so they have to be right first. This cannot be overridden.
+      </p>
+      <button
+        onClick={() => setShowPrisma(true)}
+        className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 text-[11.5px] font-semibold transition-colors"
+      >
+        Open the PRISMA view
+      </button>
+    </div>
+  ) : null
+
   return (
     <div className="max-w-4xl px-6 py-6 pb-20">
       <div className="mb-6">
@@ -275,6 +325,7 @@ export default function WriteSlrStep({ reviewId, detail, onSaved }: WriteSlrStep
 
       {/* Rendered in BOTH branches: the readiness gate fires hardest on the very first generation,
           when there is no manuscript yet and the empty state is what's on screen. */}
+      {prismaPanel}
       {!hasManuscript && readinessPanel}
 
       {!hasManuscript ? (
@@ -390,6 +441,8 @@ export default function WriteSlrStep({ reviewId, detail, onSaved }: WriteSlrStep
           </div>
         </>
       )}
+
+      {showPrisma && <PrismaFlowDiagram reviewId={reviewId} onClose={() => setShowPrisma(false)} />}
 
       <AnimatePresence>
         {pendingRegenerateAll && (

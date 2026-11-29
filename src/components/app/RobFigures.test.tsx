@@ -5,6 +5,7 @@ import RobTrafficLightPlot from './RobTrafficLightPlot'
 import RobSummaryPlot from './RobSummaryPlot'
 import { PrismaFlowSvg } from './PrismaFlowDiagram'
 import { buildPrismaBoxes, layoutPrisma } from '../../lib/prismaLayout'
+import { prismaFlowFixture } from '../../test/prismaFixture'
 import type { RobFigureData } from '../../lib/robFigures'
 
 const data: RobFigureData = {
@@ -40,16 +41,10 @@ describe('risk of bias figures', () => {
   })
 
   it('renders the PRISMA flow as SVG boxes', () => {
-    const layout = layoutPrisma(buildPrismaBoxes({
-      retrieved: 10, retrievedBySource: { PubMed: 10 }, duplicatesRemovedByDoi: 1, duplicatesRemovedByTitle: 0,
-      excludedWithoutAbstract: 0, excludedByPublicationDate: 0, excludedByCitationThreshold: 0, readyForScreening: 9,
-      titleAbstractScreened: 9, titleAbstractIncluded: 4, titleAbstractExcluded: 5, titleAbstractNeedsManualReview: 0,
-      titleAbstractPending: 0, fullTextAssessed: 4, fullTextIncluded: 3, fullTextExcluded: 1, fullTextNeedsManualReview: 0,
-      fullTextPending: 0, fullTextNeedsPdf: 0,
-    }))
+    const layout = layoutPrisma(buildPrismaBoxes(prismaFlowFixture()))
     const { container } = render(<PrismaFlowSvg layout={layout} />)
     expect(container.querySelectorAll('[data-box]').length).toBe(9)
-    expect(container.textContent).toContain('Records identified from:')
+    expect(container.textContent).toContain('Records identified from databases and')
     expect(container.textContent).toContain('Identification')
     expect(container.textContent).toContain('Reports not retrieved')
   })

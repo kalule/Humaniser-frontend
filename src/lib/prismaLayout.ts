@@ -1,23 +1,16 @@
-import type { PrismaFlow } from '../types/systematicReview'
+import type { PrismaBoxData, PrismaFlowData } from '../types/prisma'
 import { estimateTextWidth, wrapText } from './svgText'
 
-// PRISMA 2020 flow diagram, "new systematic reviews which included searches of databases and
-// registers only" template, built from the review's PrismaFlow counts.
+// PRISMA 2020 flow diagram (Page et al., BMJ 2021;372:n71), "new systematic reviews which included searches of databases,
+// registers and other sources" template.
 //
-// Two steps, both pure so they can be tested without a DOM:
-//   1. buildPrismaBoxes: decide what each box SAYS, mapping API fields to PRISMA boxes. Nothing is
-//      invented: a PRISMA box the data has no field for says "not recorded".
+// Two pure steps, testable without a DOM:
+//   1. buildPrismaBoxes: decide what each box SAYS. It only formats the boxes the server computed (Prisma2020.cs): it does no
+//      arithmetic at all, so the figure cannot drift from the numbers table, the snapshots or the generated Methods/Results.
 //   2. layoutPrisma: decide where each box GOES, wrapping its text to the box width.
 
-/**
- * Fields the API (PrismaFlowDto) sends that the shared PrismaFlow type does not declare yet. All
- * optional: an older API simply omits them and the diagram says "not recorded".
- */
-export interface PrismaFlowExtended extends PrismaFlow {
-  fullTextNotRetrieved?: number
-  includedStudies?:      number | null
-  countsSource?:         string
-}
+/** The flow as the API returns it. Kept under its historical name for existing callers. */
+export type PrismaFlowExtended = PrismaFlowData
 
 export type PrismaLineKind = 'heading' | 'count' | 'detail' | 'muted'
 
@@ -26,216 +19,115 @@ export interface PrismaLine {
   kind: PrismaLineKind
 }
 
-export type PrismaBoxId =
-  | 'identified' | 'otherMethods' | 'removed'
-  | 'screened' | 'excluded'
-  | 'sought' | 'notRetrieved'
-  | 'assessed' | 'reportsExcluded'
-  | 'included'
+export type PrismaBoxId = string
 
 export interface PrismaBox {
-  id:    PrismaBoxId
-  lines: PrismaLine[]
+  id:      PrismaBoxId
+  lines:   PrismaLine[]
+  /** False when the stage has not been reached: drawn greyed, with "Not yet reached" instead of a number. */
+  reached: boolean
+  /** Accessible name, e.g. "Records screened: 1,284". */
+  label:   string
 }
+
+const BRANCH_IDS = ['identified', 'removed', 'screened', 'excluded', 'sought', 'notRetrieved', 'assessed', 'reportsExcluded'] as const
+type BranchId = (typeof BRANCH_IDS)[number]
+export type PrismaBranchBoxes = Record<BranchId, PrismaBox>
 
 export interface PrismaModel {
-  identified:      PrismaBox
-  removed:         PrismaBox
-  otherMethods:    PrismaBox | null
-  screened:        PrismaBox
-  excluded:        PrismaBox
-  sought:          PrismaBox
-  notRetrieved:    PrismaBox
-  assessed:        PrismaBox
-  reportsExcluded: PrismaBox
-  included:        PrismaBox
-  notes:           string[]
+  main:     PrismaBranchBoxes
+  /** Only when the review used other methods (citation searching, or legacy imported papers). */
+  other:    PrismaBranchBoxes | null
+  included: PrismaBox
+  notes:    string[]
 }
 
-/** Sources that are trial registers rather than bibliographic databases. */
-const REGISTER_SOURCES = new Set(['clinicaltrials.gov', 'ictrp', 'who ictrp', 'isrctn', 'eu ctr'])
-/** Citation chaining (backward/forward snowballing) lands imported papers under this source. */
-const SNOWBALL_SOURCE = 'snowball'
+export const NOT_REACHED = 'Not yet reached'
 
-export const NOT_RECORDED = 'not recorded'
+export const formatCount = (value: number) => value.toLocaleString('en-US')
+const n = (value: number) => `(n = ${formatCount(value)})`
+const otherId = (id: BranchId) => `other${id[0].toUpperCase()}${id.slice(1)}`
 
-const n = (value: number) => `(n = ${value.toLocaleString('en-US')})`
+/** Lines under a count that are not part of it (records still pending, unresolved) read as notes, not as sub-counts. */
+const ANNOTATION_KEYS = new Set(['pending', 'unresolved'])
 
-export interface IdentificationCounts {
-  databases:         number
-  registers:         number
-  otherMethods:      number
-  databaseSources:   [string, number][]
-  registerSources:   [string, number][]
+function sourceSuffix(flow: PrismaFlowData, source: string): string {
+  const log = flow.searchLog?.find(l => l.source === source)
+  if (!log) return ''
+  const parts: string[] = []
+  if (log.failedRuns > 0) parts.push(log.failedRuns === log.runs ? 'search failed' : `${log.failedRuns} of ${log.runs} searches failed`)
+  if (log.capped && log.cap) parts.push(`capped at ${formatCount(log.cap)} per search`)
+  return parts.length > 0 ? ` — ${parts.join('; ')}` : ''
 }
 
-/** Splits retrievedBySource into databases, registers and citation searching (other methods). */
-export function splitIdentification(flow: PrismaFlow): IdentificationCounts {
-  const entries = Object.entries(flow.retrievedBySource ?? {}).filter(([, count]) => count > 0)
-  const databaseSources: [string, number][] = []
-  const registerSources: [string, number][] = []
-  let otherMethods = 0
-  for (const [source, count] of entries) {
-    const key = source.trim().toLowerCase()
-    if (key === SNOWBALL_SOURCE) otherMethods += count
-    else if (REGISTER_SOURCES.has(key)) registerSources.push([source, count])
-    else databaseSources.push([source, count])
-  }
-  databaseSources.sort((a, b) => b[1] - a[1])
-  registerSources.sort((a, b) => b[1] - a[1])
-  const registers = registerSources.reduce((s, [, c]) => s + c, 0)
-  // Retrieved is the count of every imported paper, which is exactly what retrievedBySource
-  // groups, so databases is the remainder. Clamped in case an older API sent a partial breakdown.
-  const databases = Math.max(0, flow.retrieved - registers - otherMethods)
-  return { databases, registers, otherMethods, databaseSources, registerSources }
-}
+function boxFrom(flow: PrismaFlowData, data: PrismaBoxData | undefined, id: string): PrismaBox {
+  if (!data) return { id, lines: [{ text: NOT_REACHED, kind: 'muted' }], reached: false, label: `${id}: ${NOT_REACHED}` }
+  const reached = data.count !== null && data.count !== undefined
+  const lines: PrismaLine[] = []
+  const baseId = data.branch === 'other' ? `${id[5].toLowerCase()}${id.slice(6)}` : id
 
-export function buildPrismaBoxes(flow: PrismaFlowExtended): PrismaModel {
-  const id = splitIdentification(flow)
-  const notes: string[] = []
-
-  // ── Identification ─────────────────────────────────────────────────────────
-  const identifiedLines: PrismaLine[] = [
-    { text: 'Records identified from:', kind: 'heading' },
-    { text: `Databases ${n(id.databases)}`, kind: 'count' },
-    ...id.databaseSources.map(([src, c]): PrismaLine => ({ text: `${src} ${n(c)}`, kind: 'detail' })),
-    { text: `Registers ${n(id.registers)}`, kind: 'count' },
-    ...id.registerSources.map(([src, c]): PrismaLine => ({ text: `${src} ${n(c)}`, kind: 'detail' })),
-  ]
-
-  const duplicates = flow.duplicatesRemovedByDoi + flow.duplicatesRemovedByTitle
-  const otherReasons = flow.excludedWithoutAbstract + flow.excludedByPublicationDate + flow.excludedByCitationThreshold
-  const removedLines: PrismaLine[] = [
-    { text: 'Records removed before screening:', kind: 'heading' },
-    { text: `Duplicate records removed ${n(duplicates)}`, kind: 'count' },
-  ]
-  if (flow.duplicatesRemovedByDoi > 0 && flow.duplicatesRemovedByTitle > 0) {
-    removedLines.push(
-      { text: `By identifier (DOI, PubMed, OpenAlex) ${n(flow.duplicatesRemovedByDoi)}`, kind: 'detail' },
-      { text: `By title ${n(flow.duplicatesRemovedByTitle)}`, kind: 'detail' },
-    )
-  }
-  removedLines.push({ text: `Records removed for other reasons ${n(otherReasons)}`, kind: 'count' })
-  if (flow.excludedWithoutAbstract > 0) removedLines.push({ text: `No abstract ${n(flow.excludedWithoutAbstract)}`, kind: 'detail' })
-  if (flow.excludedByPublicationDate > 0) removedLines.push({ text: `Outside date range ${n(flow.excludedByPublicationDate)}`, kind: 'detail' })
-  if (flow.excludedByCitationThreshold > 0) removedLines.push({ text: `Below citation threshold ${n(flow.excludedByCitationThreshold)}`, kind: 'detail' })
-
-  // The stored deduplication run and the live pool can disagree when papers were fetched after
-  // deduplication last ran. Say so rather than letting the boxes silently fail to add up.
-  const expectedPool = flow.retrieved - duplicates - otherReasons
-  const unclassified = flow.readyForScreening - expectedPool
-  if (unclassified > 0) {
-    notes.push(`${unclassified.toLocaleString('en-US')} record(s) were added after deduplication last ran and have not been deduplicated yet.`)
-  }
-
-  const otherMethods: PrismaBox | null = id.otherMethods > 0
-    ? {
-        id: 'otherMethods',
-        lines: [
-          { text: 'Records identified from other methods:', kind: 'heading' },
-          { text: `Citation searching ${n(id.otherMethods)}`, kind: 'count' },
-        ],
-      }
-    : null
-  if (otherMethods) {
-    notes.push('Records from citation searching were deduplicated and screened together with database records, so the counts below combine both.')
-  }
-
-  // ── Screening: title/abstract ──────────────────────────────────────────────
-  // titleAbstractScreened is the POOL size (see PrismaFlowLogic); only pool minus pending was
-  // actually screened, so that is the number the "Records screened" box states.
-  const taPool = flow.titleAbstractScreened
-  const taScreened = Math.max(0, taPool - flow.titleAbstractPending)
-  const screenedLines: PrismaLine[] = [{ text: 'Records screened', kind: 'heading' }]
-  if (taPool === 0) {
-    screenedLines.push({ text: `${n(0)}`, kind: 'count' }, { text: 'Title/abstract screening not yet run', kind: 'muted' })
+  if (baseId === 'identified') {
+    lines.push({ text: `${data.label}:`, kind: 'heading' })
+    lines.push(reached ? { text: n(data.count!), kind: 'count' } : { text: NOT_REACHED, kind: 'muted' })
+    if (reached) for (const l of data.breakdown) lines.push({ text: `${l.label} ${n(l.count)}${sourceSuffix(flow, l.key)}`, kind: 'detail' })
+  } else if (baseId === 'removed') {
+    lines.push({ text: `${data.label}:`, kind: 'heading' })
+    lines.push(reached ? { text: n(data.count!), kind: 'count' } : { text: NOT_REACHED, kind: 'muted' })
+    if (reached) for (const l of data.breakdown) lines.push({ text: `${l.label} ${n(l.count)}`, kind: 'detail' })
   } else {
-    screenedLines.push({ text: n(taScreened), kind: 'count' })
-    if (flow.titleAbstractPending > 0) {
-      screenedLines.push(
-        { text: `Not yet screened ${n(flow.titleAbstractPending)}`, kind: 'muted' },
-        { text: `Screening pool ${n(taPool)}`, kind: 'muted' },
-      )
+    lines.push({ text: data.label, kind: 'heading' })
+    lines.push(reached ? { text: n(data.count!), kind: 'count' } : { text: NOT_REACHED, kind: 'muted' })
+    if (reached) {
+      for (const l of data.breakdown) {
+        lines.push({ text: `${l.label} ${n(l.count)}`, kind: ANNOTATION_KEYS.has(l.key) ? 'muted' : 'detail' })
+      }
     }
   }
+  const label = `${data.label}${data.branch === 'other' ? ' (other methods)' : ''}: ${reached ? formatCount(data.count!) : NOT_REACHED}`
+  return { id, lines, reached, label }
+}
 
-  const excludedLines: PrismaLine[] = [
-    { text: 'Records excluded', kind: 'heading' },
-    { text: n(flow.titleAbstractExcluded), kind: 'count' },
+function includedBox(data: PrismaBoxData | undefined): PrismaBox {
+  if (!data || data.count === null || data.count === undefined) {
+    return {
+      id: 'included', reached: false, label: `Studies included in review: ${NOT_REACHED}`,
+      lines: [{ text: 'Studies included in review', kind: 'heading' }, { text: NOT_REACHED, kind: 'muted' }],
+    }
+  }
+  const studies = data.studies ?? data.count
+  const lines: PrismaLine[] = [
+    { text: `Studies included in review ${n(studies)}`, kind: 'heading' },
+    { text: `Reports of included studies ${n(data.count)}`, kind: 'count' },
   ]
-  if (flow.titleAbstractNeedsManualReview > 0) {
-    excludedLines.push({ text: `Unresolved, awaiting manual review ${n(flow.titleAbstractNeedsManualReview)}`, kind: 'muted' })
+  for (const l of data.breakdown) lines.push({ text: `${l.label} ${n(l.count)}`, kind: 'detail' })
+  return {
+    id: 'included', reached: true, lines,
+    label: `Studies included in review: ${formatCount(studies)}, reports of included studies: ${formatCount(data.count)}`,
   }
+}
 
-  // ── Screening: full text ───────────────────────────────────────────────────
-  const ftPool = flow.fullTextAssessed
-  const soughtLines: PrismaLine[] = [
-    { text: 'Reports sought for retrieval', kind: 'heading' },
-    { text: n(ftPool), kind: 'count' },
-  ]
-  if (ftPool === 0 && flow.titleAbstractIncluded > 0) {
-    soughtLines.push({ text: `Full-text stage not yet run (${flow.titleAbstractIncluded.toLocaleString('en-US')} records included at title/abstract)`, kind: 'muted' })
-  }
+export function buildPrismaBoxes(flow: PrismaFlowData): PrismaModel {
+  const byId = new Map((flow.boxes ?? []).map(b => [b.id, b]))
+  const branch = (other: boolean) => Object.fromEntries(BRANCH_IDS.map(id => {
+    const key = other ? otherId(id) : id
+    return [id, boxFrom(flow, byId.get(key), key)]
+  })) as PrismaBranchBoxes
 
-  const notRetrieved = flow.fullTextNotRetrieved
-  const notRetrievedLines: PrismaLine[] = [{ text: 'Reports not retrieved', kind: 'heading' }]
-  if (notRetrieved === undefined) {
-    notRetrievedLines.push({ text: NOT_RECORDED, kind: 'muted' })
-  } else {
-    notRetrievedLines.push({ text: n(notRetrieved), kind: 'count' })
-  }
-  if (flow.fullTextNeedsPdf > 0) {
-    notRetrievedLines.push({ text: `Still awaiting full text (PDF) ${n(flow.fullTextNeedsPdf)}`, kind: 'muted' })
-  }
-
-  const ftAssessed = Math.max(0, ftPool - flow.fullTextPending - (notRetrieved ?? 0))
-  const assessedLines: PrismaLine[] = [
-    { text: 'Reports assessed for eligibility', kind: 'heading' },
-    { text: n(ftAssessed), kind: 'count' },
-  ]
-  if (flow.fullTextPending > 0) {
-    assessedLines.push({ text: `Not yet assessed ${n(flow.fullTextPending)}`, kind: 'muted' })
-  }
-
-  const reportsExcludedLines: PrismaLine[] = [
-    { text: 'Reports excluded', kind: 'heading' },
-    { text: n(flow.fullTextExcluded), kind: 'count' },
-  ]
-  if (flow.fullTextExcluded > 0) {
-    reportsExcludedLines.push({ text: `Reasons: ${NOT_RECORDED} in this export`, kind: 'muted' })
-  }
-  if (flow.fullTextNeedsManualReview > 0) {
-    reportsExcludedLines.push({ text: `Unresolved, awaiting manual review ${n(flow.fullTextNeedsManualReview)}`, kind: 'muted' })
-  }
-
-  // ── Included ───────────────────────────────────────────────────────────────
-  const includedLines: PrismaLine[] = []
-  if (flow.includedStudies !== undefined && flow.includedStudies !== null) {
-    includedLines.push(
-      { text: `Studies included in review ${n(flow.includedStudies)}`, kind: 'heading' },
-      { text: `Reports of included studies ${n(flow.fullTextIncluded)}`, kind: 'count' },
-    )
-  } else {
-    includedLines.push(
-      { text: `Studies included in review ${n(flow.fullTextIncluded)}`, kind: 'heading' },
-      { text: `Reports of included studies ${n(flow.fullTextIncluded)}`, kind: 'count' },
-      { text: 'Counted per report; distinct studies not recorded', kind: 'muted' },
-    )
-  }
+  const notes: string[] = []
+  if (!flow.complete && flow.reconciled) notes.push('Provisional: screening was not complete when these counts were generated.')
+  if (flow.searchLogIncomplete) notes.push('Per-database counts are records added to the review; raw hit counts were not recorded for these searches.')
 
   return {
-    identified:      { id: 'identified', lines: identifiedLines },
-    removed:         { id: 'removed', lines: removedLines },
-    otherMethods,
-    screened:        { id: 'screened', lines: screenedLines },
-    excluded:        { id: 'excluded', lines: excludedLines },
-    sought:          { id: 'sought', lines: soughtLines },
-    notRetrieved:    { id: 'notRetrieved', lines: notRetrievedLines },
-    assessed:        { id: 'assessed', lines: assessedLines },
-    reportsExcluded: { id: 'reportsExcluded', lines: reportsExcludedLines },
-    included:        { id: 'included', lines: includedLines },
+    main: branch(false),
+    other: flow.hasOtherMethods ? branch(true) : null,
+    included: includedBox(byId.get('included')),
     notes,
   }
+}
+
+/** Every box of the model in reading order (main branch, other branch, included). */
+export function modelBoxes(model: PrismaModel): PrismaBox[] {
+  return [...BRANCH_IDS.map(id => model.main[id]), ...(model.other ? BRANCH_IDS.map(id => model.other![id]) : []), model.included]
 }
 
 // ── Layout ───────────────────────────────────────────────────────────────────
@@ -264,12 +156,14 @@ export interface LaidOutLine {
 }
 
 export interface LaidOutBox {
-  id:     PrismaBoxId
-  x:      number
-  y:      number
-  width:  number
-  height: number
-  lines:  LaidOutLine[]
+  id:      PrismaBoxId
+  x:       number
+  y:       number
+  width:   number
+  height:  number
+  lines:   LaidOutLine[]
+  reached: boolean
+  label:   string
 }
 
 export interface PrismaArrow {
@@ -301,6 +195,7 @@ const SIDE_W = 300
 const COL_GAP = 56
 const ROW_GAP = 34
 const PHASE_SEP = 10
+const BRANCH_GAP = 40
 
 function wrapBox(box: PrismaBox, width: number, centred: boolean): { lines: Omit<LaidOutLine, 'x' | 'y'>[]; height: number } {
   const inner = width - PAD_X * 2
@@ -328,72 +223,83 @@ function place(box: PrismaBox, x: number, y: number, width: number, height: numb
     const indent = l.kind === 'detail' && !centred ? 12 : 0
     return { ...l, x: centred ? x + width / 2 : x + PAD_X + indent, y: baseline }
   })
-  return { id: box.id, x, y, width, height, lines }
+  return { id: box.id, x, y, width, height, lines, reached: box.reached, label: box.label }
 }
 
 export function layoutPrisma(model: PrismaModel): PrismaLayout {
   const mainX = MARGIN + PHASE_W + PHASE_GAP
   const sideX = mainX + MAIN_W + COL_GAP
-  const otherX = sideX + SIDE_W + COL_GAP
-  const width = (model.otherMethods ? otherX + MAIN_W : sideX + SIDE_W) + MARGIN
+  const otherX = sideX + SIDE_W + BRANCH_GAP
+  const otherSideX = otherX + MAIN_W + COL_GAP
+  const width = (model.other ? otherSideX + SIDE_W : sideX + SIDE_W) + MARGIN
 
   const boxes: LaidOutBox[] = []
   const arrows: PrismaArrow[] = []
   const rowSpans: { top: number; bottom: number }[] = []
 
-  type Row = { main: PrismaBox; side: PrismaBox | null; other?: PrismaBox | null }
-  const rows: Row[] = [
-    { main: model.identified, side: model.removed, other: model.otherMethods },
-    { main: model.screened, side: model.excluded },
-    { main: model.sought, side: model.notRetrieved },
-    { main: model.assessed, side: model.reportsExcluded },
-    { main: model.included, side: null },
-  ]
+  // Each row: main box + side box, and the same pair for the other-methods branch when it exists.
+  const pairs: [BranchId, BranchId][] = [['identified', 'removed'], ['screened', 'excluded'], ['sought', 'notRetrieved'], ['assessed', 'reportsExcluded']]
   // Identification | Screening (rows 1-3) | Included
   const phaseOfRow = [0, 1, 1, 1, 2]
   const phaseLabels = ['Identification', 'Screening', 'Included']
-  // A phase made of one row must still be tall enough for its rotated label.
   const minRowHeight = (i: number) => {
     const single = phaseOfRow.filter(p => p === phaseOfRow[i]).length === 1
     return single ? estimateTextWidth(phaseLabels[phaseOfRow[i]], PRISMA_FONT.phase, true) + 20 : 52
   }
 
   let y = MARGIN
-  const mainBoxes: LaidOutBox[] = []
-  rows.forEach((row, i) => {
+  const mainColumn: LaidOutBox[] = []
+  const otherColumn: LaidOutBox[] = []
+  pairs.forEach(([mainId, sideId], i) => {
     if (i > 0 && phaseOfRow[i] !== phaseOfRow[i - 1]) y += PHASE_SEP
-    const mainCentred = row.main.id !== 'identified'
-    const mw = wrapBox(row.main, MAIN_W, mainCentred)
-    const sw = row.side ? wrapBox(row.side, SIDE_W, false) : null
-    const ow = row.other ? wrapBox(row.other, MAIN_W, false) : null
-    // Main and side boxes in a row share a height so the connecting arrow meets both mid-edge.
-    const h = Math.max(mw.height, sw?.height ?? 0, ow?.height ?? 0, minRowHeight(i))
-    const main = place(row.main, mainX, y, MAIN_W, h, mw, mainCentred)
-    boxes.push(main)
-    mainBoxes.push(main)
-    if (row.side && sw) {
-      boxes.push(place(row.side, sideX, y, SIDE_W, h, sw, false))
-      arrows.push({ points: [[mainX + MAIN_W, y + h / 2], [sideX, y + h / 2]] })
+    const centred = i > 0
+    const items: { box: PrismaBox; x: number; w: number; centred: boolean; column?: LaidOutBox[]; side?: boolean }[] = [
+      { box: model.main[mainId], x: mainX, w: MAIN_W, centred, column: mainColumn },
+      { box: model.main[sideId], x: sideX, w: SIDE_W, centred: false, side: true },
+    ]
+    if (model.other) {
+      items.push(
+        { box: model.other[mainId], x: otherX, w: MAIN_W, centred, column: otherColumn },
+        { box: model.other[sideId], x: otherSideX, w: SIDE_W, centred: false, side: true },
+      )
     }
-    if (row.other && ow) {
-      boxes.push(place(row.other, otherX, y, MAIN_W, h, ow, false))
-    }
+    const wrapped = items.map(it => wrapBox(it.box, it.w, it.centred))
+    // Boxes in a row share a height so connecting arrows meet both mid-edge.
+    const h = Math.max(...wrapped.map(w => w.height), minRowHeight(i))
+    items.forEach((it, k) => {
+      const laid = place(it.box, it.x, y, it.w, h, wrapped[k], it.centred)
+      boxes.push(laid)
+      it.column?.push(laid)
+      if (it.side) arrows.push({ points: [[it.x - COL_GAP, y + h / 2], [it.x, y + h / 2]] })
+    })
     rowSpans.push({ top: y, bottom: y + h })
     y += h + ROW_GAP
   })
 
-  const midX = mainX + MAIN_W / 2
-  for (let i = 0; i < mainBoxes.length - 1; i++) {
-    const a = mainBoxes[i]
-    const b = mainBoxes[i + 1]
-    arrows.push({ points: [[midX, a.y + a.height], [midX, b.y]] })
+  // Included row.
+  y += PHASE_SEP
+  const iw = wrapBox(model.included, MAIN_W, true)
+  const ih = Math.max(iw.height, minRowHeight(4))
+  const included = place(model.included, mainX, y, MAIN_W, ih, iw, true)
+  boxes.push(included)
+  mainColumn.push(included)
+  rowSpans.push({ top: y, bottom: y + ih })
+  y += ih + ROW_GAP
+
+  const down = (column: LaidOutBox[]) => {
+    for (let i = 0; i < column.length - 1; i++) {
+      const a = column[i]
+      const b = column[i + 1]
+      arrows.push({ points: [[a.x + a.width / 2, a.y + a.height], [a.x + a.width / 2, b.y]] })
+    }
   }
-  if (model.otherMethods) {
-    // Other-methods records join the main flow in the gap below the identification row: down,
-    // across (through empty space beneath the "removed" box), and into "Records screened".
-    const other = boxes.find(b => b.id === 'otherMethods')!
-    const joinY = rowSpans[0].bottom + (rowSpans[1].top - rowSpans[0].bottom) / 2
-    arrows.push({ points: [[other.x + other.width / 2, other.y + other.height], [other.x + other.width / 2, joinY], [midX + 14, joinY], [midX + 14, rowSpans[1].top]] })
+  down(mainColumn)
+  if (model.other) {
+    down(otherColumn)
+    // Reports from other methods that pass full-text assessment join "Studies included in review".
+    const last = otherColumn[otherColumn.length - 1]
+    const midY = included.y + included.height / 2
+    arrows.push({ points: [[last.x + last.width / 2, last.y + last.height], [last.x + last.width / 2, midY], [included.x + included.width, midY]] })
   }
 
   const phases: PrismaPhase[] = phaseLabels.map((label, p) => {
@@ -417,4 +323,27 @@ export function layoutPrisma(model: PrismaModel): PrismaLayout {
   }
 
   return { width, height, boxes, arrows, phases, notes }
+}
+
+/**
+ * The box reached from `fromId` by an arrow key: the nearest box whose centre lies in that direction, preferring boxes in the
+ * same row or column. Lets keyboard users walk the diagram the way it reads.
+ */
+export function neighbourBox(layout: PrismaLayout, fromId: string, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): string | null {
+  const from = layout.boxes.find(b => b.id === fromId)
+  if (!from) return layout.boxes[0]?.id ?? null
+  const cx = (b: LaidOutBox) => b.x + b.width / 2
+  const cy = (b: LaidOutBox) => b.y + b.height / 2
+  let best: { id: string; score: number } | null = null
+  for (const b of layout.boxes) {
+    if (b.id === from.id) continue
+    const dx = cx(b) - cx(from)
+    const dy = cy(b) - cy(from)
+    const primary = key === 'ArrowRight' ? dx : key === 'ArrowLeft' ? -dx : key === 'ArrowDown' ? dy : -dy
+    const cross = key === 'ArrowRight' || key === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx)
+    if (primary <= 1) continue
+    const score = primary + cross * 2
+    if (!best || score < best.score) best = { id: b.id, score }
+  }
+  return best?.id ?? null
 }
