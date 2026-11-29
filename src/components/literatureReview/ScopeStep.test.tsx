@@ -322,4 +322,20 @@ describe('Suggestions', () => {
     expect((screen.getByLabelText('Research question or topic') as HTMLTextAreaElement).value).toBe('Q two?')
     expect(screen.queryByRole('region', { name: 'Question suggestions' })).toBeNull()
   })
+
+  it('saves the setting and key terms with the scope (country, sector, construct, outcome)', async () => {
+    api.update.mockClear()
+    const withCountries = { ...options, countries: ['Kenya', 'South Africa'] }
+    render(<MemoryRouter><ScopeStep review={base} options={withCountries} onSaved={() => {}} onNext={onNext} onBack={onBack} onSaveState={() => {}} /></MemoryRouter>)
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'South Africa' } })
+    fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'Public' } })
+    const construct = screen.getByLabelText(/What you are studying/)
+    fireEvent.change(construct, { target: { value: 'servant leadership' } })
+    fireEvent.keyDown(construct, { key: 'Enter' })
+    await flush(2000)
+    expect(api.update).toHaveBeenCalled()
+    const sent = api.update.mock.calls.at(-1)![1]
+    expect(sent.scope).toEqual({ countries: ['South Africa'], sector: 'Public', construct: ['servant leadership'], outcome: [] })
+  })
 })

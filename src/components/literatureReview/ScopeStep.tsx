@@ -61,6 +61,11 @@ export function ScopeStep({ review, options, onSaved, onNext, onBack, onSaveStat
   })
   const [include, setInclude] = useState<string[]>(review.criteria.include)
   const [exclude, setExclude] = useState<string[]>(review.criteria.exclude)
+  // The structured scope: where the review is about and what a relevant paper must mention. Empty means "read it from the question".
+  const [country, setCountry] = useState(review.scope?.countries?.[0] ?? '')
+  const [sector, setSector] = useState(review.scope?.sector ?? '')
+  const [construct, setConstruct] = useState<string[]>(review.scope?.construct ?? [])
+  const [outcome, setOutcome] = useState<string[]>(review.scope?.outcome ?? [])
   const [customLength, setCustomLength] = useState(!(TARGET_PRESETS as readonly number[]).includes(review.targetWords))
   const [advancedOpen, setAdvancedOpen] = useState(readAdvancedOpen)
   const [typeOpen, setTypeOpen] = useState(false)
@@ -93,6 +98,7 @@ export function ScopeStep({ review, options, onSaved, onNext, onBack, onSaveStat
     yearFrom: form.yearFrom ? Number(form.yearFrom) : undefined, yearTo: form.yearTo ? Number(form.yearTo) : undefined,
     clearYearFrom: !form.yearFrom, clearYearTo: !form.yearTo,
     criteria: { include: cleanList(include), exclude: cleanList(exclude) },
+    scope: { countries: country ? [country] : [], sector: sector || null, construct: cleanList(construct), outcome: cleanList(outcome) },
     ...(followTitle && form.question.trim() ? { title: autoTitle(form.question) } : {}),
   }
   const key = JSON.stringify(input)
@@ -263,7 +269,7 @@ export function ScopeStep({ review, options, onSaved, onNext, onBack, onSaveStat
       description={REVIEW_TYPE_HINTS[t]} badge={isRecommended(t) ? 'Recommended' : undefined} />
   )
 
-  const advancedCount = [form.discipline.trim(), form.yearFrom, form.yearTo, ...include, ...exclude].filter(Boolean).length
+  const advancedCount = [form.discipline.trim(), form.yearFrom, form.yearTo, country, sector, ...construct, ...outcome, ...include, ...exclude].filter(Boolean).length
   const lengthValue = customLength ? 'custom' : form.targetWords
   const showYearError = (which: 'from' | 'to', value: string) => (touched[which] || value.length >= 4) ? yearErrors[which] : undefined
 
@@ -410,6 +416,30 @@ export function ScopeStep({ review, options, onSaved, onNext, onBack, onSaveStat
                         )
                       })}
                     </div>
+                  </fieldset>
+
+                  <fieldset className="space-y-3">
+                    <legend className="text-[14px] font-medium text-slate-900">Setting and key terms <span className="font-normal text-slate-700">(optional)</span></legend>
+                    <p className="text-[13px] text-slate-700">Say where the review is about and what a relevant paper must mention. The review then checks that sources come from that setting and mention these terms. Left empty, it reads your question.</p>
+                    <div className="grid gap-3 sm:max-w-md sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="lr-country" className="block text-[13px] text-slate-800">Country</label>
+                        <select id="lr-country" value={country} onChange={e => setCountry(e.target.value)} className={inputClass + ' mt-1'}>
+                          <option value="">From my question</option>
+                          {(options.countries ?? []).map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="lr-sector" className="block text-[13px] text-slate-800">Sector</label>
+                        <select id="lr-sector" value={sector} onChange={e => setSector(e.target.value)} className={inputClass + ' mt-1'}>
+                          <option value="">Any or from my question</option>
+                          <option value="Public">Public sector</option>
+                          <option value="Private">Private sector</option>
+                        </select>
+                      </div>
+                    </div>
+                    <CriteriaList id="lr-construct" label="What you are studying" items={construct} onChange={setConstruct} placeholder="For example: servant leadership" examples={[]} />
+                    <CriteriaList id="lr-outcome" label="The outcome" items={outcome} onChange={setOutcome} placeholder="For example: employee productivity" examples={[]} />
                   </fieldset>
 
                   <CriteriaList id="lr-include" label="Include studies that…" items={include} onChange={setInclude} placeholder="Type a criterion and press Enter" examples={INCLUDE_EXAMPLES} />

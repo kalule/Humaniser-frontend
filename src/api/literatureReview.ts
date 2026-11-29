@@ -14,6 +14,7 @@ export interface ScopeInput {
   question?: string; title?: string; academicLevel?: string; discipline?: string; reviewType?: string; citationStyle?: string
   targetWords?: number; yearFrom?: number | null; yearTo?: number | null; clearYearFrom?: boolean; clearYearTo?: boolean
   criteria?: { include: string[]; exclude: string[] }; currentStep?: number; revision?: number
+  scope?: { countries: string[]; sector: string | null; construct: string[]; outcome: string[] }
   /** Needed to change the type once an outline exists: the outline and drafts are rebuilt. */
   confirmTypeChange?: boolean
 }

@@ -14,9 +14,14 @@ export interface Review extends ReviewSummary {
   academicLevel: string; discipline: string | null; citationStyle: string; targetWords: number
   yearFrom: number | null; yearTo: number | null; criteria: ReviewCriteria
   researchProjectId: string; literatureMatrixId: string | null; revision: number
+  /** The structured scope (setting and terms). Empty fields fall back to what the question says. */
+  scope?: ReviewScope | null
 }
 
-export interface ReviewOptions { reviewTypes: string[]; academicLevels: string[]; citationStyles: string[]; minTargetWords: number; maxTargetWords: number }
+/** Countries and sector the review is about, and the construct and outcome terms a relevant paper must carry. All optional. */
+export interface ReviewScope { countries: string[]; sector: string | null; construct: string[]; outcome: string[] }
+
+export interface ReviewOptions { reviewTypes: string[]; academicLevels: string[]; citationStyles: string[]; minTargetWords: number; maxTargetWords: number; countries?: string[] }
 
 /** Source gate (server flag LiteratureReviewStudio:SourceGate). enabled=false while it is off: show nothing. */
 export interface SourceCheck {
