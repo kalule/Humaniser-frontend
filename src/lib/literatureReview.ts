@@ -170,8 +170,16 @@ export function reachedStep(status: ReviewStatus): number {
   }
 }
 
+/** 1-based workflow step the review has reached, for "Step 3 of 6". */
+export function stepNumber(status: ReviewStatus): number { return reachedStep(status) + 1 }
+
+export type ReviewFilter = 'all' | 'progress' | 'ready'
+export function matchesReviewFilter(status: ReviewStatus, filter: ReviewFilter): boolean {
+  return filter === 'all' || (filter === 'ready' ? status === 'Ready' : status !== 'Ready')
+}
+
 export const STATUS_LABELS: Record<ReviewStatus, string> = {
-  Scoping: 'Scoping', Gathering: 'Gathering sources', Screening: 'Screening', Extracting: 'Extracting evidence',
+  Scoping: 'Setting scope', Gathering: 'Gathering sources', Screening: 'Screening', Extracting: 'Extracting evidence',
   Synthesising: 'Finding themes', Outlining: 'Outlining', Drafting: 'Drafting', Reviewing: 'Checking', Ready: 'Ready to export',
 }
 
@@ -403,4 +411,30 @@ export function importSummary(r: ImportResult): string {
   let text = parts.join(', ') + '.'
   if (r.withoutAbstract.length) text += ` Left out because they hold details only, no abstract: ${r.withoutAbstract.join('; ')}.`
   return text
+}
+
+const STOP_WORDS = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'and', 'or', 'to', 'for', 'with', 'between', 'among', 'how', 'what', 'do', 'does', 'is', 'are', 'by', 'at', 'from'])
+
+function reviewTokens(text: string): string[] {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(t => t.length > 1 && !STOP_WORDS.has(t))
+}
+
+/**
+ * An existing review that is the same topic or question (normalised text equal, or word overlap of at least 0.8 both ways round),
+ * so the form can ask before creating a near-duplicate. Null when nothing is close.
+ */
+export function findSimilarReview(text: string, reviews: ReviewSummary[]): ReviewSummary | null {
+  const a = reviewTokens(text)
+  if (a.length < 3) return null
+  const setA = new Set(a)
+  for (const r of reviews) {
+    for (const candidate of [r.question, r.title]) {
+      const b = reviewTokens(candidate ?? '')
+      if (b.length === 0) continue
+      const setB = new Set(b)
+      const shared = [...setA].filter(t => setB.has(t)).length
+      if (shared / setA.size >= 0.8 && shared / setB.size >= 0.8) return r
+    }
+  }
+  return null
 }

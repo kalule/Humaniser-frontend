@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { BookOpenCheck, Plus, Trash2 } from 'lucide-react'
+import { BookOpenCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import { literatureReviewApi } from '../../api/literatureReview'
 import { ComingSoon } from '../../components/app/ToolGate'
 import { DocumentList, type DocumentListEntry } from '../../components/app/DocumentList'
 import { useConfirm } from '../../components/ui/ConfirmDialog'
 import { Skeleton } from '../../components/ui/Skeleton'
+import { Modal } from '../../components/ui/Modal'
+import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { StudioStepRail } from '../../components/literatureReview/StudioStepRail'
-import { ScopeStep } from '../../components/literatureReview/ScopeStep'
+import { SaveIndicator, ScopeStep, type ScopeSaveState } from '../../components/literatureReview/ScopeStep'
 import { SourcesStep } from '../../components/literatureReview/SourcesStep'
 import { ScreenStep } from '../../components/literatureReview/ScreenStep'
 import { ThemesStep } from '../../components/literatureReview/ThemesStep'
@@ -15,11 +17,11 @@ import { DraftStep } from '../../components/literatureReview/DraftStep'
 import { ReviewStep } from '../../components/literatureReview/ReviewStep'
 import { NewReviewForm } from '../../components/literatureReview/NewReviewForm'
 import { Notice } from '../../components/literatureReview/ui'
-import { btn } from '../../components/literatureReview/styles'
+import { btn, inputClass } from '../../components/literatureReview/styles'
 import { MatrixListPanel } from './LiteratureMatrixPage'
 import {
-  errorMessage, reachedStep, REVIEW_TYPE_LABELS, STATUS_LABELS, STEPS, stepIndex,
-  type Review, type ReviewOptions, type ReviewSummary,
+  errorMessage, matchesReviewFilter, reachedStep, REVIEW_TYPE_LABELS, STATUS_LABELS, STEPS, stepIndex, stepNumber,
+  type Review, type ReviewFilter, type ReviewOptions, type ReviewSummary,
 } from '../../lib/literatureReview'
 import { cn, formatShortDate } from '../../lib/utils'
 
@@ -72,58 +74,126 @@ function ListRoute() {
   )
 }
 
+const FILTER_OPTIONS: readonly { value: ReviewFilter; label: string }[] = [
+  { value: 'all', label: 'All' }, { value: 'progress', label: 'In progress' }, { value: 'ready', label: 'Ready' },
+]
+
 function ReviewList() {
   const navigate = useNavigate()
   const { confirm, dialog } = useConfirm()
   const [list, setList] = useState<Load<ReviewSummary[]>>({ state: 'loading' })
   const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<ReviewFilter>('all')
   const [creating, setCreating] = useState(false)
+  const [renaming, setRenaming] = useState<ReviewSummary | null>(null)
   const load = useCallback(() => {
     literatureReviewApi.list().then(value => setList({ state: 'ready', value })).catch(e => setList({ state: 'error', message: errorMessage(e, 'Your reviews could not be loaded.') }))
   }, [])
   useEffect(load, [load])
 
+  const open = useCallback((r: ReviewSummary, step?: string) => navigate(`/app/literature-review/${r.id}${step ? `?step=${step}` : ''}`), [navigate])
+
   const entries: DocumentListEntry[] = useMemo(() => list.state !== 'ready' ? [] : list.value
+    .filter(r => matchesReviewFilter(r.status, filter))
     .filter(r => !search.trim() || `${r.title} ${r.question}`.toLowerCase().includes(search.trim().toLowerCase()))
-    .map(r => ({
-      id: r.id, icon: <BookOpenCheck size={18} aria-hidden />, iconClassName: 'bg-purple-tint text-purple-text', title: r.title,
-      titleTooltip: r.question && r.question !== r.title ? r.question : undefined,
-      badges: [{ label: REVIEW_TYPE_LABELS[r.reviewType] ?? r.reviewType, className: 'border-slate-200 bg-slate-50 text-slate-700' }],
-      metaLine: `${r.sourceCount} source${r.sourceCount === 1 ? '' : 's'} · Updated ${formatShortDate(r.updatedAt)}`,
-      statusBadge: { label: STATUS_LABELS[r.status], className: r.status === 'Ready' ? 'bg-green-50 text-green-800' : 'bg-purple-tint text-purple-text', progressPct: r.progressPercent },
-      onOpen: () => navigate(`/app/literature-review/${r.id}`),
-      inlineActions: [],
-      overflowActions: [{
-        key: 'delete', icon: <Trash2 size={14} aria-hidden />, label: 'Delete', onClick: async () => {
-          if (!(await confirm({ title: 'Delete this review?', message: 'Its themes and drafts are deleted. Your saved sources are not touched.', confirmLabel: 'Delete', tone: 'danger' }))) return
-          try { await literatureReviewApi.remove(r.id); load() } catch (e) { setList({ state: 'error', message: errorMessage(e, 'The review could not be deleted.') }) }
+    .map(r => {
+      const ready = r.status === 'Ready'
+      return {
+        id: r.id, icon: <BookOpenCheck size={18} aria-hidden />, iconClassName: 'bg-purple-tint text-purple-text', title: r.title,
+        titleTooltip: r.question && r.question !== r.title ? r.question : undefined,
+        // One muted tag: the review type. The stage is only ever the status pill.
+        badges: [{ label: REVIEW_TYPE_LABELS[r.reviewType] ?? r.reviewType, className: 'border-slate-200 bg-slate-50 text-slate-700' }],
+        metaLine: `${r.sourceCount} source${r.sourceCount === 1 ? '' : 's'} · Updated ${formatShortDate(r.updatedAt)}`,
+        statusBadge: {
+          label: STATUS_LABELS[r.status], className: ready ? 'bg-green-50 text-green-900' : 'bg-purple-tint text-purple-text',
+          progressLabel: ready ? undefined : `Step ${stepNumber(r.status)} of ${STEPS.length}`,
         },
-      }],
-    })), [list, search, navigate, confirm, load])
+        primaryAction: ready ? { label: 'Export', onClick: () => open(r, 'review') } : { label: 'Continue', onClick: () => open(r) },
+        onOpen: () => open(r),
+        inlineActions: [],
+        overflowActions: [
+          { key: 'rename', icon: <Pencil size={14} aria-hidden />, label: 'Rename', destructive: false, onClick: () => setRenaming(r) },
+          {
+            key: 'delete', icon: <Trash2 size={14} aria-hidden />, label: 'Delete', onClick: async () => {
+              if (!(await confirm({ title: 'Delete this review?', message: 'Its themes and drafts are deleted. Your saved sources are not touched.', confirmLabel: 'Delete', tone: 'danger' }))) return
+              try { await literatureReviewApi.remove(r.id); load() } catch (e) { setList({ state: 'error', message: errorMessage(e, 'The review could not be deleted.') }) }
+            },
+          },
+        ],
+      }
+    }), [list, search, filter, open, confirm, load])
 
   if (list.state === 'loading') return <Skeleton lines={6} tone="light" />
   if (list.state === 'error') return <Notice tone="error">{list.message} <button type="button" onClick={load} className={btn.link}>Try again</button></Notice>
+  if (list.state !== 'ready') return null
+
+  const reviews = list.value
+  const none = reviews.length === 0
+  // With no reviews the form is the page; otherwise the list comes first and the form opens on request.
+  const formOpen = none || creating
   return (
     <>
-      {creating ? <NewReviewForm onCancel={() => setCreating(false)} onCreated={r => navigate(`/app/literature-review/${r.id}`)} /> : (
+      {formOpen ? (
+        <NewReviewForm
+          existing={reviews}
+          onOpenExisting={r => open(r)}
+          onCancel={none ? undefined : () => setCreating(false)}
+          onCreated={r => { setCreating(false); navigate(`/app/literature-review/${r.id}`) }}
+        />
+      ) : (
         <p className="mb-4 max-w-3xl text-[15px] text-slate-800">
           Go from a research question to a checked literature review: find and screen sources, extract the evidence, find themes across studies, then draft with every claim tied to a source.
           For a formal systematic review, use <Link to="/app/systematic-review" className={btn.link}>Systematic Review</Link>.
         </p>
       )}
-      <DocumentList
-        entries={entries}
-        totalCount={list.state === 'ready' ? list.value.length : 0}
-        search={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search reviews…"
-        headerRight={creating ? null : <button type="button" onClick={() => setCreating(true)} className={btn.primary}><Plus size={16} aria-hidden /> New literature review</button>}
-        emptyIcon={<BookOpenCheck size={22} aria-hidden />}
-        emptyTitle="No literature reviews yet"
-        emptySubtitle="Start one from a research question."
-      />
+      {none ? null : (
+        <DocumentList
+          entries={entries}
+          totalCount={reviews.length}
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search reviews…"
+          filterBar={<SegmentedControl<ReviewFilter> options={FILTER_OPTIONS} value={filter} onChange={setFilter} ariaLabel="Filter reviews by status" className="w-72" />}
+          filteredEmpty={filter !== 'all'}
+          noMatchTitle="No reviews match"
+          noMatchSubtitle="Try another status or clear the search."
+          headerRight={creating ? null : <button type="button" onClick={() => setCreating(true)} className={btn.primary}><Plus size={16} aria-hidden /> New literature review</button>}
+          emptyIcon={<BookOpenCheck size={22} aria-hidden />}
+          emptyTitle="No literature reviews yet"
+          emptySubtitle="Start one from a research question."
+        />
+      )}
+      {renaming ? <RenameDialog review={renaming} onClose={() => setRenaming(null)} onSaved={() => { setRenaming(null); load() }} /> : null}
       {dialog}
     </>
+  )
+}
+
+function RenameDialog({ review, onClose, onSaved }: { review: ReviewSummary; onClose: () => void; onSaved: () => void }) {
+  const [title, setTitle] = useState(review.title)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!title.trim()) { setError('Enter a title.'); return }
+    setBusy(true)
+    try { await literatureReviewApi.update(review.id, { title: title.trim() }); onSaved() }
+    catch (err) { setError(errorMessage(err, 'The review could not be renamed.')); setBusy(false) }
+  }
+  return (
+    <Modal isOpen onClose={onClose} title="Rename review" size="md">
+      <form onSubmit={save} className="space-y-3">
+        <div>
+          <label htmlFor="lr-rename" className="block text-[14px] font-medium text-slate-900">Title</label>
+          <input id="lr-rename" autoFocus value={title} maxLength={300} onChange={e => { setTitle(e.target.value); setError(null) }} className={inputClass + ' mt-1'} />
+        </div>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <div className="flex gap-2">
+          <button type="submit" disabled={busy} className={btn.primary}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" onClick={onClose} className={btn.secondary}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -134,6 +204,10 @@ function Workspace({ id }: { id: string }) {
   const enabled = useAvailability()
   const [review, setReview] = useState<Load<Review>>({ state: 'loading' })
   const [options, setOptions] = useState<ReviewOptions | null>(null)
+  const [saveState, setSaveState] = useState<ScopeSaveState | null>(null)
+  const [renaming, setRenaming] = useState(false)
+  const navigate = useNavigate()
+  const onScopeSaved = useCallback((v: Review) => setReview({ state: 'ready', value: v }), [])
 
   const load = useCallback(() => {
     literatureReviewApi.get(id).then(value => setReview({ state: 'ready', value }))
@@ -164,19 +238,25 @@ function Workspace({ id }: { id: string }) {
     <Frame wide>
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13px] text-slate-600"><Link to="/app/literature-review" className="hover:underline">Literature reviews</Link> / {REVIEW_TYPE_LABELS[r.reviewType] ?? r.reviewType}</p>
-          <h1 className="mt-0.5 text-[22px] font-semibold text-slate-900 [overflow-wrap:anywhere]">{r.title}</h1>
-          <p className="mt-0.5 text-[13px] text-slate-700">{r.sourceCount} source{r.sourceCount === 1 ? '' : 's'} in the review · {STATUS_LABELS[r.status]}</p>
+          <p className="text-[13px] text-slate-700"><Link to="/app/literature-review" className="hover:underline">Literature reviews</Link></p>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-[22px] font-semibold text-slate-900 [overflow-wrap:anywhere]">{r.title}</h1>
+            <button type="button" onClick={() => setRenaming(true)} className={cn(btn.link, 'inline-flex items-center gap-1 text-[13px] no-underline hover:underline')}>
+              <Pencil size={13} aria-hidden /> Rename<span className="sr-only"> review</span>
+            </button>
+          </div>
+          {/* The type is a muted tag; the step name lives only in the stepper. */}
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-slate-700">
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-800">{REVIEW_TYPE_LABELS[r.reviewType] ?? r.reviewType}</span>
+            <span>{r.sourceCount} source{r.sourceCount === 1 ? '' : 's'}</span>
+          </p>
         </div>
-        <div className="w-48" aria-label={`Step ${current + 1} of ${STEPS.length}, ${r.progressPercent}% through the workflow`}>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-purple-accent" style={{ width: `${r.progressPercent}%` }} /></div>
-          <p className="mt-1 text-right text-[12px] text-slate-600">Step {current + 1} of {STEPS.length}</p>
-        </div>
+        {STEPS[current].id === 'scope' && saveState ? <SaveIndicator state={saveState} /> : null}
       </header>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
         <StudioStepRail steps={steps} current={current} reached={reached} onSelect={go} label="Literature review steps" />
         <main className="min-w-0">
-          {STEPS[current].id === 'scope' && options ? <ScopeStep review={r} options={options} onSaved={v => setReview({ state: 'ready', value: v })} onNext={next} /> : null}
+          {STEPS[current].id === 'scope' && options ? <ScopeStep review={r} options={options} onSaved={onScopeSaved} onNext={next} onBack={() => navigate('/app/literature-review')} onSaveState={setSaveState} /> : null}
           {STEPS[current].id === 'sources' ? <SourcesStep review={r} onChanged={load} onNext={next} /> : null}
           {STEPS[current].id === 'screen' ? <ScreenStep review={r} onChanged={load} onNext={next} /> : null}
           {STEPS[current].id === 'themes' ? <ThemesStep review={r} onChanged={load} onNext={next} /> : null}
@@ -184,6 +264,7 @@ function Workspace({ id }: { id: string }) {
           {STEPS[current].id === 'review' ? <ReviewStep review={r} onChanged={load} /> : null}
         </main>
       </div>
+      {renaming ? <RenameDialog review={r} onClose={() => setRenaming(false)} onSaved={() => { setRenaming(false); load() }} /> : null}
     </Frame>
   )
 }

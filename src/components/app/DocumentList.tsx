@@ -34,7 +34,9 @@ export interface DocumentListEntry {
   // progress data (Proposal Studio) passes it, which renders a thin bar under
   // the chip; callers with a fixed enum status (ThesisStudioPage) omit it and
   // are unaffected.
-  statusBadge?: { label: string; className: string; progressPct?: number }
+  statusBadge?: { label: string; className: string; progressPct?: number; /** Visible, accessible text for the progress, e.g. "Step 3 of 6". */ progressLabel?: string }
+  /** One visible next action for the row ("Continue", "Export"); the whole row still opens the item. */
+  primaryAction?: { label: string; onClick: () => void }
   onOpen: () => void
   inlineActions: DocumentListAction[]
   overflowActions: DocumentListAction[]
@@ -113,7 +115,7 @@ function DocumentListRow({ entry }: { entry: DocumentListEntry }) {
           {entry.title}
         </p>
         <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-          <p className="text-[11px] text-slate-500">{entry.metaLine}</p>
+          <p className="text-[11px] text-slate-600">{entry.metaLine}</p>
           {entry.badges?.map(b => (
             <span key={b.label} className={cn('shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border', b.className)}>
               {b.label}
@@ -127,9 +129,13 @@ function DocumentListRow({ entry }: { entry: DocumentListEntry }) {
           <span className={cn('text-[11px] font-medium px-2 py-0.5 rounded-full', entry.statusBadge.className)}>
             {entry.statusBadge.label}
           </span>
+          {entry.statusBadge.progressLabel ? (
+            <span className="text-[11px] text-slate-600">{entry.statusBadge.progressLabel}</span>
+          ) : null}
           {entry.statusBadge.progressPct !== undefined && entry.statusBadge.progressPct > 0 && entry.statusBadge.progressPct < 100 && (
             <div
               role="progressbar"
+              aria-label={entry.statusBadge.progressLabel ?? 'Progress'}
               aria-valuenow={Math.round(entry.statusBadge.progressPct)}
               aria-valuemin={0}
               aria-valuemax={100}
@@ -142,6 +148,12 @@ function DocumentListRow({ entry }: { entry: DocumentListEntry }) {
       )}
 
       <div className="flex items-center gap-1 shrink-0 ml-auto" onClick={e => e.stopPropagation()}>
+        {entry.primaryAction ? (
+          <button type="button" onClick={entry.primaryAction.onClick} aria-label={`${entry.primaryAction.label} ${entry.title}`}
+            className="mr-1 rounded-lg border border-slate-300 bg-white px-3 py-1 text-[13px] font-medium text-slate-900 hover:bg-slate-50 outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
+            {entry.primaryAction.label}
+          </button>
+        ) : null}
         {entry.inlineActions.map(a => (
           <Tooltip key={a.key} label={a.label}>
             <button
@@ -178,6 +190,8 @@ interface DocumentListProps {
   emptySubtitle: string
   noMatchTitle?: string
   noMatchSubtitle?: string
+  /** Set when a caller-side filter (not the search box) emptied the list, so the empty text says so. */
+  filteredEmpty?: boolean
 }
 
 // Shared by AI Thesis's "Generated Documents" list and Proposal Studio's
@@ -196,9 +210,10 @@ export function DocumentList({
   emptySubtitle,
   noMatchTitle = 'No documents match your search',
   noMatchSubtitle = 'Try a different title or clear the search.',
+  filteredEmpty = false,
 }: DocumentListProps) {
   const isSearching = search.trim().length > 0
-  const isSearchMiss = entries.length === 0 && isSearching && totalCount > 0
+  const isSearchMiss = entries.length === 0 && (isSearching || filteredEmpty) && totalCount > 0
 
   return (
     <div>
@@ -229,8 +244,8 @@ export function DocumentList({
                 {isSearchMiss ? <Search size={20} className="text-slate-400" /> : emptyIcon}
               </div>
               <p className="text-[14px] text-slate-600 font-medium">{isSearchMiss ? noMatchTitle : emptyTitle}</p>
-              <p className="text-[12px] text-slate-400">{isSearchMiss ? noMatchSubtitle : emptySubtitle}</p>
-              {isSearchMiss && (
+              <p className="text-[12px] text-slate-600">{isSearchMiss ? noMatchSubtitle : emptySubtitle}</p>
+              {isSearchMiss && isSearching && (
                 <button
                   onClick={() => onSearchChange('')}
                   className="mt-1 text-[12px] font-medium text-[#7c3aed] hover:text-[#4c1d95] transition-colors"
