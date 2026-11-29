@@ -15,12 +15,19 @@ import {
   List, ListOrdered, Quote,
   AlignLeft, AlignCenter, AlignRight, AlignJustify,
   Undo2, Redo2,
-  PenLine, RotateCcw, ThumbsUp, Loader2, Check,
-  CheckCircle2, ShieldCheck, Upload, Globe, AlertTriangle, BookMarked, MoreHorizontal,
+  PenLine, RotateCcw, Loader2,
+  ShieldCheck, Upload, Globe, AlertTriangle, BookMarked, MoreHorizontal,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CREDIT_COSTS } from '../../config/creditCosts'
 import { countBodyWords } from '../../lib/wordCount'
+import { deriveSaveStatus, type SaveStatusKind } from '../../lib/saveStatus'
+import type { ApprovalState } from '../../lib/approvalState'
+import { ToolbarButton } from './ToolbarButton'
+import { ApprovalStatus } from './ApprovalStatus'
+import { SaveStatus } from './SaveStatus'
+import { SectionGuidance } from './SectionGuidance'
+import { SectionMetaChips } from './SectionMetaChips'
 import type { SectionStatus, SectionImprovementState, CitationFixAction, CitationStyle, CitationFlag, FetchedLiterature } from '../../types/research'
 import { IMPROVING_DETAIL, IMPROVING_LABEL, isImprovementActive } from '../../lib/sectionImprovement'
 import type { ParsedReference } from '../../lib/citationFormat'
@@ -53,6 +60,15 @@ interface DocumentSurfaceProps {
   streamingContent?: string
   isStalled?:        boolean
   isSaving:          boolean
+  /** Save status shown in the header. Defaults to Saving…/Saved from `isSaving`. */
+  saveStatus?:       SaveStatusKind
+  onRetrySave?:      () => void
+  /** Approval as the page derives it (approved text compared with the live text). Defaults to the section status. */
+  approvalState?:    ApprovalState
+  /** This section's word target, when it has one (shown as "229 / 250 words"). */
+  wordTarget?:       number
+  onOpenHistory?:    () => void
+  onOpenEvidence?:   () => void
   hasContent:        boolean
   citationStyle:     CitationStyle
   literature:        FetchedLiterature[] | null   // null = not yet loaded
@@ -239,37 +255,6 @@ const CitationLink = Extension.create<{ dataRef: { current: CitationLinkData } }
   },
 })
 
-// ── Toolbar button ──────────────────────────────────────────────────────────
-
-function TBtn({
-  onClick, active, disabled, title, children,
-}: {
-  onClick:   () => void
-  active?:   boolean
-  disabled?: boolean
-  title?:    string
-  children:  React.ReactNode
-}) {
-  return (
-    <button
-      onMouseDown={e => { e.preventDefault(); if (!disabled) onClick() }}
-      disabled={disabled}
-      title={title}
-      aria-label={title}
-      className={cn(
-        'flex items-center justify-center w-9 h-9 rounded-lg transition-colors',
-        disabled
-          ? 'text-slate-300 cursor-not-allowed'
-          : active
-          ? 'bg-purple-tint text-purple-accent'
-          : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800',
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
 // No margin of its own — spacing comes from the toolbar row's flex `gap`,
 // same as between any two buttons, so it isn't double-spaced against them.
 function TDivider() {
@@ -307,6 +292,12 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   streamingContent,
   isStalled,
   isSaving,
+  saveStatus: saveStatusProp,
+  onRetrySave,
+  approvalState: approvalStateProp,
+  wordTarget,
+  onOpenHistory,
+  onOpenEvidence,
   hasContent,
   citationStyle,
   literature,
@@ -574,6 +565,8 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   // stays in sync with every keystroke via onContentChange, so this doesn't lag typing.
   const wordCount      = countBodyWords(content)
   const isApproved     = status === 'Approved'
+  const approvalState: ApprovalState = approvalStateProp ?? (isApproved ? 'approved' : 'not_approved')
+  const saveStatus: SaveStatusKind = saveStatusProp ?? deriveSaveStatus({ isSaving, isDirty: false, failed: false })
   const openFlags      = (citationFlags ?? []).filter(f =>
     f.status === 'Open' &&
     f.mismatchTypes.some(m =>
@@ -661,65 +654,60 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
         {/* ── Sticky top: card header + toolbar ──────────────────────────── */}
         <div className="doc-card-sticky">
 
-          {/* Card header row — the single canonical title/description for this section */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white">
-            <div className="min-w-0">
+          {/* Card header row — the single canonical title/guidance for this section. Right side: the word count,
+              References and History chips on top, then save status, Rewrite and approval. */}
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-6 py-4 border-b border-slate-100 bg-white">
+            <div className="min-w-0 flex-1 basis-72">
               {chapterLabel && (
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider mb-0.5" style={{ color: 'var(--text-secondary)' }}>
                   {chapterLabel}
                 </p>
               )}
               <h2 className="text-[20px] font-bold text-slate-800">
                 {sectionCode}: {sectionTitle}
               </h2>
-              {sectionDescription && (
-                <p className="text-[14px] text-slate-500 mt-1 truncate">{sectionDescription}</p>
-              )}
+              <SectionGuidance text={sectionDescription} approved={approvalState !== 'not_approved'} />
             </div>
 
-            <div className="flex items-center gap-2">
-              {isGenerating ? (
-                <button disabled className="flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-accent text-white text-[13px] font-semibold opacity-80 cursor-not-allowed">
-                  <Loader2 size={13} className="animate-spin" /> Generating…
-                </button>
-              ) : hasContent ? (
-                <>
-                  <button
-                    onMouseDown={e => { e.preventDefault(); onRegenerate() }}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-600 text-[12px] font-medium hover:bg-slate-50 transition-colors"
-                  >
-                    <RotateCcw size={12} aria-hidden /> Rewrite
+            <div className="flex flex-col items-end gap-2 max-w-full">
+              <SectionMetaChips
+                wordCount={wordCount}
+                target={wordTarget}
+                onOpenReferences={onOpenReferences}
+                onOpenHistory={onOpenHistory}
+                onOpenEvidence={onOpenEvidence}
+              />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <SaveStatus status={saveStatus} onRetry={onRetrySave} />
+                {isGenerating ? (
+                  <button disabled className="flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-accent text-white text-[13px] font-semibold opacity-80 cursor-not-allowed">
+                    <Loader2 size={13} className="animate-spin" /> Generating…
                   </button>
-                  {/* A draft shows a real primary action; an approved section (with nothing
-                      still open) shows a quiet status chip instead of a disabled button that
-                      used to render with no color classes at all — it looked like neither a
-                      clear state nor a clear action (Research Agent UX audit, 2026-10-03). No
-                      "Reopen" control here: confirmed via discovery that no unapprove handler
-                      exists anywhere in the app — adding one needs a backend endpoint, so it's
-                      deferred rather than wired to nothing. */}
-                  {isApproved && !hasOpenFlags ? (
-                    <span className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-green-tint text-green-text text-[12px] font-medium">
-                      <CheckCircle2 size={12} /> Approved
-                    </span>
-                  ) : (
+                ) : hasContent ? (
+                  <>
                     <button
-                      onMouseDown={e => { e.preventDefault(); onApprove() }}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-purple-accent hover:bg-purple-deep text-white text-[12px] font-medium transition-colors"
+                      type="button"
+                      onClick={() => onRegenerate()}
+                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-[12px] font-medium hover:bg-slate-50 transition-colors"
+                      style={{ color: 'var(--text-secondary)' }}
                     >
-                      <ThumbsUp size={12} />
-                      {isApproved ? 'Re-approve' : 'Approve section'}
+                      <RotateCcw size={12} aria-hidden /> Rewrite
                     </button>
-                  )}
-                </>
-              ) : (
-                <button
-                  onMouseDown={e => { e.preventDefault(); onGenerate(sectionWordLimit) }}
-                  title={`Up to ${sectionWordLimit.toLocaleString()} words · ${CREDIT_COSTS.proposalSectionGeneration} credits. The length is this section's share of the document, so the whole document stays within its word limit.`}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-accent hover:bg-purple-deep text-white text-[13px] font-semibold whitespace-nowrap transition-colors"
-                >
-                  <PenLine size={13} aria-hidden /> Write section
-                </button>
-              )}
+                    {/* "Approved" is a status badge: no handler exists anywhere in the app to un-approve a section
+                        (it needs a backend endpoint), so there is no menu of actions to offer on it. */}
+                    <ApprovalStatus state={approvalState} hasOpenFlags={hasOpenFlags} onApprove={onApprove} />
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onGenerate(sectionWordLimit)}
+                    title={`Up to ${sectionWordLimit.toLocaleString()} words · ${CREDIT_COSTS.proposalSectionGeneration} credits. The length is this section's share of the document, so the whole document stays within its word limit.`}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-accent hover:bg-purple-deep text-white text-[13px] font-semibold whitespace-nowrap transition-colors"
+                  >
+                    <PenLine size={13} aria-hidden /> Write section
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -754,7 +742,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
               {onResolveCitationGap && (
                 <button
                   type="button"
-                  onMouseDown={e => { e.preventDefault(); onResolveCitationGap() }}
+                  onClick={() => onResolveCitationGap()}
                   className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-[11.5px] font-semibold text-red-700 hover:bg-red-100 transition-colors"
                 >
                   Open references
@@ -762,21 +750,21 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
               )}
             </div>
           )}
+        </div>
 
-          {/* Formatting toolbar — a single sticky row, grouped into zones by vertical
-              dividers. No floating/bubble menu — everything lives here so nothing can
-              ever render on top of the document body (flex-wrap reflows onto a second
-              in-flow line on narrow widths rather than overlaying anything). */}
-          {!isGenerating && (
-            <div className="flex items-center justify-between gap-1 px-1 py-2 border-b border-slate-100 bg-white flex-nowrap overflow-x-auto">
-              <div className="flex items-center gap-0.5 flex-nowrap shrink-0">
+        {/* Formatting toolbar — a single row, grouped into zones by vertical dividers. It is a direct child of the
+            card so it stays pinned at the top of the page's one scroll area while the text scrolls under it. No
+            floating/bubble menu: nothing renders on top of the document body. */}
+        {!isGenerating && (
+            <div role="toolbar" aria-label="Text formatting" onKeyDown={e => { if (e.key === 'Escape') { setTextStyleMenuOpen(false); setMoreMenuOpen(false) } }} className="doc-toolbar-sticky flex items-center justify-between gap-1 px-2 py-2 border-b border-slate-100 bg-white flex-wrap">
+              <div className="flex items-center gap-0.5 flex-wrap">
                 {/* Zone 1 — History */}
-                <TBtn onClick={() => editor?.chain().focus().undo().run()} disabled={!canUndo} title="Undo (Ctrl+Z)">
+                <ToolbarButton onClick={() => editor?.chain().focus().undo().run()} disabled={!canUndo} label="Undo" shortcut="Ctrl+Z">
                   <Undo2 size={18} />
-                </TBtn>
-                <TBtn onClick={() => editor?.chain().focus().redo().run()} disabled={!canRedo} title="Redo (Ctrl+Y)">
+                </ToolbarButton>
+                <ToolbarButton onClick={() => editor?.chain().focus().redo().run()} disabled={!canRedo} label="Redo" shortcut="Ctrl+Y">
                   <Redo2 size={18} />
-                </TBtn>
+                </ToolbarButton>
 
                 <TDivider />
 
@@ -784,8 +772,12 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                     H1/H2/H3/Paragraph buttons), label tracks the cursor's block type */}
                 <div className="relative">
                   <button
-                    onMouseDown={e => { e.preventDefault(); setTextStyleMenuOpen(v => !v) }}
+                    type="button"
+                    onMouseDown={e => e.preventDefault()} onClick={() => { setTextStyleMenuOpen(v => !v) }}
                     title="Text style"
+                    aria-label="Text style"
+                    aria-haspopup="menu"
+                    aria-expanded={textStyleMenuOpen}
                     className="flex items-center gap-0.5 h-9 px-1.5 text-[13px] font-medium rounded-lg hover:bg-slate-100 text-slate-700 transition-colors whitespace-nowrap"
                   >
                     <span>{currentTextStyleLabel}</span>
@@ -798,7 +790,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                         {textStyleOptions.map(opt => (
                           <button
                             key={opt.label}
-                            onMouseDown={e => { e.preventDefault(); setTextStyleMenuOpen(false); opt.action() }}
+                            onMouseDown={e => e.preventDefault()} onClick={() => { setTextStyleMenuOpen(false); opt.action() }}
                             className={cn(
                               'w-full text-left px-3 py-2 text-[13px] transition-colors',
                               opt.active ? 'bg-slate-100 font-medium text-slate-900' : 'text-slate-600 hover:bg-slate-50',
@@ -815,29 +807,29 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                 <TDivider />
 
                 {/* Zone 3 — Typography */}
-                <TBtn onClick={() => editor?.chain().focus().toggleBold().run()} active={editor?.isActive('bold')} title="Bold (Ctrl+B)">
+                <ToolbarButton onClick={() => editor?.chain().focus().toggleBold().run()} active={!!editor?.isActive('bold')} label="Bold" shortcut="Ctrl+B">
                   <Bold size={18} />
-                </TBtn>
-                <TBtn onClick={() => editor?.chain().focus().toggleItalic().run()} active={editor?.isActive('italic')} title="Italic (Ctrl+I)">
+                </ToolbarButton>
+                <ToolbarButton onClick={() => editor?.chain().focus().toggleItalic().run()} active={!!editor?.isActive('italic')} label="Italic" shortcut="Ctrl+I">
                   <Italic size={18} />
-                </TBtn>
-                <TBtn onClick={() => editor?.chain().focus().toggleUnderline().run()} active={editor?.isActive('underline')} title="Underline (Ctrl+U)">
+                </ToolbarButton>
+                <ToolbarButton onClick={() => editor?.chain().focus().toggleUnderline().run()} active={!!editor?.isActive('underline')} label="Underline" shortcut="Ctrl+U">
                   <UnderlineIcon size={18} />
-                </TBtn>
-                <TBtn onClick={() => editor?.chain().focus().toggleStrike().run()} active={editor?.isActive('strike')} title="Strikethrough (Ctrl+Shift+S)">
+                </ToolbarButton>
+                <ToolbarButton onClick={() => editor?.chain().focus().toggleStrike().run()} active={!!editor?.isActive('strike')} label="Strikethrough" shortcut="Ctrl+Shift+S">
                   <Strikethrough size={18} />
-                </TBtn>
+                </ToolbarButton>
 
                 <TDivider />
 
                 {/* Zone 4 — Lists (alignment moved into More — rarely changed in academic
                     prose, per the toolbar audit) */}
-                <TBtn onClick={() => editor?.chain().focus().toggleBulletList().run()} active={editor?.isActive('bulletList')} title="Bullet List (Ctrl+Shift+8)">
+                <ToolbarButton onClick={() => editor?.chain().focus().toggleBulletList().run()} active={!!editor?.isActive('bulletList')} label="Bullet List" shortcut="Ctrl+Shift+8">
                   <List size={18} />
-                </TBtn>
-                <TBtn onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={editor?.isActive('orderedList')} title="Numbered List (Ctrl+Shift+7)">
+                </ToolbarButton>
+                <ToolbarButton onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={!!editor?.isActive('orderedList')} label="Numbered List" shortcut="Ctrl+Shift+7">
                   <ListOrdered size={18} />
-                </TBtn>
+                </ToolbarButton>
 
                 <TDivider />
 
@@ -847,9 +839,9 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                     Agent UX audit, 2026-10-03). Distinct icon from Blockquote's Quote glyph so
                     the two aren't mistaken for each other. */}
                 {onOpenReferences && (
-                  <TBtn onClick={onOpenReferences} title="Insert citation">
+                  <ToolbarButton onClick={onOpenReferences} label="Insert citation" ariaLabel="Cite: insert citation" text="Cite">
                     <BookMarked size={18} />
-                  </TBtn>
+                  </ToolbarButton>
                 )}
 
                 <TDivider />
@@ -858,14 +850,14 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                     rarely used in a single academic-prose section, so they're a menu instead
                     of six more always-visible icons. */}
                 <div className="relative">
-                  <TBtn onClick={() => setMoreMenuOpen(v => !v)} active={moreMenuOpen} title="More formatting">
+                  <ToolbarButton onClick={() => setMoreMenuOpen(v => !v)} active={moreMenuOpen} expanded={moreMenuOpen} label="More formatting">
                     <MoreHorizontal size={18} />
-                  </TBtn>
+                  </ToolbarButton>
                   {moreMenuOpen && (
                     <>
                       <div className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
                       <div className="absolute left-0 top-full mt-1 w-56 bg-white border border-slate-200 rounded-xl shadow-xl z-40 py-1 overflow-hidden">
-                        <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Alignment</p>
+                        <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Alignment</p>
                         {([
                           ['left', 'Align Left', AlignLeft, 'Ctrl+Shift+L'],
                           ['center', 'Align Center', AlignCenter, 'Ctrl+Shift+E'],
@@ -874,34 +866,34 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                         ] as const).map(([value, label, Icon, shortcut]) => (
                           <button
                             key={value}
-                            onMouseDown={e => { e.preventDefault(); editor?.chain().focus().setTextAlign(value).run() }}
+                            onMouseDown={e => e.preventDefault()} onClick={() => { editor?.chain().focus().setTextAlign(value).run() }}
                             className={cn(
                               'w-full flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors',
                               editor?.isActive({ textAlign: value }) ? 'bg-purple-tint text-purple-accent font-medium' : 'text-slate-600 hover:bg-slate-50',
                             )}
                           >
-                            <Icon size={14} /> {label} <span className="ml-auto text-[10px] text-slate-400">{shortcut}</span>
+                            <Icon size={14} /> {label} <span className="ml-auto text-[10px] text-slate-500">{shortcut}</span>
                           </button>
                         ))}
                         <div className="my-1 border-t border-slate-100" />
                         <button
-                          onMouseDown={e => { e.preventDefault(); setMoreMenuOpen(false); editor?.chain().focus().toggleBlockquote().run() }}
+                          onMouseDown={e => e.preventDefault()} onClick={() => { setMoreMenuOpen(false); editor?.chain().focus().toggleBlockquote().run() }}
                           className={cn(
                             'w-full flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors',
                             editor?.isActive('blockquote') ? 'bg-purple-tint text-purple-accent font-medium' : 'text-slate-600 hover:bg-slate-50',
                           )}
                         >
-                          <Quote size={14} /> Blockquote <span className="ml-auto text-[10px] text-slate-400">Ctrl+Shift+B</span>
+                          <Quote size={14} /> Blockquote <span className="ml-auto text-[10px] text-slate-500">Ctrl+Shift+B</span>
                         </button>
                         <button
-                          onMouseDown={e => { e.preventDefault(); setMoreMenuOpen(false); fileInputRef.current?.click() }}
+                          onMouseDown={e => e.preventDefault()} onClick={() => { setMoreMenuOpen(false); fileInputRef.current?.click() }}
                           className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-slate-600 hover:bg-slate-50 transition-colors"
                         >
                           <Upload size={14} /> Upload image
                         </button>
                         <button
-                          onMouseDown={e => {
-                            e.preventDefault()
+                          onMouseDown={e => e.preventDefault()}
+                          onClick={() => {
                             const url = window.prompt('Image URL')
                             setMoreMenuOpen(false)
                             if (url) editor?.chain().focus().setImage({ src: url }).run()
@@ -911,21 +903,21 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                           <Globe size={14} /> Image by URL
                         </button>
                         <button
-                          onMouseDown={e => { e.preventDefault(); setMoreMenuOpen(false); handleSetLink() }}
+                          onMouseDown={e => e.preventDefault()} onClick={() => { setMoreMenuOpen(false); handleSetLink() }}
                           className={cn(
                             'w-full flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors',
                             editor?.isActive('link') ? 'bg-purple-tint text-purple-accent font-medium' : 'text-slate-600 hover:bg-slate-50',
                           )}
                         >
-                          <LinkIcon size={14} /> Insert Link <span className="ml-auto text-[10px] text-slate-400">Ctrl+K</span>
+                          <LinkIcon size={14} /> Insert Link <span className="ml-auto text-[10px] text-slate-500">Ctrl+K</span>
                         </button>
                         <div className="my-1 border-t border-slate-100" />
-                        <p className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Text size</p>
+                        <p className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Text size</p>
                         <div className="flex items-center gap-1 px-3 pb-2">
                           {DOC_EDITOR_FONT_SIZES.map(size => (
                             <button
                               key={size}
-                              onMouseDown={e => { e.preventDefault(); setDocEditorFontSize(size) }}
+                              onMouseDown={e => e.preventDefault()} onClick={() => { setDocEditorFontSize(size) }}
                               aria-pressed={docEditorFontSize === size}
                               className={cn(
                                 'flex-1 py-1.5 rounded-lg text-[12px] font-medium transition-colors border',
@@ -950,10 +942,9 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                 />
               </div>
             </div>
-          )}
-        </div>
+        )}
 
-        {/* ── Scrollable editor body ──────────────────────────────────────── */}
+        {/* ── Editor body: the page scrolls, not this ─────────────────────────── */}
         <div className="doc-editor-scroll">
 
           {/* Generating skeleton */}
@@ -995,8 +986,6 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
 
           {/* Page footer — inside scroll so it lives below the content */}
           <div className="doc-page-footer" style={{ padding: '0 48px 24px' }}>
-            <span className="doc-word-count">{wordCount} words</span>
-
             {aiDetectionScore !== undefined && aiDetectionScore >= 0 && (
               <span className={`doc-ai-badge ${
                 aiDetectionScore < 25 ? 'doc-ai-safe'
@@ -1008,19 +997,14 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
               </span>
             )}
 
-            {isApproved && (
-              <span className="doc-approved-badge">
-                <CheckCircle2 size={12} /> Approved
-              </span>
-            )}
-
             {isImprovementActive(improvementState) ? (
-              <span className="flex items-center gap-1 text-[11px] text-slate-400" title={IMPROVING_DETAIL}>
+              <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-secondary)' }} title={IMPROVING_DETAIL}>
                 <Loader2 size={10} className="animate-spin" /> {IMPROVING_LABEL}…
               </span>
             ) : citationsPendingVerification && (
               <span
-                className="flex items-center gap-1 text-[11px] text-slate-400"
+                className="flex items-center gap-1 text-[11px]"
+                style={{ color: 'var(--text-secondary)' }}
                 title="Checking each citation's claim, journal, and authors against the real source — mismatches (if any) will appear as flags in a few seconds."
               >
                 <Loader2 size={10} className="animate-spin" /> Verifying citations…
@@ -1036,17 +1020,6 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
               </span>
             )}
 
-            <div className="ml-auto">
-              {isSaving ? (
-                <span className="flex items-center gap-1 text-[11px] text-slate-400">
-                  <Loader2 size={10} className="animate-spin" /> Saving…
-                </span>
-              ) : (
-                <span className="flex items-center gap-1 text-[11px] text-emerald-500">
-                  <Check size={10} /> Auto-saved
-                </span>
-              )}
-            </div>
           </div>
 
         </div>

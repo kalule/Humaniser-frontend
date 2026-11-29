@@ -5,6 +5,7 @@ import { researchApi } from '../../api/research'
 import { MAX_SAVED_SOURCES_PER_REQUEST } from '../../lib/savedSources'
 import type { SavedSourceProjectImportResult } from '../../types/research'
 import { SavedSourcePicker } from './SavedSourcePicker'
+import { Button } from '../ui/Button'
 
 /** One sentence for what an import did; exported for testing. */
 export function savedSourceImportSummary(r: SavedSourceProjectImportResult): string {
@@ -50,20 +51,23 @@ export function AddSavedSourcesToProject({ projectId, onImported }: { projectId:
           <p className="text-[13px] font-semibold text-slate-800">Add from Saved Sources</p>
           <p className="mt-0.5 text-[12px] text-slate-500">Papers you add are included in this project and can be cited when sections are written. They stay in Saved Sources.</p>
         </div>
-        <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="shrink-0 text-[12px] font-medium text-purple-accent hover:underline">
+        <Button
+          type="button" variant="secondary" size="sm" onClick={() => setOpen(v => !v)} aria-expanded={open}
+          className="shrink-0 border-slate-300 text-slate-800 bg-white hover:bg-slate-50"
+        >
           {open ? 'Hide' : 'Choose papers'}
-        </button>
+        </Button>
       </div>
       {open && (
         <div className="mt-3 space-y-3">
           <SavedSourcePicker selectedIds={selected} onChange={setSelected} requireText max={MAX_SAVED_SOURCES_PER_REQUEST} disabled={busy} listClassName="max-h-72" />
           <div className="flex justify-end">
-            <button
-              type="button" onClick={add} disabled={!selected.length || busy}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-purple-accent px-3 py-1.5 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            <Button
+              type="button" variant="secondary" size="sm" onClick={add} disabled={!selected.length || busy}
+              className="border-slate-300 text-slate-800 bg-white hover:bg-slate-50 disabled:opacity-100 disabled:bg-slate-100 disabled:text-slate-600 disabled:border-slate-200"
             >
               {busy ? <><Loader2 size={12} className="animate-spin" /> Adding…</> : `Add ${selected.length || ''} to project`.replace('  ', ' ')}
-            </button>
+            </Button>
           </div>
         </div>
       )}

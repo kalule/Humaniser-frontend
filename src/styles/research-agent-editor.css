@@ -12,23 +12,23 @@
   color-scheme: light;
 }
 
-/* ── Outer frame — fills the right panel, never overflows ────────────────── */
+/* ── Outer frame — grows with its content; the panel around it is the page's single scroll area ── */
 .doc-surface-wrapper {
   background: #E8EAED;
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 100%;
-  overflow: hidden;
-  padding: 8px 0 0;
+  flex: 1 0 auto;
+  min-height: 100%;
+  padding: 8px 12px 0;
+  box-sizing: border-box;
 }
 
-/* ── White document card — fills remaining height, clips overflow ─────────── */
+/* ── White document card — as tall as its content, no scroll of its own ─────── */
 .doc-page-surface {
   width: 100%;
   max-width: 960px;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   background: #FFFFFF;
   border-radius: 2px 2px 0 0;
   box-shadow:
@@ -36,31 +36,27 @@
     0 0 0 0.5px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
-/* ── Sticky card header + toolbar ──────────────────────────────────────────── */
+/* ── Card header (title, guidance, chips, status): scrolls away with the page ── */
 .doc-card-sticky {
   flex-shrink: 0;
   background: #FFFFFF;
   border-bottom: 0.5px solid #F1F5F9;
-  z-index: 10;
 }
 
-/* ── Scrollable editor body ─────────────────────────────────────────────────── */
-.doc-editor-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  /* Thin, styled scrollbar */
-  scrollbar-width: thin;
-  scrollbar-color: #CBD5E1 transparent;
+/* ── Formatting toolbar: pinned to the top of the scroll area while the text scrolls under it ── */
+.doc-toolbar-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex-shrink: 0;
 }
-.doc-editor-scroll::-webkit-scrollbar       { width: 6px; }
-.doc-editor-scroll::-webkit-scrollbar-track { background: transparent; }
-.doc-editor-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
-.doc-editor-scroll::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* ── Editor body: part of the page flow (no scrollbar of its own) ──────────── */
+.doc-editor-scroll {
+  flex: 1 0 auto;
+}
 
 /* ── ContentEditable editor ───────────────────────────────────────────────── */
 .doc-editor {
@@ -286,7 +282,8 @@
      A-/A+ control (uiStore's docEditorFontSize) — 16px is the baseline default. */
   font-size: var(--editor-font-size, 16px);
   line-height: 1.75;
-  max-width: 760px;
+  /* About 70 characters per line at the default size, centred in the card. */
+  max-width: 700px;
   margin: 0 auto;
   color: #1F2937;
   caret-color: #185FA5;

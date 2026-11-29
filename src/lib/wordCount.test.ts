@@ -50,3 +50,38 @@ describe('splitTrailingReferences', () => {
     expect(splitTrailingReferences('Just body.')).toEqual({ body: 'Just body.', tail: '' })
   })
 })
+
+describe('countBodyWords: one rule for every place that shows a count', () => {
+  // A fixed sample covering markup, headings, citations, a table, an image and a trailing reference list.
+  const SAMPLE = [
+    '## Background',                                  // heading text counts (1), the hashes do not
+    '',
+    'Leadership **shapes** performance (Dabone, 2024).', // 5: bold text and the citation count as words
+    '',
+    '- First point here',                             // 3: the bullet dash does not count
+    '1. Second point here',                           // 3: the list number does not count
+    '',
+    '| Name | Role |',                                // 2
+    '|------|------|',                                // 0: separator row
+    '| Ann  | Lead |',                                // 2
+    '',
+    '![chart](data:image/png;base64,AAAA)',           // 0: images do not count
+    '',
+    '---',                                            // 0
+    '### References (1)',
+    '1. Dabone, K. (2024). Leadership and performance.',
+  ].join('\n')
+
+  it('counts the fixed sample the same way every time', () => {
+    expect(countBodyWords(SAMPLE)).toBe(1 + 5 + 3 + 3 + 2 + 2)
+  })
+
+  it('gives the same count for Windows line endings', () => {
+    expect(countBodyWords(SAMPLE.replace(/\n/g, '\r\n'))).toBe(countBodyWords(SAMPLE))
+  })
+
+  it('is zero for empty or markup-only text', () => {
+    expect(countBodyWords('')).toBe(0)
+    expect(countBodyWords('## \n---\n|---|---|')).toBe(0)
+  })
+})

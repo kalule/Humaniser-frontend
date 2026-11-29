@@ -6,13 +6,28 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   ChevronLeft, ChevronRight, ChevronDown, Download, MoreHorizontal,
   Sparkles, Loader2, CheckCircle2, Circle, BookOpen,
-  Lock, RefreshCw, RotateCcw, FileText, AlertCircle, Check, Edit2,
+  Lock, RefreshCw, FileText, AlertCircle, Check, Edit2,
   PenLine, ShieldCheck, X, GraduationCap,
   ClipboardList, Mic, HelpCircle, Copy, FolderOpen, Globe, Layers,
-  BookMarked, Menu, AlertTriangle, History,
+  BookMarked, Menu, AlertTriangle, Clock, Minus,
 } from 'lucide-react'
 import type { ApiError } from '../../types'
 import { cn } from '../../lib/utils'
+import { useAutoResize } from '../../hooks/useAutoResize'
+import { StepStatusLabel, ProgressMeters } from '../../components/research-agent/SetupStatus'
+import {
+  SETUP_STEP_IDS, countConfirmed, deriveProposalProgress, deriveStepStatuses, loadConfirmedSteps, saveConfirmedSteps,
+  readableStepLabel, setupStatusReason, type SetupStepId,
+} from '../../lib/setupStepStatus'
+import { approvalFingerprint, deriveApprovalState, sidebarStatusText } from '../../lib/approvalState'
+import { clearEditedEntries, isMarkedEdited, markEditedEntries } from '../../lib/approvalMarks'
+import { deriveSaveStatus } from '../../lib/saveStatus'
+import { exportSummary } from '../../lib/exportSummary'
+import { abstractGuidance } from '../../lib/sectionGuidance'
+import { openViewId, railRowKind } from '../../lib/railHighlight'
+import { ExportButton } from '../../components/research-agent/ExportButton'
+import { RewriteConfirm } from '../../components/research-agent/RewriteConfirm'
+import { RewriteUndoToast } from '../../components/research-agent/RewriteUndoToast'
 import { countBodyWords } from '../../lib/wordCount'
 import { useResearchStore } from '../../store/researchStore'
 import { useLibraryStore } from '../../store/libraryStore'
@@ -32,7 +47,6 @@ import { SHOW_LIT_REVIEW_EVIDENCE_TABLES, SHOW_REVIEW_NOTES, SHOW_THESIS_AUDIT_B
 import { ReferencesDrawer } from '../../components/research-agent/ReferencesDrawer'
 import { SectionVersionHistoryDrawer } from '../../components/research-agent/SectionVersionHistoryDrawer'
 import { EvidenceCoverageDrawer } from '../../components/research-agent/EvidenceCoverageDrawer'
-import { GapFinderPanel } from '../../components/research-agent/GapFinderPanel'
 import { GapQuestionEditor, QUESTION_PREFIX, questionFromDescription } from '../../components/research-agent/GapQuestionEditor'
 import { FactConflictsPanel } from '../../components/research-agent/FactConflictsPanel'
 import { formatInTextCitation, type ParsedReference } from '../../lib/citationFormat'
@@ -47,13 +61,23 @@ import type {
 } from '../../types/research'
 import toast from 'react-hot-toast'
 import { AddSavedSourcesToProject } from '../../components/webLibrary/AddSavedSourcesToProject'
+import { SegmentedControl, type SegmentedOption } from '../../components/ui/SegmentedControl'
+import { Notice } from '../../components/ui/Notice'
+import { SelectableCard, SelectableCardGroup } from '../../components/ui/SelectableCard'
+import { StepHeader } from '../../components/research-agent/StepHeader'
+import { FinishedProposalNotice } from '../../components/research-agent/FinishedProposalNotice'
+import { MethodologySuggestion } from '../../components/research-agent/MethodologySuggestion'
+import { methodologyChangeWarning, methodologyDependentSections, nextButtonLabel, sectionsAffectedByMethodologyChange } from '../../lib/methodologyImpact'
+import { CurrentLiterature } from '../../components/research-agent/CurrentLiterature'
+import { PastedReferencesInput } from '../../components/research-agent/PastedReferencesInput'
+import { countLiterature, hasApprovedSections, isSavedSource, tabCounts, webLines } from '../../lib/literatureSummary'
 import { QualityReportCard } from '../../components/research-agent/QualityReportCard'
 import { FixIssuesPanel } from '../../components/research-agent/FixIssuesPanel'
 // STEPS and SECTION_PROMPTS live in src/data/proposalOutline.ts — shared with
 // AutonomousProposalTools' autonomous generation flow, which needs the same
 // chapter list and prompts without pulling in this whole page's module.
 import { STEPS, SECTION_PROMPTS, getStepLabel } from '../../data/proposalOutline'
-import { sectionWordLimit } from '../../data/proposalLengthBudget'
+import { sectionWordLimit, PROPOSAL_SECTION_WORD_LIMITS } from '../../data/proposalLengthBudget'
 import { isAbstractStepLocked } from './abstractStepStatus'
 import { canDraft, dedupeSections, DEFERRABLE_SECTIONS, isDraftAheadOn, type DraftDecision } from '../../lib/sectionWorkflow'
 import { guidedParamsFor } from '../../lib/documentOutline'
@@ -113,9 +137,9 @@ function groupIssuesBySection(issues: AlignmentIssue[]) {
   })
 }
 
-function getSectionDescription(sectionCode?: string): string {
+function getSectionDescription(sectionCode?: string, isProposal = true): string {
   const descriptions: Record<string, string> = {
-    '0.0':  'Summarize the study\'s purpose, method, and — once the thesis is complete — findings and contribution; before then, the intended design and significance. No citations.',
+    '0.0':  abstractGuidance(isProposal),
     '1.0':  'Write a compelling introduction that contextualises the study and outlines its importance within the field.',
     '1.2':  'Provide historical and contextual background — how has the problem evolved and what do we know so far?',
     '2.0':  'Synthesise existing literature thematically and identify the gap this study addresses. Every paragraph must cite multiple sources.',
@@ -190,7 +214,6 @@ function StepCard({ children, className }: { children: React.ReactNode; classNam
 // ── Step 0: Research Topic ─────────────────────────────────────────────────────
 
 const OWN_TOPIC_ID = '__own_topic__'
-const GENERATE_COOLDOWN_MS = 3000
 
 function ResearchTopicStep({
   project,
@@ -198,7 +221,7 @@ function ResearchTopicStep({
   project: ResearchProject
   onNext:  () => void
 }) {
-  const { updateProject, setTopics, selectTopic, setGeneratedTitles, syncProject } = useResearchStore()
+  const { selectTopic, setGeneratedTitles, syncProject } = useResearchStore()
   // The create-proposal flow only ever writes project.title, never fieldInterest (confirmed —
   // ProposalStudioPage's handleCreate passes ?title= into CreateProjectPayload.title only), so a
   // project created with a working title arrived here with an empty field despite already having
@@ -208,44 +231,14 @@ function ResearchTopicStep({
     ? project.title : ''
   const [field,    setField]      = useState(project.fieldInterest || prefillFromTitle)
   const [level,    setLevel]      = useState<AcademicLevel>(project.academicLevel)
-  const [loading,  setLoading]    = useState(false)
   const [topics,   setLocalTopics] = useState<ResearchTopic[]>(project.suggestedTopics)
   const [chosen,   setChosen]     = useState<ResearchTopic | null>(project.selectedTopic)
   // When a topic is confirmed, show the summary view. Clicking "Edit Topic" flips back.
   const [confirmed, setConfirmed] = useState(!!project.selectedTopic)
   const [showPrefillBanner, setShowPrefillBanner] = useState(!!prefillFromTitle)
-  const [cooldownUntil, setCooldownUntil] = useState(0)
-  const [, forceTick] = useState(0)
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const submittingRef = useRef(false)
-
-  const canGenerate = field.trim().length > 10
-  const inCooldown = Date.now() < cooldownUntil
-
-  const handleGenerate = async () => {
-    if (!canGenerate || submittingRef.current || inCooldown) return
-    submittingRef.current = true
-    setShowPrefillBanner(false)
-    updateProject(project.id, { fieldInterest: field, academicLevel: level })
-    setLoading(true)
-    try {
-      const results = await researchApi.generateTopics(project.id, field, level)
-      setLocalTopics(results)
-      setTopics(project.id, results)
-      setCooldownUntil(Date.now() + GENERATE_COOLDOWN_MS)
-      setTimeout(() => forceTick(t => t + 1), GENERATE_COOLDOWN_MS + 50)
-      requestAnimationFrame(() => {
-        resultsHeadingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        resultsHeadingRef.current?.focus()
-      })
-    } catch {
-      toast.error('Failed to generate topics. Please try again.')
-    } finally {
-      setLoading(false)
-      submittingRef.current = false
-    }
-  }
+  useAutoResize(textareaRef, field)
 
   const handleSelect = (t: ResearchTopic) => {
     setChosen(t)
@@ -307,7 +300,7 @@ function ResearchTopicStep({
 
           {/* Confirmed topic display */}
           <div className="mb-6">
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
               Your Research Topic
             </p>
             <p className="text-[17px] font-bold text-slate-900 leading-snug mb-3">
@@ -318,7 +311,7 @@ function ResearchTopicStep({
             </p>
           </div>
 
-          {/* A gap chosen from the literature: refine its research question before titles are built from it. */}
+          {/* A gap chosen from the literature (kept for projects that already picked one): refine its research question before titles are built from it. */}
           {chosen.id.startsWith('gap-') && (
             <GapQuestionEditor
               question={questionFromDescription(chosen.description)}
@@ -347,7 +340,7 @@ function ResearchTopicStep({
           {/* Auto-save indicator */}
           <div className="flex items-center gap-1.5">
             <div className="w-2 h-2 rounded-full bg-emerald-400" />
-            <p className="text-[12px] text-slate-400">Progress automatically saved</p>
+            <p className="text-[12px] text-slate-500">Progress automatically saved</p>
           </div>
         </div>
       </StepCard>
@@ -358,43 +351,33 @@ function ResearchTopicStep({
   return (
     <StepCard>
       <div className="p-8">
-        <p className="text-[13px] text-slate-500 mb-5">
-          Describe your field or interest, then use <strong>Find research gaps</strong> to get topics
-          backed by real papers. <strong>Quick ideas</strong> is a faster brainstorm with no literature check.
+        <p className="text-[13px] text-slate-600 mb-2">
+          {field.trim()
+            ? 'Review your topic. You will refine the title in the next step.'
+            : 'Describe your field or interest, or start from an example below. You will refine the title in the next step.'}
+        </p>
+        <p className="mb-5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+            <Clock size={11} aria-hidden="true" /> About 1-2 min
+          </span>
         </p>
 
         {/* Pre-filled banner */}
         {showPrefillBanner && (
-          <div className="bg-purple-tint border border-purple-accent/20 rounded-xl p-3.5 mb-5 flex items-center justify-between gap-3">
+          <div className="bg-purple-tint border border-purple-accent/20 rounded-xl p-3.5 mb-5">
             <p className="text-[12px] text-purple-text">Pre-filled from your proposal. Review or change it below.</p>
-            <button
-              onClick={handleUseOwnTopic}
-              className="shrink-0 px-3 py-1.5 rounded-lg bg-purple-accent hover:bg-purple-deep text-white text-[12px] font-medium transition-colors"
-            >
-              Continue
-            </button>
           </div>
         )}
 
         {/* Academic Level */}
         <div className="mb-6">
-          <label className="block text-[13px] font-semibold text-slate-700 mb-2">Academic Level</label>
-          <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-lg">
-            {(['UNDERGRADUATE', 'MASTERS', 'PHD'] as AcademicLevel[]).map(l => (
-              <button
-                key={l}
-                onClick={() => setLevel(l)}
-                className={cn(
-                  'py-2 rounded-md text-[13px] font-medium transition-all',
-                  level === l
-                    ? 'bg-purple-accent text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700',
-                )}
-              >
-                {LEVEL_LABELS[l]}
-              </button>
-            ))}
-          </div>
+          <label id="academic-level-label" className="block text-[13px] font-semibold text-slate-700 mb-2">Academic Level</label>
+          <SegmentedControl<AcademicLevel>
+            ariaLabelledBy="academic-level-label"
+            value={level}
+            onChange={setLevel}
+            options={(['UNDERGRADUATE', 'MASTERS', 'PHD'] as AcademicLevel[]).map(l => ({ value: l, label: LEVEL_LABELS[l] }))}
+          />
         </div>
 
         {/* Field textarea */}
@@ -408,11 +391,11 @@ function ResearchTopicStep({
             value={field}
             onChange={e => setField(e.target.value)}
             placeholder="A broad topic (e.g. digital learning adoption among university students) or a title you already have. You don't need a final title to look for gaps."
-            rows={5}
+            rows={2}
             data-gramm="false"
             data-gramm_editor="false"
             data-enable-grammarly="false"
-            className="w-full bg-white border border-slate-200 rounded-xl p-4 text-[13px] text-slate-700 placeholder-slate-400 resize-none outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-tint transition-all"
+            className="w-full bg-white border border-slate-200 rounded-xl p-4 text-[13px] text-slate-700 placeholder-slate-500 resize-none overflow-hidden outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-tint transition-all"
           />
         </div>
 
@@ -435,50 +418,6 @@ function ResearchTopicStep({
           </div>
         )}
 
-        {/* Primary action — verified gaps: retrieval, screening, evidence passages and a
-            counter-search per gap. Listed first so it is the default way to find a topic. */}
-        <GapFinderPanel
-          className="mb-6"
-          projectId={project.id}
-          topic={field}
-          onUseGap={r => {
-            // Titles generated before this gap was chosen don't reflect its research question.
-            setGeneratedTitles(project.id, [])
-            handleSelect({
-              id: `gap-${r.gapId}`,
-              title: r.title,
-              description: `Research question: ${r.suggestedQuestion}`,
-              tags: [],
-              gapSummary: `Potential gap within the reviewed literature: ${r.statement}`,
-            })
-          }}
-        />
-
-        {/* Secondary action — fast, model-only ideas with no literature check behind them. */}
-        <div className="pt-5 border-t border-slate-100">
-          <Tooltip label={!canGenerate ? 'Describe your interest or pick an example (at least a few words)' : inCooldown ? 'Give it a moment before generating again' : 'Quick ideas'}>
-            <button
-              onClick={handleGenerate}
-              disabled={!canGenerate || loading || inCooldown}
-              className={cn(
-                'px-5 py-2.5 rounded-xl text-[13px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-2 border transition-all',
-                canGenerate && !loading && !inCooldown
-                  ? 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50'
-                  : 'border-slate-200 text-slate-400 cursor-not-allowed',
-              )}
-            >
-              {loading ? (
-                <><Loader2 size={14} className="animate-spin" /> Generating…</>
-              ) : (
-                <><Sparkles size={14} /> {topics.length > 0 ? 'More quick ideas' : 'Quick ideas (unverified)'}</>
-              )}
-            </button>
-          </Tooltip>
-          <p className="text-[12px] text-slate-500 mt-2 max-w-xl leading-relaxed">
-            A fast brainstorm from a handful of abstracts. These are ideas, not checked gaps; nothing
-            confirms the literature has not already covered them.
-          </p>
-        </div>
       </div>
 
       {/* ── Topic cards (own-topic option + generated suggestions) ─────────── */}
@@ -489,13 +428,13 @@ function ResearchTopicStep({
             animate={{ opacity: 1, height: 'auto' }}
             className="border-t border-slate-100 overflow-hidden"
           >
-            <div className="p-6">
+            <div className="p-8 pt-6">
               <h3 ref={resultsHeadingRef} tabIndex={-1} className="text-[15px] font-bold text-slate-800 mb-0.5 outline-none">
-                {topics.length > 0 ? `${topics.length} quick idea${topics.length === 1 ? '' : 's'} (unverified)` : 'Your topic'}
+                {topics.length > 0 ? 'Topic options' : 'Your topic'}
               </h3>
-              <p className="text-[12px] text-slate-500 mb-4">
-                Click a topic to select it. You'll be able to edit it before proceeding.
-              </p>
+              {resultCards.length >= 2 && (
+                <p className="text-[12px] text-slate-600 mb-4">Click a topic to select it.</p>
+              )}
 
               <div role="radiogroup" aria-label="Research topic options" className="space-y-4">
                 {resultCards.map((t, idx) => {
@@ -507,6 +446,7 @@ function ResearchTopicStep({
                       key={t.id}
                       role="radio"
                       aria-checked={isSelected}
+                      tabIndex={isSelected || (!chosen && idx === 0) ? 0 : -1}
                       onKeyDown={e => handleCardKeyDown(e, idx)}
                       onClick={() => isOwn ? handleUseOwnTopic() : handleSelect(t)}
                       className={cn(
@@ -535,12 +475,6 @@ function ResearchTopicStep({
                   )
                 })}
               </div>
-
-              {chosen && (
-                <p className="text-[12px] text-slate-500 mt-4">
-                  Selected: <strong className="text-slate-700">{chosen.title}</strong>. You'll refine the title in the next step.
-                </p>
-              )}
             </div>
           </motion.div>
         )}
@@ -1047,7 +981,6 @@ function MethodologyTypeStep({ project }: { project: ResearchProject }) {
   const { updateProject, syncProject, loadProject, loadSections, setContent } = useResearchStore()
   const dbSections = useResearchStore(s => s.sections[project.id] ?? EMPTY_SECTIONS)
   const [loadingSuggestion, setLoadingSuggestion] = useState(false)
-  const [showWhy, setShowWhy] = useState(false)
   const [suggestionError, setSuggestionError] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const requestRef = useRef(0)
@@ -1061,6 +994,8 @@ function MethodologyTypeStep({ project }: { project: ResearchProject }) {
   const tier1 = project.methodologyType as MethodologyTier1 | undefined
   const tier2 = project.methodologySubType ?? ''
   const hasGeneratedContent = dbSections.some(s => s.content && s.content.trim().length > 0)
+  const dependentSections = methodologyDependentSections(dbSections)
+  const affectedSections = sectionsAffectedByMethodologyChange(dbSections)
   const suggestion = (() => {
     try { return JSON.parse(project.sectionContent[RECOMMENDATION_KEY] ?? '') as MethodologyRecommendation }
     catch { return null }
@@ -1123,17 +1058,25 @@ function MethodologyTypeStep({ project }: { project: ResearchProject }) {
     else toast.success('Research approach saved.')
   }
 
-  const applyTier1 = async (value: MethodologyTier1) => {
+  const applyTier1 = async (value: MethodologyTier1, source: 'accepted-suggestion' | 'manual-choice' = 'manual-choice') => {
     if (tier1 && tier1 !== value && hasGeneratedContent) {
+      const n = affectedSections.length
       const ok = await ask({
         title: 'Change the research approach?',
-        message: `Chapters you have already approved assumed "${tier1}". Changing this may mean regenerating them.`,
+        message: n > 0
+          ? (
+            <>
+              <p>{methodologyChangeWarning(n)}</p>
+              <p className="mt-2">Affected: {affectedSections.map(x => x.label).join(', ')}. Nothing is rewritten automatically.</p>
+            </>
+          )
+          : `Chapters you have already drafted assumed "${tier1}". Changing this may mean regenerating them.`,
         confirmLabel: 'Change approach',
         tone: 'warning',
       })
       if (!ok) return
     }
-    void saveApproach(value, 'manual-choice')
+    void saveApproach(value, source)
   }
 
   const applyTier2 = (value: string) => {
@@ -1229,81 +1172,37 @@ function MethodologyTypeStep({ project }: { project: ResearchProject }) {
   return (
     <StepCard>
       <div className="p-8">
-        <h2 className="text-[16px] font-bold text-slate-800 mb-1">Methodology Type</h2>
-        <p className="text-[13px] text-slate-600 mb-6 leading-relaxed">
-          This determines the language and structure of your methodology chapters — qualitative
-          studies use constructs and trustworthiness criteria, quantitative studies use variables
-          and statistical validity. Required before generating the Chapter 5 sections that depend
-          on it (Sample Size, Study Variables, Quality Assurance).
+        <p className="text-[13px] mb-4 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          This sets the language and structure of your methodology chapters: qualitative studies use constructs and
+          trustworthiness criteria, quantitative studies use variables and statistical validity.
         </p>
 
-        <section aria-labelledby="suggested-approach" className="mb-6 rounded-xl border border-violet-200 bg-violet-50/50 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p id="suggested-approach" className="text-[11px] font-semibold uppercase tracking-wide text-violet-500">AI suggestion</p>
-              {loadingSuggestion && <p role="status" className="mt-2 flex items-center gap-2 text-[12px] text-slate-600"><Loader2 size={13} className="animate-spin" /> Reviewing the saved title and context…</p>}
-              {!loadingSuggestion && suggestion && <>
-                <p className="mt-1 text-[14px] font-semibold text-violet-800">{suggestion.approach}{suggestion.design && suggestion.design !== 'Unspecified' ? ` · ${suggestion.design}` : ''}</p>
-                <p className="mt-1 text-[12px] leading-relaxed text-slate-600">{suggestion.rationale}</p>
-                <p className="mt-2 text-[11px] text-slate-500">Confidence: {suggestion.confidence}</p>
-                {/* Never silently imply an override — a manual choice stays authoritative and
-                    visible alongside the suggestion, whether or not the two agree. */}
-                {tier1 && (
-                  tier1 === suggestion.approach
-                    ? <p className="mt-2 text-[11px] font-semibold text-emerald-700">Your confirmed approach: {tier1} — matches this suggestion.</p>
-                    : <p className="mt-2 text-[11px] font-semibold text-slate-700">Your confirmed approach: {tier1} <span className="font-normal text-slate-500">(differs from this suggestion — your choice is what's saved)</span></p>
-                )}
-                {suggestion.clarificationQuestion && !loadingSuggestion && (
-                  <div className="mt-2 rounded-lg bg-white p-2">
-                    <p className="text-[12px] font-medium text-slate-700">{suggestion.clarificationQuestion}</p>
-                    {suggestion.clarificationOptions && suggestion.clarificationOptions.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {suggestion.clarificationOptions.map(option => (
-                          <button
-                            key={option}
-                            onClick={() => generateSuggestion(option)}
-                            className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-[11px] font-medium text-violet-700 hover:bg-violet-100 focus:outline-none focus:ring-2 focus:ring-violet-500"
-                          >
-                            {option}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {suggestionIsStale && <p className="mt-2 text-[11px] font-semibold text-amber-700">Context changed after this suggestion. Refresh it; your confirmed choice remains unchanged.</p>}
-              </>}
-              {!loadingSuggestion && suggestionError && <p role="alert" className="mt-2 text-[12px] text-red-700">Suggestion unavailable. Manual selection remains available.</p>}
-            </div>
-            <button onClick={() => generateSuggestion()} className="shrink-0 rounded-lg border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500">{suggestion ? 'Refresh' : 'Retry'}</button>
-          </div>
-          {suggestion && !loadingSuggestion && <div className="mt-3 flex flex-wrap gap-2">
-            {suggestion.approach !== 'Undetermined' && <button onClick={() => void saveApproach(suggestion.approach as MethodologyTier1, 'accepted-suggestion')} className="rounded-lg bg-violet-700 px-3 py-2 text-[12px] font-semibold text-white focus:outline-none focus:ring-2 focus:ring-violet-500">Accept suggestion</button>}
-            <button onClick={() => document.getElementById('methodology-options')?.focus()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500">Choose another approach</button>
-            <button aria-expanded={showWhy} onClick={() => setShowWhy(value => !value)} className="px-2 py-2 text-[12px] font-semibold text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500">Why this suggestion?</button>
-          </div>}
-          {showWhy && suggestion && <div className="mt-3 border-t border-violet-200 pt-3 text-[11px] leading-relaxed text-slate-600"><p><b>Confidence reason:</b> {suggestion.confidenceReason}</p><p><b>Signals:</b> {suggestion.signals.join(', ') || 'No decisive wording signal.'}</p><p><b>Assumptions:</b> {suggestion.assumptions.join(' ') || 'None.'}</p><p><b>Missing:</b> {suggestion.missingInformation.join('; ')}.</p>{suggestion.alternative && <p><b>Alternative:</b> {suggestion.alternative}</p>}</div>}
-        </section>
+        {dependentSections.some(x => x.status === 'Approved') && (
+          <div className="mb-4"><FinishedProposalNotice sections={dependentSections} affected={affectedSections} /></div>
+        )}
 
-        <div id="methodology-options" tabIndex={-1} role="radiogroup" aria-label="Confirmed research approach" className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+        <MethodologySuggestion
+          suggestion={suggestion}
+          confirmed={project.confirmedMethodology?.methodologyType}
+          loading={loadingSuggestion}
+          error={suggestionError}
+          stale={suggestionIsStale}
+          onAccept={approach => void applyTier1(approach as MethodologyTier1, 'accepted-suggestion')}
+          onRerun={generateSuggestion}
+        />
+
+        <SelectableCardGroup id="methodology-options" ariaLabel="Confirmed research approach" className="mb-4">
           {METHODOLOGY_TIER1.map(opt => (
-            <button
+            <SelectableCard
               key={opt.value}
-              role="radio"
-              aria-checked={tier1 === opt.value}
-              onClick={() => void applyTier1(opt.value)}
-              className={cn(
-                'text-left p-4 rounded-xl border transition-all',
-                tier1 === opt.value
-                  ? 'border-slate-800 bg-slate-50 ring-2 ring-slate-100'
-                  : 'border-slate-200 hover:border-slate-300',
-              )}
-            >
-              <p className="text-[13px] font-semibold text-slate-800 mb-1">{opt.value}</p>
-              <p className="text-[11px] text-slate-500 leading-relaxed">{opt.description}</p>
-            </button>
+              title={opt.value}
+              description={opt.description}
+              selected={tier1 === opt.value}
+              badge={!loadingSuggestion && suggestion?.approach === opt.value ? 'Suggested' : undefined}
+              onSelect={() => void applyTier1(opt.value)}
+            />
           ))}
-        </div>
+        </SelectableCardGroup>
 
         {!tier1 && (
           <div className="mb-6 p-3 bg-amber-50 border border-amber-200 rounded-xl">
@@ -1558,6 +1457,12 @@ function LiteratureStep({
   const [selectedDocIds, setSelectedDocIds] = useState<Set<string>>(new Set(project.selectedLibraryDocumentIds ?? []))
   const [folderOpen,     setFolderOpen]    = useState(false)
   const [importing,      setImporting]     = useState(false)
+  const sections = dedupeSections(useResearchStore(s => s.sections[project.id] ?? EMPTY_SECTIONS))
+  const [fetched, setFetched] = useState<FetchedLiterature[]>([])
+  const refetchFetched = useCallback(() => {
+    researchApi.getLiterature(project.id).then(setFetched).catch(() => setFetched([]))
+  }, [project.id])
+  useEffect(() => { refetchFetched() }, [refetchFetched])
 
   const handleModeChange = (m: LitMode) => {
     setMode(m)
@@ -1567,10 +1472,26 @@ function LiteratureStep({
 
   const webVal = project.sectionContent['literature'] ?? ''
 
-  const handleImportCsv = async () => {
+  // Committed pasted entries live one per line in the project's literature text, next to "[Library] …" lines.
+  const commitWebLines = (next: string[]) => {
+    const libraryLines = webVal.split(/\r?\n/).filter(l => l.trim().startsWith('[Library] '))
+    setContent(project.id, 'literature', [...libraryLines, ...next].join('\n'))
+    syncProject(project.id).catch(() => toast.error('Could not save your references.'))
+  }
+  const handleAddReferences = (lines: string[]) => {
+    const existing = webLines(webVal)
+    const fresh = lines.filter(l => !existing.includes(l))
+    commitWebLines([...existing, ...fresh])
+    const skipped = lines.length - fresh.length
+    toast.success(`${fresh.length} reference${fresh.length === 1 ? '' : 's'} added${skipped > 0 ? ` (${skipped} already added)` : ''}`)
+  }
+  const handleRemoveWeb = (entry: string) => commitWebLines(webLines(webVal).filter(l => l !== entry))
+
+  const handleImportCsv = async (csvText: string) => {
     setImporting(true)
     try {
-      const result = await researchApi.importLiteratureCsv(project.id, webVal)
+      const result = await researchApi.importLiteratureCsv(project.id, csvText)
+      refetchFetched()
       toast.success(
         result.imported > 0
           ? `${result.imported} reference${result.imported === 1 ? '' : 's'} imported${result.skipped > 0 ? ` (${result.skipped} already added)` : ''}`
@@ -1612,11 +1533,20 @@ function LiteratureStep({
     syncProject(project.id).catch(() => toast.error('Could not save your document selection.'))
   }
 
-  const MODES: { id: LitMode; label: string; icon: React.ElementType }[] = [
-    { id: 'documents', label: 'My Documents', icon: FolderOpen },
-    { id: 'web',       label: 'Web',          icon: Globe      },
-    { id: 'hybrid',    label: 'Hybrid',       icon: Layers     },
+  const counts = countLiterature(selectedDocIds.size, webVal, fetched)
+  const tabs = tabCounts(counts)
+  const MODES: SegmentedOption<LitMode>[] = [
+    { value: 'documents', label: 'My Documents', icon: FolderOpen, count: tabs.documents },
+    { value: 'web',       label: 'Web',          icon: Globe,      count: tabs.web       },
+    { value: 'hybrid',    label: 'Both',         icon: Layers,     count: tabs.both      },
   ]
+  const MODE_HELP: Record<LitMode, string> = {
+    documents: 'My Documents: pick files you uploaded to your library.',
+    web:       'Web: paste DOIs, URLs or references. Saved sources are papers you kept from earlier searches.',
+    hybrid:    'Both: use your documents and pasted web references together.',
+  }
+  const documentTitles = documents.filter(d => selectedDocIds.has(d.id)).map(d => d.title)
+  const savedTitles = fetched.filter(l => l.includedByStudent && isSavedSource(l)).map(l => l.title)
 
   const DocsBrowser = () => (
     <div>
@@ -1703,95 +1633,63 @@ function LiteratureStep({
     </div>
   )
 
-  const WebInput = () => (
-    <div>
-      <label className="block text-[13px] font-semibold text-slate-700 mb-1">Paste references, DOIs, or URLs</label>
-      <p className="text-[12px] text-slate-500 mb-3">One entry per line — DOIs, PubMed URLs, or full reference strings.</p>
-      <textarea
-        rows={8}
-        value={webVal}
-        onChange={e => setContent(project.id, 'literature', e.target.value)}
-        placeholder={'10.1016/j.example.2023.001\nhttps://pubmed.ncbi.nlm.nih.gov/...\nSmith, J. (2023). Title. Journal, 12(3), 45–67.'}
-        className="w-full bg-white border border-slate-200 rounded-xl p-4 text-[12px] text-slate-700 font-mono outline-none focus:border-slate-400 resize-none transition-all placeholder-slate-400"
-      />
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <p className="text-[11px] text-slate-400">
-          Pasted a CSV export instead (e.g. from Consensus)? Import it as real citations so
-          they're actually cited when sections are generated.
-        </p>
-        <button
-          onClick={handleImportCsv}
-          disabled={importing || !webVal.trim()}
-          className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {importing ? <><Loader2 size={12} className="animate-spin" /> Importing…</> : 'Import as citations'}
-        </button>
-      </div>
-    </div>
+  // An element, not an inline component: the input keeps a draft, which a component defined in
+  // render would lose on every re-render.
+  const webInput = (
+    <PastedReferencesInput onAdd={handleAddReferences} onImportCsv={handleImportCsv} importing={importing} />
   )
 
   return (
     <StepCard className="max-w-3xl">
-      <div className="p-8">
-        {/* Header */}
-        <div className="bg-sky-50/70 border border-sky-100 rounded-xl p-4 mb-6 flex gap-3">
-          <div className="w-8 h-8 rounded-lg bg-sky-100 flex items-center justify-center shrink-0">
-            <BookOpen size={15} className="text-sky-600" />
+      <div className="p-6">
+        {hasApprovedSections(sections) && (
+          <div className="mb-4">
+            <Notice>
+              Your proposal is complete. New sources can change citations in approved chapters.
+              Nothing is rewritten automatically.
+            </Notice>
           </div>
-          <div>
-            <p className="text-[14px] font-semibold text-slate-800">Literature Gathering</p>
-            <p className="text-[12px] text-slate-500 mt-0.5">
-              Select documents from your library, paste web references, or use both together.
-            </p>
-          </div>
+        )}
+
+        <div className="mb-4">
+          <CurrentLiterature
+            counts={counts}
+            documentTitles={documentTitles}
+            webEntries={webLines(webVal)}
+            savedTitles={savedTitles}
+            onRemoveWeb={handleRemoveWeb}
+          />
         </div>
 
-        {/* Mode tabs */}
-        <div className="flex gap-1 mb-6 bg-slate-100 p-1 rounded-xl">
-          {MODES.map(m => (
-            <button
-              key={m.id}
-              onClick={() => handleModeChange(m.id)}
-              className={cn(
-                'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[12px] font-semibold transition-all',
-                mode === m.id
-                  ? 'bg-white text-slate-800 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700',
-              )}
-            >
-              <m.icon size={13} /> {m.label}
-            </button>
-          ))}
-        </div>
+        {/* Source mode */}
+        <SegmentedControl<LitMode>
+          ariaLabel="Where your sources come from"
+          value={mode}
+          onChange={handleModeChange}
+          options={MODES}
+        />
+        <p className="mt-2 mb-5 text-[12px]" style={{ color: 'var(--text-muted)' }}>{MODE_HELP[mode]}</p>
 
         {/* Panel content */}
-        {mode === 'documents' && <DocsBrowser />}
-        {mode === 'web'       && <WebInput />}
+        {mode === 'documents' && DocsBrowser()}
+        {mode === 'web'       && webInput}
         {mode === 'hybrid'    && (
           <div className="space-y-6">
             <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">From Documents</p>
-              <DocsBrowser />
+              <p className="text-[11px] font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>From Documents</p>
+              {DocsBrowser()}
             </div>
             <div className="border-t border-slate-100 pt-6">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">From Web / DOI</p>
-              <WebInput />
+              <p className="text-[11px] font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>From Web / DOI</p>
+              {webInput}
             </div>
           </div>
         )}
 
         {/* Saved Sources: papers the student already saved, reused here without searching again */}
-        <div className="mt-6"><AddSavedSourcesToProject projectId={project.id} /></div>
-
-        {/* Summary of gathered sources */}
-        {webVal.trim() && (
-          <div className="mt-5 p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-              {webVal.trim().split('\n').filter(Boolean).length} source{webVal.trim().split('\n').filter(Boolean).length !== 1 ? 's' : ''} gathered
-            </p>
-            <p className="text-[11px] text-slate-400">These will be used when generating your literature review and references section.</p>
-          </div>
-        )}
+        <div className="mt-5">
+          <AddSavedSourcesToProject projectId={project.id} onImported={refetchFetched} />
+        </div>
 
         {/* Start writing CTA */}
         {onStartWriting && (
@@ -3324,7 +3222,8 @@ function getChapterNumber(stepId: string): string | null {
 
 interface ChapterNode { chapterNum: string; label: string; indices: number[] }
 
-function StepStatusDot({ status, stepNum }: { status: StepStatus; stepNum: number }) {
+// stepNum is only passed for the numbered setup steps; every other row shows a plain marker.
+function StepStatusDot({ status, stepNum }: { status: StepStatus; stepNum?: number }) {
   const base: React.CSSProperties = {
     width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -3382,9 +3281,10 @@ function StepStatusDot({ status, stepNum }: { status: StepStatus; stepNum: numbe
   }
 }
 
-function StepBadge({ status, wordCount }: { status: 'done' | 'approved' | 'draft' | 'required'; wordCount: number }) {
+function StepBadge({ status, wordCount }: { status: 'done' | 'approved' | 'draft' | 'required' | 'edited'; wordCount: number }) {
   const wc = wordCount > 0 ? ` · ${wordCount}w` : ''
-  const base: React.CSSProperties = { fontSize: 9, padding: '1px 5px', borderRadius: 3, fontWeight: 500, whiteSpace: 'nowrap' as const }
+  const base: React.CSSProperties = { fontSize: 10, padding: '1px 5px', borderRadius: 3, fontWeight: 500, whiteSpace: 'nowrap' as const }
+  if (status === 'edited')   return <span style={{ ...base, background: 'var(--color-amber-tint)', color: 'var(--color-amber-text)' }}>Edited{wc}</span>
   if (status === 'approved') return <span style={{ ...base, background: 'var(--color-green-tint)', color: 'var(--color-green-text)' }}>Approved{wc}</span>
   if (status === 'draft')    return <span style={{ ...base, background: 'var(--color-amber-tint)', color: 'var(--color-amber-text)' }}>Draft{wc}</span>
   if (status === 'required') return <span style={{ ...base, background: 'var(--color-amber-tint)', color: 'var(--color-amber-text)' }}>Required</span>
@@ -3397,6 +3297,7 @@ function StepRail({
   onSelectSectionCode,
   activeSectionCode,
   project,
+  confirmedSteps,
   isOpen,
   onClose,
 }: {
@@ -3405,6 +3306,7 @@ function StepRail({
   onSelectSectionCode: (code: string) => void
   activeSectionCode?: string | null
   project:        ResearchProject
+  confirmedSteps: ReadonlySet<string>
   // Mobile drawer state — ignored by the desktop static-column rendering.
   isOpen?:        boolean
   onClose?:       () => void
@@ -3424,6 +3326,7 @@ function StepRail({
     ? 'Unlocks after Conclusion (8.0) and Recommendations (8.1) are approved'
     : 'Unlocks after Problem Statement, Justification, General Objective, Specific Objectives, and Study Design are approved'
   const abstractSection = sections.find(section => section.code === '0.0')
+  const abstractEdited = sidebarStatusText(abstractSection?.status, isMarkedEdited(project.sectionContent, '0.0')) === 'Edited since approval'
   const abstractStatus: StepStatus = abstractLocked
     ? 'locked'
     : abstractSection?.status === 'Approved' ? 'approved'
@@ -3436,6 +3339,9 @@ function StepRail({
   // specific to show for that step — an approved/drafted/generating step keeps its real
   // status (and icon) even while it's the one currently open. Row highlighting for "this
   // is the open step" is a separate concern — see isActive in renderStepButton below.
+  const currentStepId = STEPS[currentStepIdx]?.id ?? ''
+  const isOpenStep = (idx: number) => STEPS[idx]?.id === openViewId({ activeSectionCode, currentStepId })
+
   function getStepStatus(idx: number): StepStatus {
     const step = STEPS[idx]
     if (step.type === 'wizard') {
@@ -3462,7 +3368,7 @@ function StepRail({
       if (sec?.status === 'Approved') return 'approved'
       if (sec?.status === 'Generating') return 'generating'
       if (sec?.status === 'Draft' || sec?.status === 'Edited') return 'draft'
-      return idx === currentStepIdx ? 'active' : 'todo'
+      return isOpenStep(idx) ? 'active' : 'todo'
     }
     // 'output' steps (References / Full Document / Download) are review-and-export checkpoints,
     // not generated content with its own unfinished state — unlike a chapter's 'active' (which
@@ -3477,27 +3383,8 @@ function StepRail({
     return idx === currentStepIdx ? 'active' : 'todo'
   }
 
-  const doneCount = STEPS.filter((_, idx) => {
-    const st = getStepStatus(idx)
-    return st === 'done' || st === 'approved' || st === 'draft'
-  }).length
-  const pct = Math.round((doneCount / STEPS.length) * 100)
-
-  // Phase-based headline instead of "Step N of 34" — a raw-index count felt
-  // intimidating against this many total steps. "Step N of 34 · 0% complete"
-  // stays nowhere but the StepRail header; the page eyebrow keeps the plain
-  // step number per-step (Research Agent UX audit, 2026-10-03).
-  const currentGroup = STEPS[currentStepIdx]?.group ?? 'setup'
-  const groupIndices = STEPS.map((s, i) => ({ s, i })).filter(({ s }) => s.group === currentGroup).map(({ i }) => i)
-  const headline = (() => {
-    if (currentGroup === 'chapters') {
-      const approvedChapters = groupIndices.filter(idx => getStepStatus(idx) === 'approved').length
-      return `Chapters: ${approvedChapters} of ${groupIndices.length} approved`
-    }
-    const posInGroup = groupIndices.indexOf(currentStepIdx) + 1
-    const groupLabel = currentGroup === 'setup' ? 'Setup' : 'Output'
-    return `${groupLabel} ${posInGroup} of ${groupIndices.length}`
-  })()
+  const setupStatuses = deriveStepStatuses(project, sections, confirmedSteps)
+  const proposalProgress = deriveProposalProgress(sections)
 
   const stepsByGroup = STEP_GROUPS.reduce<Record<string, number[]>>((acc, g) => {
     acc[g] = STEPS.map((s, i) => ({ s, i })).filter(({ s }) => s.group === g).map(({ i }) => i)
@@ -3546,17 +3433,31 @@ function StepRail({
   const renderStepButton = (idx: number, indent = 0) => {
     const step = STEPS[idx]
     const status = getStepStatus(idx)
-    const isActive = idx === currentStepIdx
+    const setupStatus = step.group === 'setup' ? setupStatuses[step.id as SetupStepId] : undefined
+    // One active highlight: the open view. An unfinished setup step the step pointer still sits on is only tagged "Next up".
+    const rowKind = railRowKind({
+      stepId: step.id, group: step.group, confirmed: setupStatus === 'confirmed', activeSectionCode, currentStepId,
+    })
+    const isActive = rowKind === 'active'
+    const isNextUp = rowKind === 'next-up'
     const isLocked = status === 'locked'
+    // References / Full Document / Download that haven't been reached: say so, rather than an empty circle.
+    const notGenerated = step.type === 'output' && status === 'todo'
     const sec = sections.find(s => s.code === step.id)
-    const wordCount = sec?.wordCount ?? 0
+    // The one word count (lib/wordCount) over the section's text: the same number the editor shows.
+    const wordCount = sec ? countBodyWords(sec.content ?? '') : 0
+    const statusText = step.group === 'chapters' ? sidebarStatusText(sec?.status, isMarkedEdited(project.sectionContent, step.id)) : null
+    const showEdited = statusText === 'Edited since approval'
+    // Why a setup step needs attention, derived from the same data as its status.
+    const reason = setupStatus ? setupStatusReason(step.id as SetupStepId, setupStatus, project) : null
+    const rowTitle = reason ? `${getStepLabel(step, project.methodologyType)} — ${reason}` : getStepLabel(step, project.methodologyType)
     const basePad = 14 + indent
 
     return (
       <button
         key={idx}
         onClick={() => !isLocked && onSelectStep(idx)}
-        role="button"
+        title={rowTitle}
         aria-current={isActive ? 'step' : undefined}
         aria-disabled={isLocked ? true : undefined}
         tabIndex={isLocked ? -1 : 0}
@@ -3572,24 +3473,49 @@ function StepRail({
           paddingRight: 14,
         }}
       >
-        <StepStatusDot status={status} stepNum={idx + 1} />
+        {notGenerated ? (
+          <span
+            aria-hidden="true"
+            style={{ width: 18, height: 18, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-rail)', border: '1px solid var(--border-strong)' }}
+          >
+            <Minus size={10} color="var(--text-muted)" />
+          </span>
+        ) : (
+          <StepStatusDot
+            status={step.group === 'setup'
+              ? (setupStatus === 'confirmed' ? 'done' : isActive ? 'active' : 'todo')
+              : showEdited ? 'draft' : status}
+            stepNum={step.group === 'setup' ? idx + 1 : undefined}
+          />
+        )}
+        <span className="flex-1 min-w-0 flex flex-col">
         <span
-          className="flex-1 min-w-0 truncate"
+          className="truncate"
           style={{
             fontSize: 12,
             lineHeight: 1.3,
-            color: isActive ? 'var(--color-purple-text)' : isLocked ? 'var(--text-disabled)' : 'var(--text-secondary)',
-            fontWeight: isActive ? 500 : 400,
+            color: isActive ? 'var(--color-purple-text)' : isNextUp ? 'var(--color-amber-text)' : isLocked ? 'var(--text-disabled)' : 'var(--text-secondary)',
+            fontWeight: isActive || isNextUp ? 500 : 400,
           }}
         >
           {getStepLabel(step, project.methodologyType)}
           {/* docs/OPEN_ITEMS.md #81 — not a substitute for the backend gate, just a visible signal
               a student can act on before hitting it. */}
           {sec?.isApplicableForMethodology === false && (
-            <span className="ml-1.5 text-[10px] font-normal text-slate-400" title={sec.notApplicableReason ?? 'Not applicable for the confirmed methodology'}>
+            <span className="ml-1.5 text-[10px] font-normal" style={{ color: 'var(--text-muted)' }} title={sec.notApplicableReason ?? 'Not applicable for the confirmed methodology'}>
               (N/A)
             </span>
           )}
+        </span>
+        {step.group === 'setup' && setupStatus && (
+          <StepStatusLabel status={setupStatus} />
+        )}
+        {reason && <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>{reason}</span>}
+        {isNextUp && <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-amber-text)' }}>Next up</span>}
+        {showEdited && <span style={{ fontSize: 10, color: 'var(--color-amber-text)' }}>Edited since approval</span>}
+        {notGenerated && (
+          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Not generated</span>
+        )}
         </span>
         {sec?.isMethodologyStale && (
           <span
@@ -3599,8 +3525,8 @@ function StepRail({
             <AlertTriangle size={12} className="text-amber-500" aria-label="Needs review — methodology changed since this was drafted" />
           </span>
         )}
-        {(status === 'done' || status === 'approved' || status === 'draft' || status === 'required') && (
-          <StepBadge status={status} wordCount={wordCount} />
+        {step.group !== 'setup' && (status === 'done' || status === 'approved' || status === 'draft' || status === 'required') && (
+          <StepBadge status={showEdited ? 'edited' : status} wordCount={wordCount} />
         )}
       </button>
     )
@@ -3626,23 +3552,11 @@ function StepRail({
         <p style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: 8 }}>
           Research Agent
         </p>
-        <div
-          className="rounded-full overflow-hidden"
-          style={{ height: 4, background: 'var(--border-hairline)' }}
-          role="progressbar"
-          aria-valuenow={currentStepIdx}
-          aria-valuemin={0}
-          aria-valuemax={STEPS.length - 1}
-          aria-label="Proposal completion"
-        >
-          <div
-            className="h-full rounded-full"
-            style={{ width: `${pct}%`, background: 'var(--color-purple)', transition: 'width 300ms ease' }}
-          />
-        </div>
-        <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-          {headline} · {pct}% complete
-        </p>
+        <ProgressMeters
+          confirmed={countConfirmed(setupStatuses)}
+          setupTotal={SETUP_STEP_IDS.length}
+          {...proposalProgress}
+        />
       </div>
 
       {/* Scrollable step list */}
@@ -3675,25 +3589,27 @@ function StepRail({
                         : 'hover:bg-[#eff6ff] cursor-pointer',
                     )}
                   >
-                    <StepStatusDot status={abstractStatus} stepNum={1} />
-                    <span className="flex-1 min-w-0 truncate" style={{
-                      fontSize: 12,
-                      color: activeSectionCode === '0.0'
-                        ? 'var(--color-purple-text)'
-                        : abstractLocked ? 'var(--text-disabled)' : 'var(--text-secondary)',
-                      fontWeight: activeSectionCode === '0.0' ? 500 : 400,
-                    }}>
-                      0.0 Abstract
+                    <StepStatusDot status={abstractStatus} />
+                    <span className="flex-1 min-w-0 flex flex-col">
+                      <span className="truncate" style={{
+                        fontSize: 12,
+                        color: activeSectionCode === '0.0'
+                          ? 'var(--color-purple-text)'
+                          : abstractLocked ? 'var(--text-disabled)' : 'var(--text-secondary)',
+                        fontWeight: activeSectionCode === '0.0' ? 500 : 400,
+                      }}>
+                        0.0 Abstract
+                      </span>
+                      {abstractEdited && <span style={{ fontSize: 10, color: 'var(--color-amber-text)' }}>Edited since approval</span>}
                     </span>
                     {(abstractStatus === 'approved' || abstractStatus === 'draft') && (
-                      <StepBadge status={abstractStatus} wordCount={abstractSection?.wordCount ?? 0} />
+                      <StepBadge status={abstractEdited ? 'edited' : abstractStatus} wordCount={abstractSection ? countBodyWords(abstractSection.content ?? '') : 0} />
                     )}
                   </button>
                 )}
 
                 {chapterNodes.map(node => {
                   const isExpanded = expandedChapters.has(node.chapterNum)
-                  const hasActive = node.indices.includes(currentStepIdx)
                   const approvedCount = node.indices.filter(idx => getStepStatus(idx) === 'approved').length
 
                   return (
@@ -3703,7 +3619,7 @@ function StepRail({
                         aria-expanded={isExpanded}
                         className={cn(
                           'w-full flex items-center gap-1.5 px-3.5 py-1.5 text-left transition-colors',
-                          hasActive ? 'bg-purple-tint' : 'hover:bg-[#eff6ff]',
+                          'hover:bg-[#eff6ff]',
                         )}
                       >
                         {isExpanded
@@ -3814,6 +3730,8 @@ function ChapterWriterView({
     evidenceCoverageAudit: allEvidenceCoverageAudits,
     loadEvidenceCoverageAudit,
     updateSectionContent,
+    setContent,
+    syncProject,
   } = useResearchStore()
 
   const user = useAuthStore((s) => s.user)
@@ -3844,6 +3762,7 @@ function ChapterWriterView({
   })
   const [isDirty,               setIsDirty]               = useState(false)
   const [isSaving,              setIsSaving]              = useState(false)
+  const [saveFailed,            setSaveFailed]            = useState(false)
   const [isExporting,           setIsExporting]           = useState(false)
   const [alignment,             setAlignment]             = useState<AlignmentValidationResult | null>(null)
   const [isValidating,          setIsValidating]          = useState(false)
@@ -4041,15 +3960,6 @@ function ChapterWriterView({
 
   const activeSection = uniqueSections.find(s => s.code === selectedCode)
 
-  // Plain-text excerpt of the active section's current content, for the regenerate-confirmation
-  // preview — strips markdown syntax rather than rendering it, since the modal has no room for
-  // formatted output.
-  const regenPreviewExcerpt = (() => {
-    if (!activeSection?.content) return ''
-    const plain = activeSection.content.replace(/[#*_`>-]/g, '').replace(/\s+/g, ' ').trim()
-    return plain.length > 100 ? `${plain.slice(0, 100)}…` : plain
-  })()
-
   // Citation-integrity flags for the active section, from the post-generation verification
   // pass that runs automatically inside GenerateSectionAsync. Re-fetched whenever the section
   // changes, its status flips (e.g. Generating -> Draft after a (re)generate completes), or its
@@ -4196,6 +4106,39 @@ function ChapterWriterView({
   const storeContent  = (activeSection?.content ?? '').replace(/\r\n/g, '\n')
   const editorContent = isDirty ? localContent : storeContent
 
+  // ── Approval state. The approved text's fingerprint is kept in memory (taken from the text this page loaded or
+  // approved); the "edited after approval" mark is persisted on the project's synced sectionContent, shared with the
+  // Document view. See lib/approvalState. ──
+  const approvedSnapshotRef = useRef<Record<string, string>>({})
+  useEffect(() => {
+    if (!activeSection) return
+    const code = activeSection.code
+    if (activeSection.status === 'Approved') {
+      if (!(code in approvedSnapshotRef.current)) approvedSnapshotRef.current[code] = approvalFingerprint(activeSection.content ?? '')
+    } else {
+      delete approvedSnapshotRef.current[code]
+    }
+  }, [activeSection?.code, activeSection?.status])
+
+  const freshSectionContent = () =>
+    useResearchStore.getState().projects.find(p => p.id === project.id)?.sectionContent ?? project.sectionContent
+  const writeProjectContent = (entries: Record<string, string> | null) => {
+    if (!entries) return
+    for (const [key, value] of Object.entries(entries)) setContent(project.id, key, value)
+    syncProject(project.id).catch(() => { /* kept locally; saved with the next change */ })
+  }
+  const markEditedAfterApproval = (code: string) => writeProjectContent(markEditedEntries(freshSectionContent(), code))
+  const clearEditedAfterApproval = (code: string) => writeProjectContent(clearEditedEntries(freshSectionContent(), code))
+
+  const approvalState = activeSection
+    ? deriveApprovalState({
+        status: activeSection.status,
+        approvedFingerprint: approvedSnapshotRef.current[activeSection.code] ?? null,
+        content: editorContent,
+        markedEdited: isMarkedEdited(project.sectionContent, activeSection.code),
+      })
+    : 'not_approved'
+
   // Batches selectedCode + localContent together so DocumentSurface always
   // mounts with the correct content on its first render (not the previous section's).
   const selectSection = (code: string) => {
@@ -4261,6 +4204,7 @@ function ChapterWriterView({
   // directly so the editor is never one render behind.
   useEffect(() => {
     setIsDirty(false)
+    setSaveFailed(false)
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
   }, [selectedCode])
 
@@ -4271,6 +4215,11 @@ function ChapterWriterView({
     // debounced save below — a pure local store write (no request), so the badge
     // no longer lags typing until the next save/approve/generate round-trip.
     if (activeSection) updateSectionContent(project.id, activeSection.code, val)
+    // Compare with the approved text now, not after the server has demoted the section: the status says so at the first change.
+    if (activeSection?.status === 'Approved') {
+      const approved = approvedSnapshotRef.current[activeSection.code]
+      if (approved !== undefined && approvalFingerprint(val) !== approved) markEditedAfterApproval(activeSection.code)
+    }
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     // DocumentSurface's onSave fires with its own 1s debounce; keep a 4s
     // fallback here so tab-switching without triggering onSave still saves.
@@ -4288,6 +4237,7 @@ function ChapterWriterView({
     }
     isSavingRef.current = true
     setIsSaving(true)
+    setSaveFailed(false)
     let toSave: { sectionCode: string; content: string } | null = { sectionCode, content }
     try {
       while (toSave !== null) {
@@ -4302,6 +4252,7 @@ function ChapterWriterView({
         }
       }
       setIsDirty(false)
+      setSaveFailed(false)
     } catch (err) {
       // SECTION_EDIT_CONFLICT (409) — this section's ContentVersion moved since it was loaded
       // (another tab, a background verification pass, a regenerate already won). Retrying would
@@ -4315,12 +4266,13 @@ function ChapterWriterView({
         setIsDirty(false)
         loadSections(project.id).catch(() => {})
       } else if ((err as ApiError | undefined)?.code === 'SECTION_EDIT_CONFLICT') {
+        setSaveFailed(true)
         toast((t) => (
           <div className="flex flex-col gap-2 text-[13px]">
             <span>This section changed elsewhere while you were editing — your last change wasn't saved. Reload to see the current version.</span>
             <div className="flex gap-3">
               <button
-                onClick={() => { toast.dismiss(t.id); setIsDirty(false); loadSections(project.id).catch(() => toast.error('Reload failed.')) }}
+                onClick={() => { toast.dismiss(t.id); setIsDirty(false); setSaveFailed(false); loadSections(project.id).catch(() => toast.error('Reload failed.')) }}
                 className="font-semibold text-amber-700 hover:text-amber-900"
               >
                 Reload section
@@ -4332,6 +4284,7 @@ function ChapterWriterView({
           </div>
         ), { duration: 30000 })
       } else {
+        setSaveFailed(true)
         toast.error('Save failed.')
       }
     } finally {
@@ -4348,6 +4301,12 @@ function ChapterWriterView({
   const defaultTargetWordCount = isThesisDocument
     ? Number(project.sectionContent['targetSectionWordCount']) || 500
     : sectionWordLimit(selectedCode)
+
+  // The section's word target, when it has one: a proposal section's share of the length budget, or the thesis per-section
+  // target the creation modal stored. The Abstract sits outside the budget, so it has none.
+  const wordTarget = isThesisDocument
+    ? (Number(project.sectionContent['targetSectionWordCount']) || undefined)
+    : PROPOSAL_SECTION_WORD_LIMITS[activeSection?.code ?? '']
 
   // After a successful generate/regenerate, the store's section.content is the fresh
   // truth — but editorContent only reads it when isDirty is false (see editorContent
@@ -4450,7 +4409,7 @@ function ChapterWriterView({
     // Only confirm when the user has personally edited or approved the section —
     // draft/not-started sections contain only AI output, so no confirmation needed.
     if (!passesDraftGate()) return
-    const needsConfirm = activeSection.status === 'Edited' || activeSection.status === 'Approved'
+    const needsConfirm = activeSection.status === 'Edited' || activeSection.status === 'Approved' || approvalState !== 'not_approved'
     if (needsConfirm) {
       setShowRegenConfirm(true)
       return
@@ -4465,17 +4424,55 @@ function ChapterWriterView({
     }
   }
 
+  // The text a rewrite is about to replace, kept so Undo can put it back once the rewrite lands (see settleRewrite).
+  const pendingRewriteRef = useRef<{ code: string; before: string; wasApproved: boolean } | null>(null)
+
   const confirmRegenerate = async () => {
     if (!passesDraftGate() || !hasEnoughCreditsForSection()) { setShowRegenConfirm(false); return }
     try {
       if (!await ensureProposalDesignReady()) return
+      pendingRewriteRef.current = { code: selectedCode, before: activeSection?.content ?? '', wasApproved: approvalState !== 'not_approved' }
       await regenerateSection(project.id, selectedCode)
       syncAfterGeneration()
     } catch {
+      pendingRewriteRef.current = null
       toast.error('Regeneration failed.')
     } finally {
       setShowRegenConfirm(false)
     }
+  }
+
+  const undoRewrite = async (pending: { code: string; before: string }) => {
+    try {
+      await saveSection(project.id, pending.code, pending.before)
+      syncAfterGeneration()
+      toast.success('Restored your previous text.')
+      loadSectionVersions(project.id, pending.code).catch(() => {})
+    } catch {
+      toast.error('Could not restore your previous text. It is still saved in History.')
+    }
+  }
+
+  // Called when a rewrite this page started has landed (the section left Generating). A rewrite of approved text ends
+  // that approval, so the section is marked "Edited since approval". History is refreshed (the server snapshots the
+  // replaced draft) and an Undo is offered.
+  const settleRewrite = () => {
+    const pending = pendingRewriteRef.current
+    if (!pending || !activeSection || pending.code !== activeSection.code) return
+    pendingRewriteRef.current = null
+    const unchanged = approvalFingerprint(activeSection.content ?? '') === approvalFingerprint(pending.before)
+    if (activeSection.generationError || unchanged) return
+    if (pending.wasApproved) markEditedAfterApproval(pending.code)
+    loadSectionVersions(project.id, pending.code).catch(() => {})
+    const label = `${activeSection.code} ${activeSection.title}`
+    toast((t) => (
+      <RewriteUndoToast
+        sectionLabel={label}
+        onUndo={() => undoRewrite(pending)}
+        onOpenHistory={handleOpenVersionHistory}
+        onDismiss={() => toast.dismiss(t.id)}
+      />
+    ), { duration: 20000 })
   }
 
   // ── "Apply fix" — see the pre-flight cost modal and SectionFixDiffModal rendered near the
@@ -4551,6 +4548,10 @@ function ChapterWriterView({
       // normal acknowledged-approval path; this only removes the redundant human confirmation.
       const acknowledgeAgentIssues = project.generatorMode === 'AGENT' || acknowledgeConflicts
       await approveSection(project.id, selectedCode, acknowledgeAgentIssues)
+      // The approved text is what the store holds now; compare future edits with it, and drop the "edited" mark.
+      const approvedNow = useResearchStore.getState().sections[project.id]?.find(x => x.code === selectedCode)
+      if (approvedNow) approvedSnapshotRef.current[selectedCode] = approvalFingerprint(approvedNow.content ?? '')
+      clearEditedAfterApproval(selectedCode)
       toast.success(`Section ${selectedCode} approved.`)
     } catch (err) {
       // client.ts's response interceptor already unwraps any structured `{ error: {...} }`
@@ -4976,6 +4977,7 @@ function ChapterWriterView({
   useEffect(() => {
     if (wasGeneratingRef.current && !isGenerating) {
       if (activeSection?.generationError) toast.error(activeSection.generationError)
+      settleRewrite()
       // Generation can add new sources to the project's literature pool (OpenAlex fetch/
       // enrichment) — refetch so citations drafted from them resolve immediately instead of
       // showing "Unmatched" in CitationPopover until the page is reloaded. Cheap DB read, no LLM.
@@ -5177,52 +5179,7 @@ function ChapterWriterView({
       <div className="flex-1 flex overflow-hidden min-h-0">
 
         {/* Right: section editor — viewport-locked, internal scroll per-component */}
-        <div ref={rightPanelRef} className="flex-1 flex flex-col min-h-0 overflow-hidden">
-
-          {/* ── Section context strip: word count + References only (title lives in
-                DocumentSurface's own card header; Check Alignment / Export live in the
-                page-level topbar — see ResearchAgentPage's topbar for those). ──────── */}
-          {activeSection && (
-            <div className="shrink-0 flex items-center justify-end gap-2 px-5 py-2" style={{ background: 'var(--surface-sidebar)', borderBottom: '0.5px solid var(--border-hairline)' }}>
-              <span
-                className="shrink-0 text-[10px] font-semibold rounded-full px-2 py-0.5"
-                style={{ color: 'var(--color-purple-text)', background: '#fff', border: '0.5px solid var(--color-purple-tint)' }}
-              >
-                {wordCount.toLocaleString()}w
-              </span>
-              <button
-                onClick={handleOpenReferences}
-                title="Insert a reference"
-                className="flex items-center gap-1 text-[11px] rounded-lg px-2.5 py-1 hover:bg-white transition-colors shrink-0"
-                style={{ color: 'var(--color-purple-text)', background: '#fff', border: '0.5px solid var(--color-purple-tint)' }}
-              >
-                <BookMarked size={11} />
-                References
-              </button>
-              <button
-                onClick={handleOpenVersionHistory}
-                title="Version history"
-                className="flex items-center gap-1 text-[11px] rounded-lg px-2.5 py-1 hover:bg-white transition-colors shrink-0"
-                style={{ color: 'var(--color-purple-text)', background: '#fff', border: '0.5px solid var(--color-purple-tint)' }}
-              >
-                <History size={11} />
-                History
-              </button>
-              {/* Thesis Foundation (Phase 2), Step 4 — evidence coverage audit, scoped to 2.0
-                  (Literature Review) only for now; see docs/OPEN_ITEMS.md #17. */}
-              {selectedCode === '2.0' && (
-                <button
-                  onClick={handleOpenEvidenceCoverage}
-                  title="Evidence coverage"
-                  className="flex items-center gap-1 text-[11px] rounded-lg px-2.5 py-1 hover:bg-white transition-colors shrink-0"
-                  style={{ color: 'var(--color-purple-text)', background: '#fff', border: '0.5px solid var(--color-purple-tint)' }}
-                >
-                  <Sparkles size={11} />
-                  Evidence
-                </button>
-              )}
-            </div>
-          )}
+        <div ref={rightPanelRef} className="flex-1 flex flex-col min-h-0 overflow-y-auto">
 
           {!activeSection && !isSpecialSection
             ? (
@@ -5259,24 +5216,15 @@ function ChapterWriterView({
                     Draft is regenerated or hand-edited, which is exactly the Edited/Approved case
                     this confirmation gates on (Research Agent UX audit, 2026-10-03). */}
                 {showRegenConfirm && (
-                  <ConfirmActionModal
-                    title="Rewrite this section?"
-                    message={`Your current draft of ${activeSection.code}: ${activeSection.title} will be replaced. A copy is saved to History, so you can restore it afterwards.${activeSection.status === 'Approved' ? ' This section is currently Approved — regenerating resets it to Draft and you\'ll need to re-approve it.' : ''}`}
-                    confirmLabel={`Rewrite · ${sectionGenerationCost} credits`}
-                    tone="reversible"
-                    icon={<RotateCcw size={20} className="text-purple-accent" />}
-                    onClose={() => setShowRegenConfirm(false)}
+                  <RewriteConfirm
+                    sectionLabel={`${activeSection.code}: ${activeSection.title}`}
+                    text={activeSection.content ?? ''}
+                    wordCount={countBodyWords(activeSection.content ?? '')}
+                    approved={approvalState !== 'not_approved'}
+                    credits={sectionGenerationCost}
+                    onCancel={() => setShowRegenConfirm(false)}
                     onConfirm={confirmRegenerate}
-                  >
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                      <p className="text-[11px] font-medium text-slate-500 mb-0.5">
-                        Current draft &middot; {activeSection.wordCount.toLocaleString()} words
-                      </p>
-                      <p className="text-[12px] text-slate-600 line-clamp-2">
-                        {regenPreviewExcerpt || 'No content yet.'}
-                      </p>
-                    </div>
-                  </ConfirmActionModal>
+                  />
                 )}
 
                 {SHOW_REVIEW_NOTES && (
@@ -5299,7 +5247,7 @@ function ChapterWriterView({
                   sectionCode={activeSection.code}
                   agentProjectId={project.id}
                   sectionTitle={activeSection.title}
-                  sectionDescription={getSectionDescription(activeSection.code)}
+                  sectionDescription={getSectionDescription(activeSection.code, !isThesisDocument)}
                   content={editorContent}
                   status={activeSection.status}
                   wordCount={wordCount}
@@ -5307,6 +5255,12 @@ function ChapterWriterView({
                   streamingContent={streamingContent}
                   isStalled={isSectionStalled}
                   isSaving={isSaving}
+                  saveStatus={deriveSaveStatus({ isSaving, isDirty, failed: saveFailed })}
+                  onRetrySave={() => handleSave(localContent)}
+                  approvalState={approvalState}
+                  wordTarget={wordTarget}
+                  onOpenHistory={handleOpenVersionHistory}
+                  onOpenEvidence={selectedCode === '2.0' ? handleOpenEvidenceCoverage : undefined}
                   hasContent={hasContent}
                   citationStyle={project.citationStyle}
                   literature={literature}
@@ -5459,6 +5413,7 @@ export default function ResearchAgentPage() {
   }, [projectId])
 
   const project = projects.find(p => p.id === projectId)
+  const pageSections = useResearchStore(s => (project ? s.sections[project.id] : undefined) ?? EMPTY_SECTIONS)
 
   // Proposal sections use the legacy numeric step index. Thesis sections are
   // addressed directly because Results/Discussion/Conclusion are not members
@@ -5503,7 +5458,20 @@ export default function ResearchAgentPage() {
       .catch(err => { console.error(err); setSaveState('idle') })
   }
 
-  const goNext = () => goToStep(currentStep + 1)
+  // Steps the student has explicitly confirmed. Kept per project in the browser (no backend change).
+  const [confirmedSteps, setConfirmedSteps] = useState<ReadonlySet<string>>(() => new Set())
+  useEffect(() => { if (projectId) setConfirmedSteps(loadConfirmedSteps(projectId)) }, [projectId])
+  const confirmCurrentStep = () => {
+    const id = STEPS[currentStep]?.id
+    if (!id || !projectId || !(SETUP_STEP_IDS as readonly string[]).includes(id)) return
+    setConfirmedSteps(prev => {
+      const next = new Set(prev).add(id)
+      saveConfirmedSteps(projectId, next)
+      return next
+    })
+  }
+
+  const goNext = () => { confirmCurrentStep(); goToStep(currentStep + 1) }
   const goBack = () => goToStep(currentStep - 1)
 
   // From Document mode: open one section in Guided (drafting and flag-repair tools live there).
@@ -5539,17 +5507,16 @@ export default function ResearchAgentPage() {
   }
 
   // Next button label and visual variant
-  const nextLabel = (() => {
-    if (currentStep >= STEPS.length - 1) return 'Finish'
-    if (stepType === 'wizard' && nextStep?.type === 'chapter') return 'Start writing chapters'
-    if (nextStep) return `Next: ${nextStep.label}`
-    return 'Next'
-  })()
-  const nextVariant: 'default' | 'purple' | 'green' = (() => {
-    if (currentStep >= STEPS.length - 1) return 'green'
-    if (stepType === 'wizard' && nextStep?.type === 'chapter') return 'purple'
-    return 'default'
-  })()
+  // A setup step already confirmed (e.g. the student is revisiting it) reads "Continue", not "Confirm and continue".
+  const currentSetupId = STEPS[currentStep]?.group === 'setup' ? STEPS[currentStep].id as SetupStepId : null
+  const currentStepConfirmed = !!project && !!currentSetupId
+    && deriveStepStatuses(project, pageSections, confirmedSteps)[currentSetupId] === 'confirmed'
+  const nextLabel = nextButtonLabel({
+    isLast: currentStep >= STEPS.length - 1,
+    isWizard: stepType === 'wizard',
+    confirmed: currentStepConfirmed,
+    nextLabel: nextStep ? readableStepLabel(nextStep.label) : undefined,
+  })
 
   // Next must stay locked on a chapter step until the active section is Approved — except
   // Hypotheses (4.4), which can wait for the analysis plan (5.7) that decides whether it is needed.
@@ -5560,6 +5527,14 @@ export default function ResearchAgentPage() {
   // previously nothing blocked moving on with no title at all (Research Agent UX audit).
   const nextDisabledForTitle = STEPS[currentStep]?.id === 'research-title'
     && (!project?.title || project.title === 'Untitled Research Project')
+  // One rule for the footer's Next: primary (purple) once this step is done and Next is ready (a chapter is approved, a
+  // setup step is filled in); secondary while it is not. The last step stays green.
+  const nextVariant: 'default' | 'purple' | 'green' = (() => {
+    if (currentStep >= STEPS.length - 1) return 'green'
+    if (stepType === 'chapter') return activeChapterSection?.status === 'Approved' && !nextDisabledForChapter ? 'purple' : 'default'
+    if (stepType === 'wizard') return nextDisabledForTitle ? 'default' : 'purple'
+    return 'default'
+  })()
 
   if (loadError) {
     return (
@@ -5586,6 +5561,16 @@ export default function ResearchAgentPage() {
   }
 
   const docTitle = (project.title || 'Untitled Project').slice(0, 28)
+  const exportInfo = (thesis: boolean) => exportSummary({
+    thesis,
+    setupConfirmed:   countConfirmed(deriveStepStatuses(project, pageSections, confirmedSteps)),
+    setupTotal:       SETUP_STEP_IDS.length,
+    chaptersApproved: deriveProposalProgress(pageSections).approved,
+    chaptersTotal:    deriveProposalProgress(pageSections).total,
+  })
+  const breadcrumbLabel = view === 'document' ? 'Whole document' : requestedSectionCode
+    ? activeChapterSection ? readableStepLabel(`${activeChapterSection.code} ${activeChapterSection.title}`) : requestedSectionCode
+    : getStepLabel(STEPS[currentStep], project.methodologyType)
 
   return (
     <div className="fixed inset-0 z-50 flex" style={{ background: 'var(--surface-page)' }}>
@@ -5615,6 +5600,7 @@ export default function ResearchAgentPage() {
           setRailOpen(false)
         }}
         project={project}
+        confirmedSteps={confirmedSteps}
         isOpen={railOpen}
         onClose={() => setRailOpen(false)}
       />}
@@ -5642,10 +5628,10 @@ export default function ResearchAgentPage() {
           <span className="text-[12px] shrink-0 hidden sm:inline" style={{ color: 'var(--border-strong)' }}>›</span>
           <span className="text-[12px] truncate max-w-[140px]" style={{ color: 'var(--text-secondary)' }} title={project.title}>{docTitle}</span>
           <span className="text-[12px] shrink-0" style={{ color: 'var(--border-strong)' }}>›</span>
-          <span className="text-[12px] font-medium truncate max-w-[130px]" style={{ color: 'var(--text-primary)' }}>
+          <span className="text-[12px] font-medium truncate max-w-[130px]" style={{ color: 'var(--text-primary)' }} title={breadcrumbLabel}>
             {view === 'document' ? 'Whole document' : requestedSectionCode
               ? activeChapterSection
-                ? `${activeChapterSection.code} ${activeChapterSection.title}`
+                ? readableStepLabel(`${activeChapterSection.code} ${activeChapterSection.title}`)
                 : requestedSectionCode === '0.0' ? '0.0 Abstract'
                 : requestedSectionCode === '6.0' ? '6.0 Results'
                 : requestedSectionCode === '7.0' ? '7.0 Discussion'
@@ -5701,15 +5687,11 @@ export default function ResearchAgentPage() {
             const exporting = docView ? documentActionsState.isExporting : chapterActionsState.isExporting
             const thesis = docView ? documentActionsState.isThesisOrDissertation : chapterActionsState.isThesisOrDissertation
             return (
-              <button
-                onClick={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
-                disabled={exporting}
-                className="shrink-0 flex items-center gap-1.5 text-[12px] font-semibold rounded-md transition-colors disabled:opacity-60 bg-purple-accent hover:bg-purple-deep text-white"
-                style={{ height: 28, padding: '0 12px' }}
-              >
-                {exporting ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
-                {thesis ? 'Export thesis' : 'Export .docx'}
-              </button>
+              <ExportButton
+                summary={exportInfo(thesis)}
+                exporting={exporting}
+                onExport={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
+              />
             )
           })()}
 
@@ -5782,15 +5764,13 @@ export default function ResearchAgentPage() {
               >
                 <>
                   {stepType === 'wizard' && (
-                    <div className="max-w-3xl mx-auto mb-4">
-                      <p className="text-[11px] uppercase tracking-[0.08em] mb-1" style={{ color: 'var(--text-muted)' }}>
-                        Step {currentStep + 1} of {STEPS.length}
-                      </p>
-                      <h2 className="text-[18px] font-medium" style={{ color: 'var(--text-primary)' }}>{getStepLabel(STEPS[currentStep], project.methodologyType)}</h2>
-                      {STEPS[currentStep].description && (
-                        <p className="text-[13px] mt-1" style={{ color: 'var(--text-secondary)' }}>{STEPS[currentStep].description}</p>
-                      )}
-                    </div>
+                    <StepHeader
+                      eyebrow={STEPS[currentStep].group === 'setup'
+                        ? `Setup step ${currentStep + 1} of ${SETUP_STEP_IDS.length}`
+                        : getStepLabel(STEPS[currentStep], project.methodologyType)}
+                      title={getStepLabel(STEPS[currentStep], project.methodologyType)}
+                      subtitle={STEPS[currentStep].description}
+                    />
                   )}
                   <StepContent project={project} stepIdx={currentStep} onNext={goNext} />
                   <div className="h-20" />
@@ -5833,8 +5813,8 @@ export default function ResearchAgentPage() {
             onClick={goBack}
             disabled={currentStep === 0}
             aria-label="Go to previous step"
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[13px] hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            style={{ border: '0.5px solid var(--border-strong)', color: 'var(--text-secondary)' }}
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[13px] hover:bg-slate-50 disabled:bg-slate-100 disabled:border-dashed disabled:text-slate-500 disabled:cursor-not-allowed disabled:hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent focus-visible:ring-offset-2"
+            style={{ border: '1px solid var(--border-strong)', color: 'var(--text-secondary)' }}
           >
             <ChevronLeft size={14} /> Previous
           </button>
@@ -5844,7 +5824,7 @@ export default function ResearchAgentPage() {
               Next button's "Next: {label}" text already conveyed (Research Agent UX audit). */}
           <p className="flex-1 text-center text-[12px]" style={{ color: 'var(--text-secondary)' }}>
             {stepType === 'chapter' && nextStep && nextDisabledForChapter
-              ? `Approve this section to unlock ${nextStep.label}`
+              ? `Approve this section to unlock ${readableStepLabel(nextStep.label)}`
               : onDeferrableSection
               ? 'Hypotheses can wait until your analysis plan (5.7) is written'
               : nextDisabledForTitle ? 'Choose or write a title to continue'
@@ -5858,9 +5838,9 @@ export default function ResearchAgentPage() {
             <button
               onClick={currentStep >= STEPS.length - 1 ? handleFinish : goNext}
               disabled={(currentStep >= STEPS.length - 1 && nextVariant !== 'green') || nextDisabledForChapter || nextDisabledForTitle}
-              aria-label={`Go to next step${nextStep ? `: ${nextStep.label}` : ''}`}
+              aria-label={nextLabel}
               className={cn(
-                'flex items-center gap-2 px-5 py-1.5 rounded-lg text-[13px] font-semibold transition-colors',
+                'flex items-center gap-2 px-5 py-1.5 rounded-lg text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent focus-visible:ring-offset-2',
                 nextVariant === 'purple'
                   ? 'bg-purple-accent hover:bg-purple-deep text-white shadow-md shadow-violet-200'
                   : nextVariant === 'green'

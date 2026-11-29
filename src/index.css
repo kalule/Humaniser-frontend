@@ -49,8 +49,8 @@
   /* Text */
   --text-primary:       #1a1a18;
   --text-secondary:     #555555;
-  --text-muted:         #888888;
-  --text-disabled:      #c4c4c0;
+  --text-muted:         #6b6b66;  /* >= 4.5:1 on white, page and rail surfaces */
+  --text-disabled:      #6f6f6a;  /* >= 4.5:1 on white; disabled is also shown by an icon or reason text, never by faintness alone */
 
   /* Interactive */
   --hover-bg:           #eff6ff;

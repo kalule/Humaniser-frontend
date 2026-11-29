@@ -34,8 +34,22 @@ export function stripTrailingReferences(content: string): string {
   return tail ? body.trimEnd() : content
 }
 
-/** Word count of `content` with any trailing references/bibliography section excluded. */
+/**
+ * THE word count for a section. The sidebar badge, the editor's word pill, the page footer and the rewrite
+ * confirmation all call this with the section's markdown, so they cannot disagree.
+ *
+ * Rules: a trailing References/Bibliography block is excluded; a word is a whitespace-separated token with at least
+ * one letter or digit, so markdown that is not prose does not count (heading hashes, `---` rules, table pipes and
+ * separator rows, bullet dashes, list numbers like "1.", and images, including embedded data URIs). Headings'
+ * text, bold/italic text and in-text citations such as "(Smith, 2020)" all count as ordinary words.
+ */
 export function countBodyWords(content: string): number {
-  const body = stripTrailingReferences(content).trim()
-  return body ? body.split(/\s+/).filter(Boolean).length : 0
+  const body = stripTrailingReferences(content)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .trim()
+  if (!body) return 0
+  return body.split(/\s+/).filter(token => HAS_WORD_CHARACTER.test(token) && !LIST_NUMBER.test(token)).length
 }
+
+const HAS_WORD_CHARACTER = /[\p{L}\p{N}]/u
+const LIST_NUMBER = /^\d+[.)]$/
