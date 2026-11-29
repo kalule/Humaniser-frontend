@@ -28,7 +28,8 @@ import { cn, formatShortDate } from '../../lib/utils'
 type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'off' } | { state: 'missing' } | { state: 'error'; message: string }
 
 function Frame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
-  return <div className="h-full overflow-y-auto bg-white"><div className="px-4 py-6 sm:px-6"><div className={cn('mx-auto', wide ? 'max-w-[1400px]' : 'max-w-5xl')}>{children}</div></div></div>
+  // min-h-full (not h-full): the white must fill the scroller even when the content is shorter, or the shell's grey shows underneath.
+  return <div className="min-h-full bg-white"><div className="px-4 py-6 sm:px-6"><div className={cn('mx-auto', wide ? 'max-w-[1400px]' : 'max-w-5xl')}>{children}</div></div></div>
 }
 
 /**
