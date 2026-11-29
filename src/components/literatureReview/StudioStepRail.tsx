@@ -5,7 +5,7 @@ export interface StudioStep { id: string; label: string; hint?: string; count?: 
 
 /**
  * A studio's step list: done, current and not-yet-reached steps. Every reached step is a link back; later steps are
- * shown but not clickable. A vertical rail on wide screens, a horizontal scroller on tablet and phone widths.
+ * shown but not clickable. A sticky vertical rail on desktop, a compact "Step n of 6" indicator below that.
  * Shared by design (no studio had a reusable stepper); Systematic Review keeps its own for now.
  */
 export function StudioStepRail({ steps, current, reached, onSelect, label = 'Steps' }: {
@@ -15,9 +15,19 @@ export function StudioStepRail({ steps, current, reached, onSelect, label = 'Ste
   onSelect: (index: number) => void
   label?: string
 }) {
+  const reachable = Math.max(reached, current)
   return (
-    <nav aria-label={label} className="min-w-0">
-      <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+    <nav aria-label={label} className="min-w-0 lg:sticky lg:top-4 lg:self-start">
+      {/* Below desktop width: a compact indicator ("Step 2 of 6") with a jump list, instead of the full rail. */}
+      <div className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 lg:hidden">
+        <p className="shrink-0 text-[13px] font-medium text-slate-900">Step {current + 1} of {steps.length}</p>
+        <label className="sr-only" htmlFor="studio-step-jump">Go to step</label>
+        <select id="studio-step-jump" value={current} onChange={e => onSelect(Number(e.target.value))}
+          className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[13px] text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
+          {steps.map((s, i) => <option key={s.id} value={i} disabled={i > reachable}>{i + 1}. {s.label}</option>)}
+        </select>
+      </div>
+      <ol className="hidden gap-1 lg:flex lg:flex-col">
         {steps.map((step, i) => {
           const done = i < current && i <= reached
           const active = i === current
