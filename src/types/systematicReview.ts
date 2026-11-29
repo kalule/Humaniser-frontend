@@ -158,6 +158,33 @@ export interface FetchStatus {
   sourceCounts: Record<string, number>
   totalFetched: number
   truncatedSources: string[] // sources that hit the per-query result cap — recall may be incomplete
+  // Run state and report (additive; absent on older backends).
+  fetchStartedAt?:     string | null
+  fetchFinishedAt?:    string | null
+  /** Why the last run stopped early, in words; null when it finished. */
+  lastFetchError?:     string | null
+  /** Marked as fetching but never finished long after starting (the worker died). Fetching again is allowed. */
+  stalled?:            boolean
+  /** One row per search × database from the most recent run. */
+  lastRun?:            SearchRunRow[]
+  /** Searches whose text changed after they last ran. */
+  changedSearchIds?:   string[]
+  /** Searches that have never run. */
+  notYetRunSearchIds?: string[]
+}
+
+/** What one search returned from one database in a fetch run. */
+export interface SearchRunRow {
+  searchStringId: string | null
+  queryText:      string
+  source:         string
+  hitsReturned:   number
+  recordsAdded:   number
+  cap:            number | null
+  wasCapped:      boolean
+  failed:         boolean
+  error:          string | null
+  ranAt:          string
 }
 
 export interface PaginatedPapers {
