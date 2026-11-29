@@ -22,7 +22,7 @@ import { coverageNote } from '../../lib/literatureReviewCoverage'
 import { ScreeningFlowSummary } from './ScreeningFlowSummary'
 import type { Coverage } from '../../lib/literatureReview'
 import type { DiscoveryRun } from '../../types/research'
-import { batchLimit, countsInfo, creditNote, relevanceGate, sourceQuality } from '../../lib/literatureReviewExtractInfo'
+import { batchLimit, countsInfo, creditNote, relevanceGate, rereadOffer, sourceQuality } from '../../lib/literatureReviewExtractInfo'
 import { useAuthStore } from '../../store/authStore'
 import { evidenceFooter, extractFooter, footerSummary, readSub, screenFooter, SUB_STEPS, writeSub, type FlowFacts, type SubStep } from '../../lib/literatureReviewScreenFlow'
 import { Loading, Notice, Panel } from './ui'
@@ -734,6 +734,16 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
     }
     catch (e) { setError(errorMessage(e, 'Extraction could not be started.')) } finally { setBusy(false) }
   }
+  const reread = async (ids: string[]) => {
+    setBusy(true)
+    setError(null)
+    setNote(null)
+    try {
+      setState(await literatureReviewApi.startExtraction(review.id, consent || !!state?.consentAccepted, false, ids))
+      setResetPicked(n => n + 1); setRefreshRows(n => n + 1); onChanged(); void load()
+    }
+    catch (e) { setError(errorMessage(e, 'The sources could not be read again.')) } finally { setBusy(false) }
+  }
   const stop = async () => {
     if (!matrix) return
     setBusy(true)
@@ -773,6 +783,7 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
   const onPrimary = () => { if (footer.action === 'extract') void start(); else onContinue() }
   const title = extracting ? 'Extract the evidence' : 'Review the evidence'
   const info = countsInfo(state)
+  const rereadNow = rereadOffer(state)
   const quality = rows ? sourceQuality(rows, hiddenSet) : null
   const gate = extracting && remaining > 0 ? relevanceGate(partialInReview) : null
   const creditsLeft = user ? user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed : null
@@ -849,6 +860,16 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
             <p className="text-[13px] text-slate-800">{cost.line}</p>
             {cost.warning ? <p className="text-[13px] text-amber-900">{cost.warning}</p> : null}
             {limit?.note ? <p className="text-[13px] text-slate-800">{limit.note}</p> : null}
+          </div>
+        ) : null}
+        {extracting && !running && rereadNow ? (
+          <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[13px] text-slate-800" role="region" aria-label="Read sources again">
+            <p>{rereadNow.line}</p>
+            {rereadNow.note ? <p className="mt-1">{rereadNow.note}</p> : null}
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button type="button" className={btn.secondary} disabled={busy || !consentOk || rereadNow.blocked} onClick={() => void reread(rereadNow.ids)}>{rereadNow.label}</button>
+              {!consentOk ? <span className="text-[12px] text-slate-700">Agree to the AI-service notice above first.</span> : null}
+            </div>
           </div>
         ) : null}
         {extracting && matrix ? (

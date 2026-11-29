@@ -102,3 +102,37 @@ export function relevanceGate(partialInReview: number | undefined): string | nul
   if (!partialInReview || partialInReview <= 0) return null
   return `${partialInReview} included ${partialInReview === 1 ? 'paper was' : 'papers were'} only ${partialInReview === 1 ? 'a partial match' : 'partial matches'}. Review ${partialInReview === 1 ? 'it' : 'them'} first?`
 }
+
+// ── Reading studies again for fields added since ─────────────────────────────────────────────────────────
+
+export interface RereadOffer {
+  /** The matrix rows this run reads again: all of them, or as many as one run and today's allowance allow. */
+  ids: string[]
+  /** Sources left for a later run. */
+  later: number
+  credits: number
+  label: string
+  /** What it does and does not do, before anything is spent. */
+  line: string
+  blocked: boolean
+  note: string | null
+}
+
+/**
+ * The offer to read already-extracted sources again because the matrix gained evidence fields after they were read (design facts, mediators
+ * and moderators tested and supported). Null when no source is in that position. It reads the whole source again, so the line says what
+ * happens to what the researcher already edited, and the same one-run and daily limits as the ordinary Extract apply.
+ */
+export function rereadOffer(e: Pick<Extraction, 'rereadStudyIds' | 'creditsPerStudy' | 'maxStudiesPerRun' | 'studiesLeftToday'>): RereadOffer | null {
+  const all = e.rereadStudyIds ?? []
+  if (all.length === 0) return null
+  const limit = batchLimit(all.length, e.maxStudiesPerRun, e.studiesLeftToday)
+  const ids = all.slice(0, limit.now)
+  const credits = ids.length * e.creditsPerStudy
+  return {
+    ids, later: limit.later, credits, blocked: limit.blocked, note: limit.note,
+    label: `Read ${sources(ids.length)} again · up to ${credits.toLocaleString('en-US')} credits`,
+    line: `${sources(all.length)} already extracted ${all.length === 1 ? 'was' : 'were'} read before new evidence fields existed (design facts, and which mediators and moderators were tested and which were supported). `
+      + 'Reading a source again fills them. It reads every field of that source again, keeps what you edited yourself, and costs the same as a first read.',
+  }
+}

@@ -164,3 +164,31 @@ describe('a run in progress', () => {
     expect(screen.getByText(/Last run: cancelled, 12 done/)).toBeTruthy()
   })
 })
+
+describe('reading sources again for new evidence fields', () => {
+  const stale = { ...base, extracted: 3, rereadStudyIds: ['a', 'b'] }
+
+  it('offers the re-read with its cost, and sends exactly those rows, without Force', async () => {
+    api.extraction.mockResolvedValue(stale)
+    open()
+    expect(await screen.findByText(/2 sources already extracted were read before new evidence fields existed/)).toBeTruthy()
+    expect(screen.getByText(/keeps what you edited yourself/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Read 2 sources again · up to 6 credits' }))
+    await waitFor(() => expect(api.startExtraction).toHaveBeenCalledWith('r1', true, false, ['a', 'b']))
+  })
+
+  it('says nothing when no source predates a field', async () => {
+    api.extraction.mockResolvedValue({ ...base, extracted: 3, rereadStudyIds: [] })
+    open()
+    await screen.findByTestId('step-footer')
+    expect(screen.queryByRole('region', { name: 'Read sources again' })).toBeNull()
+  })
+
+  it('needs the AI-service agreement first, like any extraction', async () => {
+    api.extraction.mockResolvedValue({ ...stale, consentAccepted: false })
+    open()
+    const button = await screen.findByRole('button', { name: 'Read 2 sources again · up to 6 credits' })
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Agree to the AI-service notice above first.')).toBeTruthy()
+  })
+})

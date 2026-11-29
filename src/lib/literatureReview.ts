@@ -132,6 +132,8 @@ export interface Extraction {
   /** The most studies one run covers, and how many of the user's daily allowance are left today (0 when unknown). */
   maxStudiesPerRun?: number
   studiesLeftToday?: number
+  /** Matrix rows already extracted that lack a field the matrix has since gained: reading them again fills it. Absent from an older server. */
+  rereadStudyIds?: string[] | null
 }
 
 /**

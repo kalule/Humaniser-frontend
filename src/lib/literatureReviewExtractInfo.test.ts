@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { batchLimit, countsInfo, creditNote, relevanceGate, sourceQuality } from './literatureReviewExtractInfo'
+import { batchLimit, countsInfo, creditNote, relevanceGate, rereadOffer, sourceQuality } from './literatureReviewExtractInfo'
 import type { MatrixStudy } from './literatureMatrix'
 
 describe('creditNote', () => {
@@ -88,5 +88,31 @@ describe('relevanceGate', () => {
     expect(relevanceGate(1)).toBe('1 included paper was only a partial match. Review it first?')
     expect(relevanceGate(0)).toBeNull()
     expect(relevanceGate(undefined)).toBeNull()
+  })
+})
+
+describe('rereadOffer', () => {
+  const e = (ids: string[] | undefined, over = {}) => ({ rereadStudyIds: ids, creditsPerStudy: 3, maxStudiesPerRun: 500, studiesLeftToday: 300, ...over })
+
+  it('is null when nothing predates a field', () => {
+    expect(rereadOffer(e(undefined))).toBeNull()
+    expect(rereadOffer(e([]))).toBeNull()
+  })
+
+  it('prices every source it will read and says what it keeps', () => {
+    const o = rereadOffer(e(['a', 'b', 'c']))!
+    expect(o.ids).toEqual(['a', 'b', 'c'])
+    expect(o.credits).toBe(9)
+    expect(o.label).toBe('Read 3 sources again · up to 9 credits')
+    expect(o.line).toContain('keeps what you edited yourself')
+    expect(rereadOffer(e(['a']))!.label).toBe('Read 1 source again · up to 3 credits')
+  })
+
+  it("stops at today's allowance and says the rest is a later batch", () => {
+    const o = rereadOffer(e(['a', 'b', 'c'], { studiesLeftToday: 2 }))!
+    expect(o.ids).toEqual(['a', 'b'])
+    expect(o.later).toBe(1)
+    expect(o.credits).toBe(6)
+    expect(rereadOffer(e(['a'], { studiesLeftToday: 0 }))!.blocked).toBe(true)
   })
 })
