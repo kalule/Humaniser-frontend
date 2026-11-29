@@ -279,6 +279,8 @@ export interface ScreeningSummary {
   excluded:          number
   needsManualReview: number
   manual:            number
+  /** Reviewer-led screening was stopped on purpose; the unscreened records are the ones left at that point. The review may move on. */
+  stopped?:          boolean
 }
 
 export interface PaginatedScreening {

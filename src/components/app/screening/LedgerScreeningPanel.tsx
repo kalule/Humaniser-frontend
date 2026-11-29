@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  AlertTriangle, ChevronDown, Download, ExternalLink, FileText, History, Keyboard, Loader2, RefreshCw, Settings2,
-  ShieldCheck, Square, Undo2, Users,
+  AlertTriangle, ExternalLink, FileText, History, Keyboard, Loader2, ShieldCheck, Undo2, Users,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '../../../lib/utils'
 import { Modal } from '../../ui/Modal'
+import { ActionMenu, type MenuItem } from '../../literatureReview/ActionMenu'
+import { HighlightedText, EXCLUDE_MARK, INCLUDE_MARK } from './HighlightedText'
+import { decidedCount, decisionAnnouncement, progressText } from '../../../lib/screeningAids'
+import { parseChips } from '../../../lib/systematicReviewEligibility'
 import { ledgerErrorMessage, screeningLedgerApi } from '../../../api/screeningLedger'
 import {
   DECISION_LABELS, STATE_LABELS, decisionForKey, decisionOptions, exclusionReasonError, percent, progressLines, rankingSummary,
@@ -38,7 +41,7 @@ const CHIP: Record<'green' | 'red' | 'amber' | 'slate', string> = {
 }
 
 const VIEW_LABELS: Record<QueueView, string> = {
-  next: 'To screen', unresolved: 'Unresolved', reassess: 'Reassess', conflicts: 'Disagreements',
+  next: 'To screen', unresolved: 'Unresolved', reassess: 'Reassess', conflicts: 'Disagreements', included: 'Included', excluded: 'Excluded',
 }
 
 /** A dialog is open (this panel's own or anyone else's): screening shortcuts must not act behind it. */
@@ -78,21 +81,28 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showStop, setShowStop] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
-  const [showExports, setShowExports] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+  const [focusNext, setFocusNext] = useState(false)
+  const [highlight, setHighlight] = useState<boolean>(() => {
+    try { return localStorage.getItem('ledger.highlight') !== '0' } catch { return true }
+  })
+  const cardRef = useRef<HTMLElement>(null)
   const [methodsText, setMethodsText] = useState<string | null>(null)
   const [hideAi, setHideAi] = useState<boolean>(() => {
     try { return localStorage.getItem('ledger.hideAi') === '1' } catch { return false }
   })
   const reasonRef = useRef<HTMLInputElement>(null)
 
-  const load = useCallback(async (nextView: QueueView = view) => {
+  const load = useCallback(async (nextView: QueueView = view): Promise<ScreeningQueue | null> => {
     setLoading(true)
     try {
       const q = await screeningLedgerApi.getQueue(reviewId, stage, nextView, 10)
       setQueue(q)
       setLoadError(null)
+      return q
     } catch (err) {
       setLoadError(ledgerErrorMessage(err, 'Could not load the screening queue.'))
+      return null
     } finally {
       setLoading(false)
     }
@@ -153,7 +163,9 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
       })
       setUndoStack(s => [...s.slice(-19), { paperId: current.paperId, title: current.title, adjudication: adjudicating }])
       resetForm()
-      await load()
+      const q = await load()
+      if (q) setAnnouncement(decisionAnnouncement(decision, q.progress))
+      setFocusNext(true)
       onChanged?.()
     } catch (err) {
       setFormError(ledgerErrorMessage(err, 'The decision could not be saved. Nothing was changed.'))
@@ -171,7 +183,9 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
       setUndoStack(s => s.slice(0, -1))
       toast.success(`Decision withdrawn: ${last.title.slice(0, 60)}`)
       resetForm()
-      await load()
+      const q = await load()
+      setAnnouncement(`Decision withdrawn. ${q ? progressText(q.progress) : ''}`.trim())
+      setFocusNext(true)
       onChanged?.()
     } catch (err) {
       toast.error(ledgerErrorMessage(err, 'Could not undo that decision.'))
@@ -187,28 +201,31 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
     catch (err) { toast.error(ledgerErrorMessage(err, 'Could not load the history.')) }
   }, [current, history, reviewId])
 
-  // Keyboard: I/E/U/N decide, 1–9 pick a criterion while excluding, Enter confirms, Esc cancels, Z undoes, H shows history.
+  // The record card takes focus after each decision, so keyboard screening keeps flowing; once focus leaves the card (the footer, another
+  // control, another part of the page) single-key shortcuts stop acting, so a stray key press can never record a decision.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (dialogOpen()) return
-      if (excluding && e.key === 'Escape') { e.preventDefault(); resetForm(); return }
-      if (excluding && e.key === 'Enter') { e.preventDefault(); decide('Exclude'); return }
-      if (isTyping(e.target)) return
-      if (excluding && /^[1-9]$/.test(e.key) && queue) {
-        const c = queue.criteria[Number(e.key) - 1]
-        if (c) { e.preventDefault(); setCriterionId(c.id) }
-        return
-      }
-      if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); return }
-      if (e.key === 'h' || e.key === 'H') { e.preventDefault(); toggleHistory(); return }
-      if (e.key === '?') { e.preventDefault(); setShowShortcuts(v => !v); return }
-      const d = decisionForKey(stage, e.key)
-      if (d) { e.preventDefault(); decide(d) }
+    if (focusNext && !loading) { cardRef.current?.focus({ preventScroll: true }); setFocusNext(false) }
+  }, [focusNext, loading, current?.paperId])
+
+  // Keys on the card: I/E/U/N decide, 1-9 pick a criterion while excluding, Enter confirms, Esc cancels, Z undoes, H shows history.
+  const onCardKeyDown = (e: React.KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (dialogOpen()) return
+    const onButton = (e.target as HTMLElement).tagName === 'BUTTON'
+    if (excluding && e.key === 'Escape') { e.preventDefault(); resetForm(); return }
+    if (excluding && e.key === 'Enter' && !onButton) { e.preventDefault(); decide('Exclude'); return }
+    if (isTyping(e.target)) return
+    if (excluding && /^[1-9]$/.test(e.key) && queue) {
+      const c = queue.criteria[Number(e.key) - 1]
+      if (c) { e.preventDefault(); setCriterionId(c.id) }
+      return
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [excluding, decide, undo, toggleHistory, stage, queue])
+    if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); return }
+    if (e.key === 'h' || e.key === 'H') { e.preventDefault(); toggleHistory(); return }
+    if (e.key === '?') { e.preventDefault(); setShowShortcuts(v => !v); return }
+    const d = decisionForKey(stage, e.key)
+    if (d) { e.preventDefault(); decide(d) }
+  }
 
   const refreshOrder = async () => {
     try {
@@ -218,7 +235,6 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
   }
 
   const runExport = async (format: LedgerExportFormat) => {
-    setShowExports(false)
     try {
       const blob = await screeningLedgerApi.exportCsv(reviewId, format)
       download(blob, `${format === 'asreview' ? 'asreview-labels' : format === 'audit' ? 'screening-audit' : 'screening-ledger'}-${reviewId}.csv`)
@@ -226,13 +242,12 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
   }
 
   const openMethods = async () => {
-    setShowExports(false)
     try { setMethodsText(await screeningLedgerApi.getMethodsText(reviewId)) }
     catch (err) { toast.error(ledgerErrorMessage(err, 'Could not build the methods text.')) }
   }
 
   if (loading && !queue) {
-    return <div className="flex items-center gap-2 text-[13px] text-slate-400 py-10 justify-center"><Loader2 size={14} className="animate-spin" />Loading screening queue…</div>
+    return <div className="flex items-center gap-2 text-[13px] text-slate-600 py-10 justify-center"><Loader2 size={14} className="animate-spin" />Loading screening queue…</div>
   }
   if (loadError && !queue) {
     return <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{loadError}</p>
@@ -242,81 +257,73 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
   const p = queue.progress
   const ranking = rankingSummary(queue.ranking)
   const options = decisionOptions(stage)
-  const decided = p.screened + p.unresolved + p.conflicts
+  const decided = decidedCount(p)
+  const includeTerms = queue.criteria.flatMap(c => parseChips(c.include))
+  const excludeTerms = queue.criteria.flatMap(c => parseChips(c.exclude))
+  const views: QueueView[] = ['next', 'unresolved', 'reassess', 'included', 'excluded', ...(canAdjudicate ? ['conflicts' as const] : [])]
+  const viewCount = (v: QueueView): number | undefined =>
+    v === 'unresolved' ? p.unresolved : v === 'reassess' ? p.needsReassessment : v === 'conflicts' ? p.conflicts
+      : v === 'included' ? p.myIncluded : v === 'excluded' ? p.myExcluded : p.unscreened
+  const menuItems: MenuItem[] = [
+    ...(queue.ranking.canTrain ? [{ key: 'refresh', label: 'Refresh suggested order', onSelect: () => { void refreshOrder() } }] : []),
+    { key: 'ledger', label: 'Export the screening ledger', description: 'Every record, unscreened included (CSV)', separated: queue.ranking.canTrain, onSelect: () => { void runExport('ledger') } },
+    { key: 'audit', label: 'Export the audit history', description: 'Every decision and change (CSV)', onSelect: () => { void runExport('audit') } },
+    { key: 'asreview', label: 'Export for ASReview LAB', onSelect: () => { void runExport('asreview') } },
+    { key: 'methods', label: 'Methods text from the record', onSelect: () => { void openMethods() } },
+    ...(isOwner ? [
+      { key: 'stop', label: 'Stop screening', description: 'Record why, and move on with the rest unscreened', separated: true, onSelect: () => setShowStop(true) },
+      { key: 'settings', label: 'Screening settings', onSelect: () => setShowSettings(true) },
+    ] : []),
+  ]
 
   return (
     <div className="mb-6">
-      {/* Toolbar: views, order freshness, actions */}
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+
+      {/* Toolbar: views, order freshness, options */}
       <div className="flex flex-wrap items-center gap-3 mb-3">
-        <div className="flex p-0.5 bg-slate-100 rounded-lg border border-slate-200">
-          {(['next', 'unresolved', 'reassess', ...(canAdjudicate ? ['conflicts'] as const : [])] as QueueView[]).map(v => {
-            const count = v === 'unresolved' ? p.unresolved : v === 'reassess' ? p.needsReassessment : v === 'conflicts' ? p.conflicts : p.unscreened
+        <div role="group" aria-label="Which records to show" className="flex flex-wrap p-0.5 bg-slate-100 rounded-lg border border-slate-200">
+          {views.map(v => {
+            const count = viewCount(v)
             return (
-              <button key={v} onClick={() => { resetForm(); setView(v) }}
-                className={cn('px-3 py-1 text-[12px] font-medium rounded-md transition-all',
-                  view === v ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
-                {VIEW_LABELS[v]} ({count})
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => { resetForm(); setView(v) }}
+                className={cn('px-3 py-1 text-[13px] font-medium rounded-md transition-all outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40',
+                  view === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700 hover:text-slate-900')}>
+                {VIEW_LABELS[v]}{count !== undefined ? ` (${count})` : ''}
               </button>
             )
           })}
         </div>
 
-        <span className={cn('inline-flex items-center gap-1.5 text-[11px] font-semibold border rounded-full px-2.5 py-1', CHIP[ranking.tone])}
+        <span className={cn('inline-flex items-center gap-1.5 text-[12px] font-semibold border rounded-full px-2.5 py-1', CHIP[ranking.tone])}
           title={[queue.ranking.message, queue.ranking.modelName && `Model ${queue.ranking.modelName}, ASReview ${queue.ranking.asReviewVersion ?? '?'}, seed ${queue.ranking.seed ?? '?'}`,
             queue.ranking.serviceAvailable === false ? 'Ranking service unreachable' : null, 'The order is only a suggestion of what to screen first. It is not a probability that a record is eligible.']
             .filter(Boolean).join('\n')}>
-          {(queue.ranking.state === 'queued' || queue.ranking.state === 'running') && <Loader2 size={11} className="animate-spin" />}
+          {(queue.ranking.state === 'queued' || queue.ranking.state === 'running') && <Loader2 size={11} className="animate-spin" aria-hidden />}
           {ranking.text}
         </span>
 
-        <div className="flex items-center gap-2 ml-auto">
-          {queue.ranking.canTrain && (
-            <button onClick={refreshOrder} className="flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">
-              <RefreshCw size={12} /> Refresh order
-            </button>
-          )}
-          <div className="relative">
-            <button onClick={() => setShowExports(v => !v)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">
-              <Download size={12} /> Export <ChevronDown size={12} />
-            </button>
-            {showExports && (
-              <div className="absolute right-0 mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1 text-[12px]">
-                <button onClick={() => runExport('ledger')} className="w-full text-left px-3 py-2 hover:bg-slate-50">Screening ledger (every record, unscreened included)</button>
-                <button onClick={() => runExport('audit')} className="w-full text-left px-3 py-2 hover:bg-slate-50">Audit history (every decision and change)</button>
-                <button onClick={() => runExport('asreview')} className="w-full text-left px-3 py-2 hover:bg-slate-50">ASReview LAB import file</button>
-                <button onClick={openMethods} className="w-full text-left px-3 py-2 hover:bg-slate-50 border-t border-slate-100">Methods text from the record</button>
-              </div>
-            )}
-          </div>
-          {isOwner && (
-            <>
-              <button onClick={() => setShowStop(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">
-                <Square size={12} /> Stop screening
-              </button>
-              <button onClick={() => setShowSettings(true)} className="p-1.5 text-slate-500 border border-slate-200 rounded-lg hover:bg-slate-50" aria-label="Screening settings">
-                <Settings2 size={14} />
-              </button>
-            </>
-          )}
-        </div>
+        <div className="ml-auto"><ActionMenu label="Screening options" items={menuItems} /></div>
       </div>
 
       {/* Progress: counts only, no recall figure */}
       <div className="border border-slate-200 rounded-xl px-4 py-3 mb-4">
-        <div className="h-2 rounded-full bg-slate-100 overflow-hidden flex mb-2" aria-label={`${decided} of ${p.uniqueRecords} decided`}>
+        <div role="progressbar" aria-label="Records decided" aria-valuemin={0} aria-valuemax={p.uniqueRecords} aria-valuenow={decided} aria-valuetext={progressText(p)}
+          className="h-2 rounded-full bg-slate-100 overflow-hidden flex mb-2">
           <div className="bg-violet-500" style={{ width: `${percent(p.screened, p.uniqueRecords)}%` }} />
           <div className="bg-amber-400" style={{ width: `${percent(p.unresolved + p.conflicts, p.uniqueRecords)}%` }} />
         </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-slate-600">
+        <p className="mb-1 text-[13px] font-medium text-slate-900">{progressText(p)}</p>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-700">
           {progressLines(p).map(line => <span key={line}>{line}</span>)}
           {p.agreement && (
-            <span className="inline-flex items-center gap-1"><Users size={12} />
+            <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden />
               Agreement {p.agreement.percentAgreement}% over {p.agreement.pairs} records{p.agreement.cohensKappa !== null && `, κ = ${p.agreement.cohensKappa}`}
             </span>
           )}
         </div>
         {p.latestStop && (
-          <p className="text-[11px] text-slate-500 mt-2">
+          <p className="text-[12px] text-slate-700 mt-2">
             Screening was stopped on {new Date(p.latestStop.stoppedAt).toLocaleDateString()} ({p.latestStop.reason}); {p.latestStop.unscreenedCount} records were left unscreened and remain unscreened. You can still continue.
           </p>
         )}
@@ -327,31 +334,34 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
           <p className="text-[14px] font-semibold text-slate-600 mb-1">
             {view === 'next' ? (p.uniqueRecords === 0 ? 'No records are in scope for this stage yet.' : 'Nothing left for you to screen here.') : `No records in "${VIEW_LABELS[view]}".`}
           </p>
-          {view === 'next' && p.awaitingOtherReviewers > 0 && <p className="text-[12px] text-slate-400">{p.awaitingOtherReviewers} records are waiting for another reviewer's independent decision.</p>}
+          {view === 'next' && p.awaitingOtherReviewers > 0 && <p className="text-[12px] text-slate-600">{p.awaitingOtherReviewers} records are waiting for another reviewer's independent decision.</p>}
           {undoStack.length > 0 && (
             <button onClick={undo} className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-violet-600 hover:text-violet-700"><Undo2 size={12} /> Undo last decision</button>
           )}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
+          <section ref={cardRef} tabIndex={-1} aria-label="Record to screen" onKeyDown={onCardKeyDown}
+            className="border border-slate-200 rounded-xl overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
             <div className="px-5 py-4 border-b border-slate-100">
-              <div className="flex flex-wrap items-center gap-2 mb-2 text-[11px]">
-                <span className="font-semibold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{STATE_LABELS[current.state]}</span>
+              <div className="flex flex-wrap items-center gap-2 mb-2 text-[12px]">
+                <span className="font-semibold text-slate-700 bg-slate-100 rounded px-1.5 py-0.5">{STATE_LABELS[current.state]}</span>
                 {current.rankPosition !== null && (
-                  <span className="text-slate-500" title="Its place in the suggested order. Not a probability of eligibility.">#{current.rankPosition} in the suggested order</span>
+                  <span className="text-slate-700" title="Its place in the suggested order. Not a probability of eligibility.">#{current.rankPosition} in the suggested order</span>
                 )}
                 {current.needsReassessment && <span className="font-semibold text-amber-text bg-amber-tint rounded px-1.5 py-0.5">Decided under earlier criteria</span>}
-                {current.linkedDuplicates > 0 && <span className="text-slate-500">{current.linkedDuplicates} duplicate record{current.linkedDuplicates > 1 ? 's' : ''} merged into this one</span>}
-                {current.evidenceRole === 'Contextual' && <span className="text-slate-500">Marked as background source</span>}
+                {current.linkedDuplicates > 0 && <span className="text-slate-700">{current.linkedDuplicates} duplicate record{current.linkedDuplicates > 1 ? 's' : ''} merged into this one</span>}
+                {current.evidenceRole === 'Contextual' && <span className="text-slate-700">Marked as background source</span>}
                 {current.otherReviewerCount > 0 && !adjudicating && (
-                  <span className="inline-flex items-center gap-1 text-slate-500"><ShieldCheck size={11} />
+                  <span className="inline-flex items-center gap-1 text-slate-700"><ShieldCheck size={11} />
                     {current.otherReviewerCount} other reviewer{current.otherReviewerCount > 1 ? 's have' : ' has'} decided — hidden until you decide
                   </span>
                 )}
               </div>
-              <h3 className="text-[16px] font-bold text-slate-900 leading-snug mb-1">{current.title}</h3>
-              <p className="text-[12px] text-slate-500">
+              <h3 className="text-[16px] font-bold text-slate-900 leading-snug mb-1">
+                <HighlightedText text={current.title} include={includeTerms} exclude={excludeTerms} enabled={highlight} />
+              </h3>
+              <p className="text-[12px] text-slate-700">
                 {current.authors || 'Authors not recorded'}
                 {current.publicationDate && ` · ${current.publicationDate}`}
                 {current.journal && ` · ${current.journal}`}
@@ -366,12 +376,12 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
 
             <div className="px-5 py-4 text-[13px] leading-relaxed text-slate-700 max-h-[360px] overflow-y-auto">
               {current.hasAbstract
-                ? <p className="whitespace-pre-line">{current.abstract}</p>
-                : <p className="text-slate-400 italic">No abstract is available. Decide on the title and details, mark it uncertain, or retrieve the full text. A missing abstract is not a reason to exclude.</p>}
+                ? <p className="whitespace-pre-line"><HighlightedText text={current.abstract ?? ''} include={includeTerms} exclude={excludeTerms} enabled={highlight} /></p>
+                : <p className="text-slate-600 italic">No abstract is available. Decide on the title and details, mark it uncertain, or retrieve the full text. A missing abstract is not a reason to exclude.</p>}
             </div>
 
             {!aiHidden && current.aiSuggestion && current.aiSuggestion.overall !== 'Pending' && (
-              <p className="px-5 pb-3 text-[11px] text-slate-400">
+              <p className="px-5 pb-3 text-[12px] text-slate-600">
                 AI suggestion: {current.aiSuggestion.overall}. This is not a screening decision and is never used to train the order.
               </p>
             )}
@@ -381,13 +391,13 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
             <div className="px-5 py-4 bg-slate-50/70 border-t border-slate-100">
               {excluding && (
                 <div className="mb-3">
-                  <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-1.5">Reason for exclusion</p>
+                  <p className="text-[12px] font-semibold text-slate-700 uppercase tracking-widest mb-1.5">Reason for exclusion</p>
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {queue.criteria.map((c, i) => (
                       <button key={c.id} onClick={() => { setCriterionId(id => (id === c.id ? null : c.id)); setFormError(null) }}
                         className={cn('px-2.5 py-1 text-[12px] rounded-lg border transition',
                           criterionId === c.id ? 'bg-red-50 border-red-300 text-red-700 font-semibold' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300')}>
-                        <span className="text-slate-400 mr-1">{i + 1}</span>{c.name || c.type}
+                        <span className="text-slate-600 mr-1">{i + 1}</span>{c.name || c.type}
                       </button>
                     ))}
                   </div>
@@ -409,33 +419,34 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
                     <kbd className="ml-2 text-[10px] opacity-70 uppercase">{excluding && o.decision === 'Exclude' ? '↵' : o.key}</kbd>
                   </button>
                 ))}
-                {excluding && <button onClick={resetForm} className="text-[12px] text-slate-500 hover:text-slate-700 px-2">Cancel</button>}
-                {saving && <Loader2 size={14} className="animate-spin text-slate-400" />}
+                {excluding && <button onClick={resetForm} className="text-[12px] text-slate-700 hover:text-slate-700 px-2">Cancel</button>}
+                {saving && <Loader2 size={14} className="animate-spin text-slate-600" />}
                 <div className="flex items-center gap-1 ml-auto">
-                  <button onClick={undo} disabled={undoStack.length === 0 || saving} className="flex items-center gap-1 px-2 py-1.5 text-[12px] text-slate-500 hover:text-slate-700 disabled:opacity-40" title="Undo your last decision (Z)">
+                  <button onClick={undo} disabled={undoStack.length === 0 || saving} className="flex items-center gap-1 px-2 py-1.5 text-[12px] text-slate-700 hover:text-slate-700 disabled:opacity-40" title="Undo your last decision (Z)">
                     <Undo2 size={13} /> Undo
                   </button>
-                  <button onClick={toggleHistory} className="flex items-center gap-1 px-2 py-1.5 text-[12px] text-slate-500 hover:text-slate-700" title="Decision history (H)">
+                  <button onClick={toggleHistory} className="flex items-center gap-1 px-2 py-1.5 text-[12px] text-slate-700 hover:text-slate-700" title="Decision history (H)">
                     <History size={13} /> History
                   </button>
-                  <button onClick={() => setShowShortcuts(v => !v)} className="p-1.5 text-slate-400 hover:text-slate-600" aria-label="Keyboard shortcuts"><Keyboard size={13} /></button>
+                  <button onClick={() => setShowShortcuts(v => !v)} className="p-1.5 text-slate-600 hover:text-slate-600" aria-label="Keyboard shortcuts"><Keyboard size={13} /></button>
                 </div>
               </div>
-              {adjudicating && <p className="text-[11px] text-slate-500 mt-2">Your choice settles the disagreement. Each reviewer's own decision is kept.</p>}
+              {adjudicating && <p className="text-[12px] text-slate-700 mt-2">Your choice settles the disagreement. Each reviewer's own decision is kept.</p>}
               {showShortcuts && (
-                <p className="text-[11px] text-slate-500 mt-2">
-                  {options.map(o => `${o.key.toUpperCase()} ${o.label}`).join(' · ')} · 1–9 pick a criterion while excluding · Enter confirm · Esc cancel · Z undo · H history
+                <p className="text-[12px] text-slate-700 mt-2">
+                  {options.map(o => `${o.key.toUpperCase()} ${o.label}`).join(' · ')} · 1–9 pick a criterion while excluding · Enter confirm · Esc cancel · Z undo · H history.
+                  Shortcut keys work while this record is selected: click it, or press Tab to reach it.
                 </p>
               )}
             </div>
 
             {history && (
               <div className="px-5 py-3 border-t border-slate-100 text-[12px]">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-1.5">Decision history</p>
-                {history.length === 0 ? <p className="text-slate-400">No decisions you can see yet.</p> : (
+                <p className="text-[12px] font-semibold text-slate-700 uppercase tracking-widest mb-1.5">Decision history</p>
+                {history.length === 0 ? <p className="text-slate-600">No decisions you can see yet.</p> : (
                   <ul className="space-y-1">
                     {history.map(h => (
-                      <li key={h.id} className={cn('flex flex-wrap gap-x-2', !h.isCurrent && 'text-slate-400')}>
+                      <li key={h.id} className={cn('flex flex-wrap gap-x-2', !h.isCurrent && 'text-slate-600')}>
                         <span className="font-semibold">{h.stage === 'FullText' ? 'Full text' : 'Title/abstract'}: {DECISION_LABELS[h.decision]}</span>
                         {h.role === 'Adjudication' && <span>(adjudication)</span>}
                         <span>by {h.reviewerName ?? 'a reviewer'}</span>
@@ -449,24 +460,47 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
                 )}
               </div>
             )}
-          </div>
+          </section>
 
           <aside className="border border-slate-200 rounded-xl px-4 py-3 h-fit">
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-2 flex items-center gap-1.5"><FileText size={12} /> Eligibility criteria</p>
-            {queue.criteria.length === 0 ? <p className="text-[12px] text-slate-400">No criteria with a description yet.</p> : (
-              <ol className="space-y-2.5">
-                {queue.criteria.map((c, i) => (
-                  <li key={c.id} className="text-[12px] text-slate-600">
-                    <p className="font-semibold text-slate-800"><span className="text-slate-400 mr-1">{i + 1}.</span>{c.name || c.type}</p>
-                    <p>{c.description}</p>
-                    {c.include && <p className="text-green-text">Include: {c.include}</p>}
-                    {c.exclude && <p className="text-red-600">Exclude: {c.exclude}</p>}
-                  </li>
-                ))}
+            <p className="text-[12px] font-semibold text-slate-700 uppercase tracking-widest mb-2 flex items-center gap-1.5"><FileText size={12} /> Eligibility criteria</p>
+            {queue.criteria.length === 0 ? <p className="text-[13px] text-slate-700">No criteria with a description yet.</p> : (
+              <ol className="space-y-3">
+                {queue.criteria.map((c, i) => {
+                  const inc = parseChips(c.include)
+                  const exc = parseChips(c.exclude)
+                  return (
+                    <li key={c.id} className="text-[13px] text-slate-700">
+                      <p className="font-semibold text-slate-900"><span className="text-slate-600 mr-1">{i + 1}.</span>{c.name || c.type}</p>
+                      <p>{c.description}</p>
+                      {inc.length > 0 && (
+                        <div className="mt-1"><p className="font-medium text-green-800">Include</p>
+                          <ul className="list-disc pl-4">{inc.map(t => <li key={t}>{t}</li>)}</ul></div>
+                      )}
+                      {exc.length > 0 && (
+                        <div className="mt-1"><p className="font-medium text-red-800">Exclude</p>
+                          <ul className="list-disc pl-4">{exc.map(t => <li key={t}>{t}</li>)}</ul></div>
+                      )}
+                    </li>
+                  )
+                })}
               </ol>
             )}
+            <label className="flex items-start gap-2 mt-4 text-[13px] text-slate-800 cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={highlight} onChange={e => {
+                setHighlight(e.target.checked)
+                try { localStorage.setItem('ledger.highlight', e.target.checked ? '1' : '0') } catch { /* ignore */ }
+              }} />
+              <span>Mark my Include and Exclude terms in the record</span>
+            </label>
+            {highlight && (includeTerms.length > 0 || excludeTerms.length > 0) && (
+              <p className="mt-1 text-[12px] text-slate-700">
+                <mark className={INCLUDE_MARK}>Include</mark> <mark className={EXCLUDE_MARK}>Exclude</mark>{' '}
+                Marks help you scan; they are not a decision, and a record can be eligible without them.
+              </p>
+            )}
             {!independent && (
-              <label className="flex items-center gap-2 mt-4 text-[11px] text-slate-500 cursor-pointer">
+              <label className="flex items-center gap-2 mt-4 text-[12px] text-slate-700 cursor-pointer">
                 <input type="checkbox" checked={hideAi} onChange={e => {
                   setHideAi(e.target.checked)
                   try { localStorage.setItem('ledger.hideAi', e.target.checked ? '1' : '0') } catch { /* ignore */ }
@@ -474,7 +508,7 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
                 Hide AI suggestions while I screen
               </label>
             )}
-            {independent && <p className="mt-4 text-[11px] text-slate-500">Independent screening: AI suggestions and other reviewers' decisions are hidden until you decide.</p>}
+            {independent && <p className="mt-4 text-[12px] text-slate-700">Independent screening: AI suggestions and other reviewers' decisions are hidden until you decide.</p>}
           </aside>
         </div>
       )}
@@ -489,7 +523,7 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
       )}
       <Modal isOpen={methodsText !== null} onClose={() => setMethodsText(null)} title="Methods text from the screening record" size="lg">
         <p className="text-[13px] leading-relaxed text-slate-700 whitespace-pre-line mb-3">{methodsText}</p>
-        <p className="text-[11px] text-slate-400 mb-3">Built only from recorded decisions, settings and stopping records. It states unfinished work as unfinished.</p>
+        <p className="text-[12px] text-slate-600 mb-3">Built only from recorded decisions, settings and stopping records. It states unfinished work as unfinished.</p>
         <button onClick={() => { navigator.clipboard?.writeText(methodsText ?? ''); toast.success('Copied') }}
           className="px-3 py-1.5 text-[12px] font-semibold text-white bg-violet-600 hover:bg-violet-700 rounded-lg">Copy</button>
       </Modal>
@@ -510,7 +544,7 @@ function AdjudicationContext({ reviewId, paperId, stage }: { reviewId: string; p
   if (!labels || labels.length === 0) return null
   return (
     <div className="px-5 pb-3">
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-text mb-1"><AlertTriangle size={12} /> Reviewers disagree</p>
+      <p className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-text mb-1"><AlertTriangle size={12} /> Reviewers disagree</p>
       <ul className="text-[12px] text-slate-600 space-y-0.5">
         {labels.map(l => <li key={l.id}>{l.reviewerName ?? 'Reviewer'}: <span className="font-semibold">{DECISION_LABELS[l.decision]}</span>{l.reason && ` — ${l.reason}`}</li>)}
       </ul>

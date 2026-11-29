@@ -64,3 +64,23 @@ describe('Form Search Strings', () => {
     expect(nextBlockedReason('search-strings', makeDetail())).toBe('Add a search to continue.')
   })
 })
+
+describe('Title and abstract screening: a recorded stop', () => {
+  const dedup = { id: 'd', fetchedRecordCount: 10, duplicatesRemovedByDoi: 0, duplicatesRemovedByTitle: 0, excludedWithoutAbstract: 0, excludedByPublicationDate: 0, excludedByCitationThreshold: 0, readyForScreeningCount: 10 } as never
+  const detail = (over: object) => makeDetail({ paperCount: 10, latestDedupeRun: dedup, screeningSummary: { total: 10, pending: 4, included: 3, excluded: 3, needsManualReview: 0, manual: 0, ...over } })
+
+  it('blocks Next while records are undecided, and says how many', () => {
+    expect(nextBlockedReason('screening-ta', detail({}))).toBe('4 records undecided.')
+    expect(stepState('screening-ta', detail({})).state).toBe('in-progress')
+    expect(stepState('screening-ft', detail({})).state).toBe('locked')
+  })
+  it('lets the review continue after a stop, and says so in the stepper', () => {
+    const d = detail({ stopped: true })
+    expect(nextBlockedReason('screening-ta', d)).toBeNull()
+    expect(stepState('screening-ta', d)).toEqual({ state: 'complete', count: 'Stopped with 4 unscreened · 3 included · 3 excluded' })
+    expect(stepState('screening-ft', d).state).not.toBe('locked')
+  })
+  it('still asks for the records that need a decision after a stop only if they are undecided, not merely unscreened', () => {
+    expect(stepState('screening-ta', detail({ stopped: true, needsManualReview: 2 })).state).toBe('in-progress')
+  })
+})

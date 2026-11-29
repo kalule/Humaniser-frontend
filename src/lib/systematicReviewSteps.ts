@@ -49,8 +49,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 const hasQuery = (d: SystematicReviewDetail) => d.searchStrings.some(s => s.queryText.trim().length > 0)
 
+/** Nothing is waiting for a decision, or screening was stopped on purpose (recorded reason and rule) and the rest stays unscreened. */
+const settled = (s: { pending: number; stopped?: boolean }) => s.pending === 0 || !!s.stopped
+
 function taResolved(d: SystematicReviewDetail): boolean {
-  return !!d.screeningSummary && d.screeningSummary.pending === 0
+  return !!d.screeningSummary && settled(d.screeningSummary)
 }
 
 export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
@@ -94,9 +97,9 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       if (!s) return { state: 'not-started', count: 'Not started' }
       // One phrase everywhere: what is undecided first, then the decided counts. "Manual" and "still screening" were jargon.
       const decided = `${s.included} included · ${s.excluded} excluded` + (s.needsManualReview > 0 ? ` · ${s.needsManualReview} to review` : '')
-      let count = s.pending > 0 ? `${s.pending} undecided · ${decided}` : decided
+      let count = s.stopped ? `Stopped with ${s.pending} unscreened · ${decided}` : s.pending > 0 ? `${s.pending} undecided · ${decided}` : decided
       if (staleness.screeningPending > 0) count += ` · ${staleness.screeningPending} unscreened`
-      return { state: s.pending > 0 || s.needsManualReview > 0 || staleness.screeningPending > 0 ? 'in-progress' : 'complete', count }
+      return { state: (s.pending > 0 && !s.stopped) || s.needsManualReview > 0 || staleness.screeningPending > 0 ? 'in-progress' : 'complete', count }
     }
     case 'screening-ft': {
       if (!taResolved(d)) return lock('Needs title and abstract screening')
@@ -106,7 +109,7 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
         if (d.screeningSummary!.included === 0) return { state: 'complete', count: 'Nothing to screen' }
         return { state: 'not-started', count: 'Not started' }
       }
-      return { state: s.pending > 0 ? 'in-progress' : 'complete', count: `${s.included} confirmed` }
+      return { state: s.pending > 0 && !s.stopped ? 'in-progress' : 'complete', count: s.stopped ? `Stopped with ${s.pending} unassessed · ${s.included} confirmed` : `${s.included} confirmed` }
     }
     case 'snowball': {
       const s = d.fullTextScreeningSummary
@@ -168,14 +171,14 @@ export function nextBlockedReason(id: StepId, d: SystematicReviewDetail): string
     case 'screening-ta': {
       const s = d.screeningSummary
       if (!s) return 'Run title and abstract screening to continue.'
-      return s.pending > 0 ? `${plural(s.pending, 'record')} undecided.` : null
+      return settled(s) ? null : `${plural(s.pending, 'record')} undecided.`
     }
     case 'screening-ft': {
       const s = d.fullTextScreeningSummary
-      if (s) return s.pending > 0 ? `${plural(s.pending, 'record')} still need a full text decision.` : null
+      if (s) return settled(s) ? null : `${plural(s.pending, 'record')} still need a full text decision.`
       // No full-text summary: either title/abstract screening hasn't resolved yet, or it resolved with nothing included, in which
       // case there is nothing to read in full and the student must not be trapped here.
-      if (!d.screeningSummary || d.screeningSummary.pending > 0 || d.screeningSummary.included > 0) return 'Run full text screening to continue.'
+      if (!d.screeningSummary || !settled(d.screeningSummary) || d.screeningSummary.included > 0) return 'Run full text screening to continue.'
       return null
     }
     case 'extraction': {

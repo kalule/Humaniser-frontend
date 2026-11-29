@@ -8,7 +8,7 @@ export type ScreeningMode = 'AiAssisted' | 'ReviewerLedger'
 export type ReviewMemberRole = 'Reviewer' | 'Adjudicator'
 export type EvidenceRole = 'Direct' | 'Contextual'
 export type LabelResolution = 'None' | 'Partial' | 'Agreed' | 'Conflict' | 'Adjudicated'
-export type QueueView = 'next' | 'unresolved' | 'reassess' | 'conflicts'
+export type QueueView = 'next' | 'unresolved' | 'reassess' | 'conflicts' | 'included' | 'excluded'
 export type ScreeningAccess = 'owner' | 'adjudicator' | 'reviewer'
 
 /** none | queued | running | fresh | stale | invalidated | not_trainable | failed */
@@ -125,6 +125,9 @@ export interface ScreeningProgress {
   conflicts: number
   awaitingOtherReviewers: number
   myDecisions: number
+  /** The caller's own current Include / Exclude decisions (absent on older backends). */
+  myIncluded?: number
+  myExcluded?: number
   recordsSinceLastRelevant: number | null
   withoutAbstract: number
   requiredReviewers: number

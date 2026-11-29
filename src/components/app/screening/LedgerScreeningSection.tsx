@@ -1,17 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence } from 'framer-motion'
 import { ChevronDown, ChevronUp, Loader2, UserCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { ledgerErrorMessage, screeningLedgerApi } from '../../../api/screeningLedger'
 import type { ScreeningSettings, ScreeningStage } from '../../../types/screeningLedger'
 import LedgerScreeningPanel from './LedgerScreeningPanel'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
+import ConfirmActionModal from '../ConfirmActionModal'
+import { btn } from '../../literatureReview/styles'
 
 interface LedgerScreeningSectionProps {
   reviewId:  string
   stage:     ScreeningStage
   onChanged?: () => void
-  /** The existing AI screening UI. In reviewer-led mode it is shown collapsed, labelled as suggestions. */
-  children:  React.ReactNode
+  /**
+   * The AI screening UI. In reviewer-led mode it is shown collapsed, labelled as suggestions. A function receives the review's
+   * screening mode, so the AI controls can describe what they will actually do in that mode.
+   */
+  children:  ReactNode | ((mode: 'AiAssisted' | 'ReviewerLedger') => ReactNode)
 }
 
 /**
@@ -21,6 +27,7 @@ interface LedgerScreeningSectionProps {
 export default function LedgerScreeningSection({ reviewId, stage, onChanged, children }: LedgerScreeningSectionProps) {
   const [settings, setSettings] = useState<ScreeningSettings | null>(null)
   const [switching, setSwitching] = useState(false)
+  const [confirmSwitch, setConfirmSwitch] = useState(false)
   const [showAi, setShowAi] = useState(false)
   const loadDetail = useSystematicReviewStore(s => s.loadDetail)
   const refreshTimer = useRef<number | null>(null)
@@ -45,6 +52,7 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
     try {
       setSettings(await screeningLedgerApi.updateSettings(reviewId, { mode: 'ReviewerLedger' }))
       toast.success('Reviewer-led screening is on. Your earlier manual decisions were copied into the record.')
+      setConfirmSwitch(false)
       await loadDetail(reviewId).catch(() => {})
       onChanged?.()
     } catch (err) {
@@ -67,9 +75,8 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
                 {' '}Switch to <span className="font-semibold">Reviewer-led</span> to decide each record yourself (AI suggestions never exclude papers).
               </p>
               <summary className="ml-auto cursor-pointer list-none text-[12px] font-medium text-violet-700 underline">How this works</summary>
-              <button onClick={switchToLedger} disabled={switching}
-                className="flex shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-violet-700 disabled:opacity-60">
-                {switching && <Loader2 size={12} className="animate-spin" />} Switch to reviewer-led
+              <button type="button" onClick={() => setConfirmSwitch(true)} disabled={switching} className={btn.small}>
+                {switching && <Loader2 size={12} className="animate-spin" aria-hidden />} Switch to reviewer-led
               </button>
             </div>
             <p className="mt-2 text-[12px] leading-relaxed text-slate-600">
@@ -79,7 +86,19 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
             </p>
           </details>
         )}
-        {children}
+        {typeof children === 'function' ? children('AiAssisted') : children}
+        <AnimatePresence>
+          {confirmSwitch && (
+            <ConfirmActionModal
+              title="Switch to reviewer-led screening?"
+              message="You will decide each record yourself, one at a time. Your earlier manual decisions are copied into the record. AI verdicts become suggestions only: they no longer decide who is included. This page has no way to switch back."
+              confirmLabel="Switch to reviewer-led"
+              tone="reversible"
+              onClose={() => { if (!switching) setConfirmSwitch(false) }}
+              onConfirm={switchToLedger}
+            />
+          )}
+        </AnimatePresence>
       </>
     )
   }
@@ -88,18 +107,18 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
     <>
       <LedgerScreeningPanel reviewId={reviewId} stage={stage} onChanged={changed} />
       <div className="border border-slate-200 rounded-xl overflow-hidden">
-        <button onClick={() => setShowAi(v => !v)} className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-50/60 text-left">
+        <button type="button" aria-expanded={showAi} onClick={() => setShowAi(v => !v)} className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-50/60 text-left outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
           <span className="text-[13px] font-bold text-slate-800">AI suggestions</span>
-          <span className="text-[11px] text-slate-400">Not screening decisions. Never counted, exported as decisions, or used to train the order.</span>
-          <span className="ml-auto">{showAi ? <ChevronUp size={14} className="text-slate-400" /> : <ChevronDown size={14} className="text-slate-400" />}</span>
+          <span className="text-[12px] text-slate-600">Not screening decisions. Never counted, exported as decisions, or used to train the order.</span>
+          <span className="ml-auto">{showAi ? <ChevronUp size={14} className="text-slate-600" /> : <ChevronDown size={14} className="text-slate-600" />}</span>
         </button>
         {showAi && (
           <div className="px-4 pb-4 pt-2 border-t border-slate-100">
-            <p className="text-[12px] text-slate-500 mb-3 leading-relaxed">
+            <p className="text-[12px] text-slate-700 mb-3 leading-relaxed">
               In reviewer-led screening, Run AI Screening suggests verdicts for the next 100 unresolved records in the suggested
               order that have none yet, the ones you are about to see, rather than for the whole pool.
             </p>
-            {children}
+            {typeof children === 'function' ? children('ReviewerLedger') : children}
           </div>
         )}
       </div>

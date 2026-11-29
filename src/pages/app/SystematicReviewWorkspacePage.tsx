@@ -7,7 +7,6 @@ import { PIPELINE_STEPS, isStepId, nextBlockedReason, stepState, type StepId } f
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
 import type { SystematicReviewDetail } from '../../types/systematicReview'
 import PrismaView from '../../components/prisma/PrismaView'
-import TitleAbstractScreeningStep from './TitleAbstractScreeningStep'
 import FullTextScreeningStep from './FullTextScreeningStep'
 import ExtractionStep from './ExtractionStep'
 import SnowballStep from './SnowballStep'
@@ -24,6 +23,7 @@ import { EligibilityStep } from '../../components/systematicReview/eligibility/E
 import { SearchStringsStep } from '../../components/systematicReview/searchStrings/SearchStringsStep'
 import { FetchPapersStep } from '../../components/systematicReview/fetchPapers/FetchPapersStep'
 import { DedupStep } from '../../components/systematicReview/dedup/DedupStep'
+import { TitleAbstractStep } from '../../components/systematicReview/screening/TitleAbstractStep'
 import { SaveTrackerProvider, useSaveTrackerState } from '../../components/systematicReview/saveTracker'
 
 // ── Risk of Bias tool selector + step switch ───────────────────────────────
@@ -226,7 +226,9 @@ export default function SystematicReviewWorkspacePage() {
                     <DedupStep detail={detail} onEditFilters={() => { goToStep('eligibility'); setScrollToFilters(true) }} />
                   </div>
                 )}
-                {currentStepId === 'screening-ta' && <TitleAbstractScreeningStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
+                {currentStepId === 'screening-ta' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><TitleAbstractStep detail={detail} /></div>
+                )}
                 {currentStepId === 'screening-ft' && <FullTextScreeningStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
                 {currentStepId === 'snowball' && <SnowballStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
                 {currentStepId === 'extraction' && <ExtractionStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
@@ -253,7 +255,9 @@ export default function SystematicReviewWorkspacePage() {
               primaryTone={(currentStepId === 'eligibility' && detail.criteria.length === 0)
                 || (currentStepId === 'search-strings' && detail.searchStrings.length === 0)
                 || (currentStepId === 'fetch-papers' && (detail.paperCount ?? 0) === 0)
-                || (currentStepId === 'dedup' && !detail.latestDedupeRun) ? 'secondary' : 'primary'}
+                || (currentStepId === 'dedup' && !detail.latestDedupeRun)
+                // Next is unavailable while records are undecided, so the screening controls hold the one purple button.
+                || (currentStepId === 'screening-ta' && blocked !== null) ? 'secondary' : 'primary'}
               onPrimary={() => (nextStep ? goToStep(nextStep.id) : navigate('/app/systematic-review'))}
             />
           </div>
