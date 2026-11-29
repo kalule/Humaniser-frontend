@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BookOpenCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import { literatureReviewApi } from '../../api/literatureReview'
+import { researchApi } from '../../api/research'
+import { sourcesLabel } from '../../lib/literatureReviewSearch'
+import type { DiscoveryStatus } from '../../types/research'
 import { ComingSoon } from '../../components/app/ToolGate'
 import { DocumentList, type DocumentListEntry } from '../../components/app/DocumentList'
 import { useConfirm } from '../../components/ui/ConfirmDialog'
@@ -207,6 +210,8 @@ function Workspace({ id }: { id: string }) {
   const [options, setOptions] = useState<ReviewOptions | null>(null)
   const [saveState, setSaveState] = useState<ScopeSaveState | null>(null)
   const [renaming, setRenaming] = useState(false)
+  // The database search's state, so the header and the stepper show the papers found rather than only the sources already in the review.
+  const [searchStatus, setSearchStatus] = useState<DiscoveryStatus | null>(null)
   const navigate = useNavigate()
   const onScopeSaved = useCallback((v: Review) => setReview({ state: 'ready', value: v }), [])
 
@@ -216,6 +221,8 @@ function Workspace({ id }: { id: string }) {
         ? { state: 'missing' } : { state: 'error', message: errorMessage(e, 'The review could not be loaded.') }))
   }, [id])
   useEffect(() => { if (enabled) { load(); literatureReviewApi.options().then(setOptions).catch(() => setOptions(null)) } }, [enabled, load])
+  const projectId = review.state === 'ready' ? review.value.researchProjectId : null
+  useEffect(() => { if (enabled && projectId) researchApi.getDiscoveryStatus(projectId).then(setSearchStatus).catch(() => {}) }, [enabled, projectId])
 
   if (enabled === false) return <ComingSoon tool="literature-review" />
   if (enabled === null || review.state === 'loading') return <Frame><Skeleton lines={8} tone="light" /></Frame>
@@ -233,7 +240,8 @@ function Workspace({ id }: { id: string }) {
     window.scrollTo?.(0, 0)
   }
   const next = () => go(Math.min(current + 1, STEPS.length - 1))
-  const steps = STEPS.map(s => ({ ...s, count: s.id === 'sources' ? `${r.sourceCount} source${r.sourceCount === 1 ? '' : 's'}` : undefined }))
+  const sourcesText = sourcesLabel(r.sourceCount, searchStatus)
+  const steps = STEPS.map(s => ({ ...s, count: s.id === 'sources' ? sourcesText : undefined }))
 
   return (
     <Frame wide>
@@ -249,7 +257,7 @@ function Workspace({ id }: { id: string }) {
           {/* The type is a muted tag; the step name lives only in the stepper. */}
           <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-slate-700">
             <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-800">{REVIEW_TYPE_LABELS[r.reviewType] ?? r.reviewType}</span>
-            <span>{r.sourceCount} source{r.sourceCount === 1 ? '' : 's'}</span>
+            <span>{sourcesText}</span>
           </p>
         </div>
         {STEPS[current].id === 'scope' && saveState ? <SaveIndicator state={saveState} /> : null}
@@ -258,7 +266,7 @@ function Workspace({ id }: { id: string }) {
         <StudioStepRail steps={steps} current={current} reached={reached} onSelect={go} label="Literature review steps" />
         <main className="min-w-0">
           {STEPS[current].id === 'scope' && options ? <ScopeStep review={r} options={options} onSaved={onScopeSaved} onNext={next} onBack={() => navigate('/app/literature-review')} onSaveState={setSaveState} /> : null}
-          {STEPS[current].id === 'sources' ? <SourcesStep review={r} onChanged={load} onNext={next} /> : null}
+          {STEPS[current].id === 'sources' ? <SourcesStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} onEditScope={() => go(0)} onSearchStatus={setSearchStatus} /> : null}
           {STEPS[current].id === 'screen' ? <ScreenStep review={r} onChanged={load} onNext={next} /> : null}
           {STEPS[current].id === 'themes' ? <ThemesStep review={r} onChanged={load} onNext={next} /> : null}
           {STEPS[current].id === 'draft' ? <DraftStep review={r} onChanged={load} onNext={next} /> : null}

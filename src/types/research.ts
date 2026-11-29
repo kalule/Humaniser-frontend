@@ -196,7 +196,13 @@ export interface DiscoveryStatus {
   stopReason:           string | null // "Stopped by user" | "Candidate cap reached" | "Completed all queries and databases"
   failedSources:        FailedDiscoverySource[]
   completedAt:          string | null
+  /** How the search ran (start time, query count, per-database result limit). Absent from servers that predate it. */
+  run?:                 DiscoveryRun | null
 }
+
+/** The most records one search of a database was asked for, the searches that answered, and those that returned all of it. */
+export interface DiscoveryDatabaseRun { limit: number; calls: number; callsAtLimit: number }
+export interface DiscoveryRun { startedAt: string | null; queryCount: number; candidateCap: number; databases: Record<string, DiscoveryDatabaseRun> }
 
 export interface ImportManualPaperPayload {
   title:    string
