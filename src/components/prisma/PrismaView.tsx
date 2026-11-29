@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertCircle, ArrowLeft, ChevronDown, Download, Loader2, Maximize2, Minus, Plus, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, Download, Loader2, Maximize2, Minus, Plus, X } from 'lucide-react'
 import { prismaApi, prismaUnreconciled } from '../../api/prisma'
-import { buildPrismaBoxes, layoutPrisma } from '../../lib/prismaLayout'
+import { buildPrismaBoxes, formatCount, layoutPrisma } from '../../lib/prismaLayout'
 import { downloadBlob } from '../../lib/utils'
 import type { PrismaBoxData, PrismaFlowData, PrismaSnapshot, PrismaSnapshotStatus } from '../../types/prisma'
+import { StepFooter } from '../literatureReview/StepFooter'
 import PrismaChecklistPanel from './PrismaChecklistPanel'
 import PrismaCountsCheck from './PrismaCountsCheck'
 import { PrismaFlowSvg } from './PrismaFlowSvg'
@@ -144,6 +145,18 @@ export default function PrismaView({ reviewId, reviewTitle, onClose, backLabel }
 
   const exportDisabledReason = !live ? 'Loading' : viewing ? 'Return to the live counts to export' : !live.reconciled ? 'Fix the counts check before exporting' : null
 
+  const included = live?.boxes.find(b => b.id === 'included')
+  const footerSummary = viewing
+    ? `Viewing the snapshot from ${new Date(viewing.createdAt).toLocaleDateString()}`
+    : !live ? null
+    : !live.reconciled ? 'Counts do not reconcile'
+    : [
+        live.complete ? 'All counts reconcile' : 'Provisional: screening not finished',
+        included?.count !== null && included?.count !== undefined
+          ? `${formatCount(included.studies ?? included.count)} ${(included.studies ?? included.count) === 1 ? 'study' : 'studies'} included`
+          : null,
+      ].filter(Boolean).join(' · ')
+
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-white">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
@@ -154,69 +167,41 @@ export default function PrismaView({ reviewId, reviewTitle, onClose, backLabel }
             Generated from this review's search and screening records{flow?.countsSource === 'ledger' ? " (reviewers' recorded decisions)" : flow ? ' (AI screening verdicts with any manual overrides)' : ''}. Counts cannot be edited.
           </p>
         </div>
-        <div className="flex items-start gap-2">
-          <div className="relative">
-            <div className="flex">
-              <button
-                type="button"
-                disabled={!!exportDisabledReason || busy !== null}
-                title={exportDisabledReason ?? undefined}
-                onClick={() => runExport('bundle', async () => downloadBlob(await buildPrismaBundle(reviewId, reviewTitle, live!), `${safeName}-prisma-bundle.zip`))}
-                className="inline-flex items-center gap-1.5 rounded-l-lg bg-violet-600 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {busy === 'bundle' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export bundle
-              </button>
-              <button
-                type="button"
-                aria-label="More export formats"
-                aria-expanded={moreOpen}
-                disabled={!!exportDisabledReason || busy !== null}
-                onClick={() => setMoreOpen(o => !o)}
-                className="rounded-r-lg border-l border-violet-500 bg-violet-600 px-2 text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <ChevronDown size={14} />
-              </button>
-            </div>
-            {moreOpen && (
-              <ul role="menu" className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-                {exports.map(x => (
-                  <li key={x.key}>
-                    <button role="menuitem" type="button" onClick={() => runExport(x.key, x.run)}
-                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-slate-800 hover:bg-slate-50">
-                      {busy === x.key ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} className="text-slate-500" />} {x.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {backLabel ? (
-            <button type="button" onClick={onClose} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50">
-              <ArrowLeft size={14} /> {backLabel}
-            </button>
-          ) : (
-            <button type="button" onClick={onClose} aria-label="Close PRISMA view" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
-              <X size={18} />
-            </button>
-          )}
-        </div>
+        {/* In the overlay the view needs its own close; as a workspace tab, "Back" lives in the footer like every step. */}
+        {!backLabel && (
+          <button type="button" onClick={onClose} aria-label="Close PRISMA view" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+            <X size={18} />
+          </button>
+        )}
       </header>
-
-      {exportDisabledReason && live && !viewing && (
-        <p className="border-b border-amber-100 bg-amber-50 px-5 py-1.5 text-[12px] text-amber-900">Exports are unavailable: {exportDisabledReason.toLowerCase()}.</p>
-      )}
-      {confirmProvisional && (
-        <div role="alertdialog" aria-labelledby="prisma-provisional" className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2">
-          <p id="prisma-provisional" className="flex-1 text-[12px] text-amber-900">
-            Screening is not finished, so these counts are provisional. The export will say so in its caption.
-          </p>
-          <button type="button" onClick={() => void confirmProvisional()} className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[12px] font-semibold text-amber-900">Export as provisional</button>
-          <button type="button" onClick={() => setConfirmProvisional(null)} className="text-[12px] text-amber-900 hover:underline">Cancel</button>
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-2.5 sm:px-5">
         {flow && <PrismaCountsCheck key={viewing?.id ?? 'live'} flow={flow} onShowBox={showBox} />}
+        <div className="relative">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            disabled={!!exportDisabledReason || busy !== null}
+            title={exportDisabledReason ?? undefined}
+            onClick={() => setMoreOpen(o => !o)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={13} aria-hidden /> More formats <ChevronDown size={13} aria-hidden />
+          </button>
+          {moreOpen && (
+            <ul role="menu" className="absolute left-0 z-30 mt-1 w-64 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+              {exports.map(x => (
+                <li key={x.key}>
+                  <button role="menuitem" type="button" onClick={() => runExport(x.key, x.run)}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-slate-800 hover:bg-slate-50">
+                    {busy === x.key ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} className="text-slate-500" />} {x.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="ml-auto flex items-center gap-1" role="tablist" aria-label="PRISMA views">
           {TABS.map(t => (
             <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
@@ -271,7 +256,30 @@ export default function PrismaView({ reviewId, reviewTitle, onClose, backLabel }
         )}
       </div>
 
-      {drawer && <PrismaRecordsDrawer reviewId={reviewId} box={drawer.box} line={drawer.line} onClose={() => setDrawer(null)} />}
+      {confirmProvisional && (
+        <div role="alertdialog" aria-labelledby="prisma-provisional" className="flex flex-wrap items-center gap-2 border-t border-amber-200 bg-amber-50 px-5 py-2">
+          <p id="prisma-provisional" className="flex-1 text-[12px] text-amber-900">
+            Screening is not finished, so these counts are provisional. The export will say so in its caption.
+          </p>
+          <button type="button" onClick={() => void confirmProvisional()} className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[12px] font-semibold text-amber-900">Export as provisional</button>
+          <button type="button" onClick={() => setConfirmProvisional(null)} className="text-[12px] text-amber-900 hover:underline">Cancel</button>
+        </div>
+      )}
+
+      {/* The workspace's sticky footer: Back, where the counts stand, and the one primary action. */}
+      <StepFooter
+        className="mt-0"
+        onBack={backLabel ? onClose : undefined}
+        backLabel={backLabel}
+        summary={footerSummary}
+        reason={exportDisabledReason === 'Loading' ? null : exportDisabledReason ? `${exportDisabledReason}.` : null}
+        primaryLabel="Export bundle"
+        primaryDisabled={!live || busy !== null}
+        busy={busy === 'bundle'}
+        onPrimary={() => runExport('bundle', async () => downloadBlob(await buildPrismaBundle(reviewId, reviewTitle, live!), `${safeName}-prisma-bundle.zip`))}
+      />
+
+      {drawer &&<PrismaRecordsDrawer reviewId={reviewId} box={drawer.box} line={drawer.line} onClose={() => setDrawer(null)} />}
     </div>
   )
 }

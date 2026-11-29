@@ -46,6 +46,30 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('PrismaView', () => {
+  it('ends with the sticky footer: the counts status and Export bundle as the only purple action', async () => {
+    renderView()
+    const footer = await screen.findByTestId('step-footer')
+    expect(await within(footer).findByText('All counts reconcile · 4 studies included')).toBeTruthy()
+    const primary = within(footer).getByRole('button', { name: 'Export bundle' }) as HTMLButtonElement
+    expect(primary.disabled).toBe(false)
+    const purple = screen.getAllByRole('button').filter(b => (b.getAttribute('class') ?? '').split(/\s+/).includes('bg-purple-accent'))
+    expect(purple).toEqual([primary])
+    // In the overlay there is no Back in the footer: the header's close does that.
+    expect(within(footer).queryByRole('button', { name: /Back/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Close PRISMA view' })).toBeTruthy()
+  })
+
+  it('as a workspace tab, puts Back in the footer and drops the close button', async () => {
+    render(
+      <MemoryRouter initialEntries={['/app/systematic-review/r1?step=dedup']}>
+        <PrismaView reviewId="r1" reviewTitle="Apps" onClose={() => {}} backLabel="Back to Deduplication & filters" />
+      </MemoryRouter>,
+    )
+    const footer = await screen.findByTestId('step-footer')
+    expect(within(footer).getByRole('button', { name: 'Back to Deduplication & filters' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Close PRISMA view' })).toBeNull()
+  })
+
   it('shows every box with its number and an accessible name, and a green counts check', async () => {
     renderView()
     expect(await screen.findByRole('button', { name: /^Records screened: 85/ })).toBeTruthy()
@@ -87,9 +111,13 @@ describe('PrismaView', () => {
       issues: [{ rule: 'every excluded report has a reason', severity: 'error', boxId: 'reportsExcluded', message: '1 excluded report(s) have no exclusion reason (Unassigned reason).', fix: 'Give each one a reason.' }],
     }))
     renderView()
-    expect(await screen.findByText('Counts do not reconcile')).toBeTruthy()
+    expect((await screen.findAllByText('Counts do not reconcile')).length).toBe(2) // the badge and the footer
     expect(screen.getByText(/Unassigned reason/)).toBeTruthy()
-    expect((screen.getByRole('button', { name: /Export bundle/ }) as HTMLButtonElement).disabled).toBe(true)
+    const footer = screen.getByTestId('step-footer')
+    expect((within(footer).getByRole('button', { name: 'Export bundle' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(footer).getByText('Fix the counts check before exporting.')).toBeTruthy()
+    expect(within(footer).getByText('Counts do not reconcile')).toBeTruthy()
+    expect((screen.getByRole('button', { name: /More formats/ }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByRole('button', { name: /^Reports excluded: 8\. Counts check: needs attention/ })).toBeTruthy()
   })
 

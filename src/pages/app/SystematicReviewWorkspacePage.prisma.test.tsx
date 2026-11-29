@@ -57,7 +57,11 @@ describe('PRISMA view as a workspace tab', () => {
     expect(await screen.findByRole('heading', { name: 'Study selection flow' })).toBeTruthy()
     expect(search).toContain('view=prisma')
     expect(search).toContain('step=eligibility')
-    expect(screen.queryByTestId('step-footer')).toBeNull()
+    // The step's footer gives way to the PRISMA view's own: Back to the step, the counts, and Export bundle as the one primary.
+    const footer = screen.getByTestId('step-footer')
+    expect(within(footer).getByRole('button', { name: 'Export bundle' })).toBeTruthy()
+    expect(within(footer).getByRole('button', { name: 'Back to Eligibility Criteria' })).toBeTruthy()
+    expect(within(footer).queryByRole('button', { name: /^Next:/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'PRISMA 2020 flow' }).getAttribute('aria-current')).toBe('page')
   })
 
@@ -72,7 +76,7 @@ describe('PRISMA view as a workspace tab', () => {
     renderAt(makeDetail({ criteria: [makeCriterion()] }), 'step=eligibility&view=prisma')
     fireEvent.click(await screen.findByRole('button', { name: 'Back to Eligibility Criteria' }))
 
-    expect(await screen.findByTestId('step-footer')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Next: Form Search Strings' })).toBeTruthy()
     expect(search).not.toContain('view=prisma')
   })
 
@@ -82,7 +86,7 @@ describe('PRISMA view as a workspace tab', () => {
     const nav = screen.getByRole('navigation', { name: 'Review steps' })
     fireEvent.click(within(nav).getByRole('button', { name: /Form Search Strings/ }))
 
-    expect(await screen.findByTestId('step-footer')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /^Next: Fetch Papers/ })).toBeTruthy()
     expect(search).toContain('step=search-strings')
     expect(search).not.toContain('view=prisma')
   })
