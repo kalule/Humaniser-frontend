@@ -20,6 +20,18 @@ export function citationRecordReference(record: CitationMetadata, style: FormatS
   } catch { return null }
 }
 
+/** In-text forms for one record. Numeric styles (IEEE, Vancouver) have no narrative form. */
+export function citationRecordInText(record: CitationMetadata, style: FormatStyle): { parenthetical: string | null; narrative: string | null } {
+  const render = (narrative: boolean) => {
+    try {
+      return renderCslDocument([citationRecordSource(record, 'record')], [{ id: 'c', items: [{ sourceId: 'record' }], narrative }], style)
+        .citations.get('c') || null
+    } catch { return null }
+  }
+  const numeric = style === 'ieee' || style === 'vancouver'
+  return { parenthetical: render(false), narrative: numeric ? null : render(true) }
+}
+
 /** Save the same presets that the generator previews, without changing the API contract. */
 export function cslCitationSaveRequest(record: ResolvedCitation): SaveCitationRequest | null {
   const cachedApa7 = citationRecordReference(record, 'apa7')

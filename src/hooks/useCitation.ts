@@ -2,9 +2,10 @@ import { useCallback, useEffect } from 'react'
 import toast from 'react-hot-toast'
 import { citationApi } from '../api/citation'
 import { useCitationStore } from '../store/citationStore'
-import type { FormatStyle, SaveCitationRequest } from '../types/citation'
+import type { CitationDto, FormatStyle, ResolvedCitation, SaveCitationRequest } from '../types/citation'
+import type { Draft } from '../lib/citationChecks'
 
-function toErrorMessage(err: unknown): string {
+export function toErrorMessage(err: unknown): string {
   if (err && typeof err === 'object') {
     const e = err as Record<string, unknown>
     if (typeof e.message === 'string' && e.message) return e.message
@@ -102,8 +103,35 @@ export function useCitation() {
     }
   }, [store])
 
+  // ── Page-level helpers (no toasts: the page shows inline, announced messages) ──
+
+  /** Resolves without touching the shared preview, so the caller keeps what the user typed on failure. */
+  const resolveQuiet = useCallback(async (inputType: string, value: string): Promise<{ ok: true; result: ResolvedCitation } | { ok: false; status?: number; message: string }> => {
+    try {
+      return { ok: true, result: await citationApi.resolve(inputType, value.trim()) }
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status
+      return { ok: false, status, message: toErrorMessage(err) }
+    }
+  }, [])
+
+  const saveDraft = useCallback(async (draft: Draft, cache: SaveCitationRequest | null): Promise<CitationDto> => {
+    const saved = await citationApi.save(cache ?? { ...draft, cachedApa7: null, cachedHarvard: null, cachedIeee: null, cachedMla: null, cachedChicago: null, cachedVancouver: null })
+    useCitationStore.getState().addCitation(saved)
+    return saved
+  }, [])
+
+  const updateDraft = useCallback(async (id: string, draft: Draft): Promise<CitationDto> => {
+    const saved = await citationApi.update(id, { ...draft, cachedApa7: null, cachedHarvard: null, cachedIeee: null, cachedMla: null, cachedChicago: null, cachedVancouver: null })
+    useCitationStore.getState().updateCitation(saved)
+    return saved
+  }, [])
+
   return {
     ...store,
+    resolveQuiet,
+    saveDraft,
+    updateDraft,
     resolve,
     save,
     remove,

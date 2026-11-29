@@ -22,7 +22,12 @@ export interface ResolvedCitation {
   mla: string
   chicago: string
   vancouver: string
+  /** Where the metadata came from. Absent from older backends. */
+  source?: CitationSource | null
+  confidence?: 'high' | 'medium' | 'low' | null
 }
+
+export type CitationSource = 'crossref' | 'page-metadata' | 'parsed-text'
 
 export interface CitationDto {
   id: string

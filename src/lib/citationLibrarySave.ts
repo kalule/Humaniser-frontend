@@ -1,7 +1,7 @@
 import type { CitationDto, SaveCitationRequest } from '../types/citation'
 
 const pending = new Map<string, Promise<CitationDto>>()
-const doiKey = (doi?: string | null) => doi?.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase()
+export const doiKey = (doi?: string | null) => doi?.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase()
 const metadataKey = (source: SaveCitationRequest | CitationDto) => JSON.stringify([source.title.trim().toLowerCase(), source.publicationYear, source.authors.map(a => [a.firstName.trim().toLowerCase(), a.middleInitial.trim().toLowerCase(), a.lastName.trim().toLowerCase()])])
 
 /** Serialize saves of the same work, and check server persistence before creating a new record. */

@@ -13,6 +13,8 @@ interface CitationStore {
   setCitations:  (c: CitationDto[]) => void
   addCitation:   (c: CitationDto) => void
   removeCitation:(id: string) => void
+  updateCitation:(c: CitationDto) => void
+  restoreCitations:(c: CitationDto[]) => void
   setResolved:   (r: ResolvedCitation | null) => void
   setSelectedId: (id: string | null) => void
   setLoading:    (v: boolean) => void
@@ -33,6 +35,12 @@ export const useCitationStore = create<CitationStore>((set) => ({
   setCitations:   (citations) => set({ citations }),
   addCitation:    (c) => set((s) => ({ citations: [c, ...s.citations] })),
   removeCitation: (id) => set((s) => ({ citations: s.citations.filter((c) => c.id !== id) })),
+  updateCitation: (c) => set((s) => ({ citations: s.citations.map((x) => (x.id === c.id ? c : x)) })),
+  // Put removed rows back in their original newest-first order (used by Undo).
+  restoreCitations: (rows) => set((s) => {
+    const have = new Set(s.citations.map((c) => c.id))
+    return { citations: [...s.citations, ...rows.filter((r) => !have.has(r.id))].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }
+  }),
   setResolved:    (resolved) => set({ resolved }),
   setSelectedId:  (selectedId) => set({ selectedId }),
   setLoading:     (isLoading) => set({ isLoading }),
