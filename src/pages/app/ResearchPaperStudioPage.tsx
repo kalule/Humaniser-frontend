@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { FileText, Plus, Trash2 } from 'lucide-react'
+import { FileText, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { researchPaperApi } from '../../api/researchPaper'
 import { ComingSoon } from '../../components/app/ToolGate'
 import { DocumentList, type DocumentListEntry } from '../../components/app/DocumentList'
 import { useConfirm } from '../../components/ui/ConfirmDialog'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { StudioStepRail } from '../../components/literatureReview/StudioStepRail'
-import { Notice } from '../../components/literatureReview/ui'
+import { Chip, Notice } from '../../components/literatureReview/ui'
 import { btn, inputClass } from '../../components/literatureReview/styles'
 import { QuestionStage } from '../../components/researchPaper/QuestionStage'
 import { EvidenceStage } from '../../components/researchPaper/EvidenceStage'
@@ -25,7 +25,8 @@ import { cn, formatShortDate } from '../../lib/utils'
 type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'missing' } | { state: 'error'; message: string }
 
 function Frame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
-  return <div className="h-full overflow-y-auto bg-white"><div className="px-4 py-6 sm:px-6"><div className={cn('mx-auto', wide ? 'max-w-[1400px]' : 'max-w-5xl')}>{children}</div></div></div>
+  // min-h-full (not h-full + its own scroller): the white must fill the shell's scroller at any content height, or the shell's grey shows underneath.
+  return <div className="min-h-full bg-white"><div className="px-4 py-6 sm:px-6"><div className={cn('mx-auto', wide ? 'max-w-[1400px]' : 'max-w-5xl')}>{children}</div></div></div>
 }
 
 /**
@@ -162,10 +163,49 @@ function NewPaperForm({ options, onCreated, onCancel }: { options: PaperOptions;
 
 // ── One paper ───────────────────────────────────────────────────────────────────────────────────────────
 
+const POLICY_KEY = 'rp-policy-reminder-dismissed'
+
+/** The paper's title, cut gracefully (full text in a tooltip) with a Rename action. */
+function TitleRow({ paper, onChanged }: { paper: Paper; onChanged: (p?: Paper) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(paper.title)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    const next = text.trim()
+    if (!next || next === paper.title) { setEditing(false); setError(null); return }
+    setBusy(true); setError(null)
+    try { onChanged(await researchPaperApi.update(paper.id, { title: next, revision: paper.revision })); setEditing(false) }
+    catch (e) { setError(errorMessage(e, 'The title could not be saved.')) } finally { setBusy(false) }
+  }
+  if (editing) {
+    return (
+      <div className="mt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="rp-title" className="sr-only">Paper title</label>
+          <input id="rp-title" autoFocus value={text} maxLength={300} onChange={e => setText(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') { setText(paper.title); setEditing(false) } }} className={cn(inputClass, 'min-w-0 flex-1 text-[18px] font-semibold')} />
+          <button type="button" onClick={() => void save()} disabled={busy} className={btn.small}>Save title</button>
+          <button type="button" onClick={() => { setText(paper.title); setEditing(false); setError(null) }} className={btn.small}>Cancel</button>
+        </div>
+        {error ? <p role="alert" className="mt-1 text-[13px] font-medium text-red-800">{error}</p> : null}
+      </div>
+    )
+  }
+  return (
+    <div className="mt-0.5 flex items-start gap-2">
+      <h1 title={paper.title} className="min-w-0 flex-1 truncate text-[22px] font-semibold text-slate-900">{paper.title}</h1>
+      <button type="button" onClick={() => { setText(paper.title); setEditing(true) }} className={cn(btn.small, 'shrink-0')}><Pencil size={13} aria-hidden /> Rename<span className="sr-only"> paper</span></button>
+    </div>
+  )
+}
+
 function Workspace({ id }: { id: string }) {
   const [params, setParams] = useSearchParams()
   const enabled = useAvailability()
   const [paper, setPaper] = useState<Load<Paper>>({ state: 'loading' })
+  const [policyDismissed, setPolicyDismissed] = useState(() => { try { return window.localStorage.getItem(POLICY_KEY) === '1' } catch { return false } })
+  const dismissPolicy = () => { setPolicyDismissed(true); try { window.localStorage.setItem(POLICY_KEY, '1') } catch { /* it just shows again next visit */ } }
 
   const load = useCallback(() => {
     researchPaperApi.get(id).then(value => setPaper({ state: 'ready', value }))
@@ -182,26 +222,27 @@ function Workspace({ id }: { id: string }) {
   const p = paper.value
   const reached = reachedStage(p.status)
   const current = params.get('stage') ? stageIndex(params.get('stage')) : reached
-  const go = (i: number, section?: string) => { setParams(section ? { stage: STAGES[i].id, section } : { stage: STAGES[i].id }); window.scrollTo?.(0, 0) }
+  const go = (i: number, section?: string) => { setParams(section ? { stage: STAGES[i].id, section } : { stage: STAGES[i].id }); window.scrollTo?.(0, 0); document.getElementById('main-content')?.scrollTo?.(0, 0) }
   const onChanged = (next?: Paper) => (next ? setPaper({ state: 'ready', value: next }) : load())
   const steps = STAGES.map(s => ({ ...s, count: s.id === 'evidence' && p.sourceCount > 0 ? `${p.sourceCount} source${p.sourceCount === 1 ? '' : 's'}` : undefined }))
   const stage = STAGES[current].id
 
   return (
     <Frame wide>
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="text-[13px] text-slate-600"><Link to="/app/research-paper" className="hover:underline">Research papers</Link> / {STAGES[current].label}</nav>
-          <h1 className="mt-0.5 text-[22px] font-semibold text-slate-900 [overflow-wrap:anywhere]">{p.title}</h1>
-          <p className="mt-0.5 text-[13px] text-slate-700">{p.sourceCount} approved source{p.sourceCount === 1 ? '' : 's'} · {current > reached ? STATUS_LABELS[p.status] : STAGES[current].label}</p>
-        </div>
-        <div className="w-48" aria-label={`${p.progressPercent}% through the workflow`}>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-purple-accent" style={{ width: `${p.progressPercent}%` }} /></div>
-          <p className="mt-1 text-right text-[12px] text-slate-600">{p.progressPercent}% through</p>
-        </div>
+      <header className="mb-4">
+        <nav aria-label="Breadcrumb" className="text-[13px] text-slate-600"><Link to="/app/research-paper" className="hover:underline">Research papers</Link> / {STAGES[current].label}</nav>
+        <TitleRow paper={p} onChanged={onChanged} />
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-slate-700">
+          <span className="font-medium text-slate-900">Step {current + 1} of {STAGES.length}</span>
+          <Chip className="border-slate-300 bg-slate-50 text-slate-900">{p.sourceCount} approved source{p.sourceCount === 1 ? '' : 's'}</Chip>
+          {current > reached ? <span>{STATUS_LABELS[p.status]}</span> : null}
+        </p>
       </header>
-      {p.studentMode ? (
-        <div className="mb-4"><Notice tone="info">You are responsible for this paper and for following your institution's policy on the use of AI. The studio drafts from the evidence you approve; read and check what it writes.</Notice></div>
+      {p.studentMode && (!policyDismissed || stage === 'writing' || stage === 'export') ? (
+        <div className="mb-4 flex items-start gap-3 rounded-lg border border-slate-300 bg-slate-50 p-3 text-[13px] text-slate-900">
+          <p className="min-w-0 flex-1">You are responsible for this paper and for following your institution's AI policy. The studio drafts only from sources you approve; read and check what it writes.</p>
+          {stage !== 'writing' && stage !== 'export' ? <button type="button" aria-label="Dismiss this reminder" onClick={dismissPolicy} className="rounded p-0.5 text-slate-700 outline-none hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-purple-accent/40"><X size={16} aria-hidden /></button> : null}
+        </div>
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
         <StudioStepRail steps={steps} current={current} reached={reached} onSelect={go} label="Research paper stages" />

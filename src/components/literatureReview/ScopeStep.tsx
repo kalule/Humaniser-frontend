@@ -30,11 +30,16 @@ const ASSESSMENT: Record<ScopeAdvice['assessment'], string> = {
 export type SaveStatus = 'saved' | 'saving' | 'dirty' | 'error' | 'invalid'
 export interface ScopeSaveState { status: SaveStatus; justSaved: boolean }
 
+/** The words for a save state, shared by every studio's autosave line. */
+export function saveStatusText({ status, justSaved }: ScopeSaveState): string {
+  return status === 'saving' ? 'Saving…' : status === 'saved' ? (justSaved ? 'Saved just now' : 'All changes saved')
+    : status === 'error' ? 'Not saved' : status === 'invalid' ? 'Not saved yet' : 'Unsaved changes'
+}
+
 /** The quiet "Saved just now" / "Saving…" line the page header shows for the Scope step. */
 export function SaveIndicator({ state }: { state: ScopeSaveState }) {
-  const { status, justSaved } = state
-  const text = status === 'saving' ? 'Saving…' : status === 'saved' ? (justSaved ? 'Saved just now' : 'All changes saved')
-    : status === 'error' ? 'Not saved' : status === 'invalid' ? 'Not saved yet' : 'Unsaved changes'
+  const { status } = state
+  const text = saveStatusText(state)
   return (
     <p role="status" aria-live="polite" className={cn('inline-flex items-center gap-1.5 text-[13px]', status === 'error' ? 'font-medium text-red-800' : 'text-slate-700')}>
       {status === 'saving' ? <Loader2 size={13} className="animate-spin" aria-hidden /> : status === 'saved' ? <Check size={13} className="text-green-700" aria-hidden /> : null}

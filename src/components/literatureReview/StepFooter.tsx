@@ -34,7 +34,7 @@ export function StepFooter({ onBack, backDisabled, backLabel = 'Back', backHint,
       aria-label="Step actions"
       data-testid="step-footer"
       className={cn(
-        'sticky bottom-0 z-20 -mx-px mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur sm:px-4',
+        'sticky bottom-0 z-20 -mx-px mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 bg-white px-3 py-3 sm:px-4',
         'pb-[max(0.75rem,env(safe-area-inset-bottom))]',
         className,
       )}

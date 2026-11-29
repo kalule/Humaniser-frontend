@@ -378,7 +378,7 @@ export default function ThesisStudioPage() {
   })
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto bg-white">
+    <div className="flex flex-col min-h-full bg-white">
       <div className="w-full px-6 py-8">
 
         {/* ── Page header ───────────────────────────────────────────────────── */}
