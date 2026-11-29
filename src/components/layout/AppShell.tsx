@@ -36,8 +36,9 @@ export function AppShell() {
         <AppNavbar onMobileMenuClick={openMobile} />
         {/* relative: absolutely positioned children (sr-only labels, icons) must be placed inside this scroller. Without it they were
             placed against the document at their unscrolled position, made the page taller than the window, and scrolling past
-            the end of a long list moved the whole app up and showed blank space under it. */}
-        <main id="main-content" className="relative flex-1 min-h-0 pb-16 md:pb-0 overflow-auto" tabIndex={-1}>
+            the end of a long list moved the whole app up and showed blank space under it.
+            scroll-pb: a control that takes keyboard focus is scrolled clear of a sticky footer (about 4rem tall) instead of under it. */}
+        <main id="main-content" className="relative flex-1 min-h-0 pb-16 md:pb-0 overflow-auto scroll-pb-24" tabIndex={-1}>
           <Outlet />
           <DeepResearchWatcher />
         </main>
