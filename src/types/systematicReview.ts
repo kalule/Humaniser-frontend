@@ -11,7 +11,15 @@ export interface SystematicReview {
   updatedAt:        string
   /** Optional link to a research project (research-platform W1.4). */
   researchProjectId?: string | null
+  /** List-page stage (additive; absent on older backends). */
+  stage?:         ReviewStage
+  /** Papers passing every criterion at the latest screening stage; null/absent when nothing is screened. */
+  includedCount?: number | null
+  /** Records that came from the home library rather than a database search. */
+  importedCount?: number
 }
+
+export type ReviewStage = 'NeedsSearch' | 'Searching' | 'Screening' | 'Extracting' | 'Drafting' | 'Complete'
 
 // ── Eligibility Criteria step ────────────────────────────────────────────────
 

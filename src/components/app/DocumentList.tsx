@@ -110,7 +110,7 @@ function DocumentListRow({ entry }: { entry: DocumentListEntry }) {
       <div className="min-w-0 flex-1 basis-[180px]">
         <p
           title={entry.titleTooltip ?? entry.title}
-          className="min-w-0 text-[13px] font-semibold text-slate-800 group-hover:text-orange-600 transition-colors line-clamp-2 leading-snug"
+          className="min-w-0 text-[13px] font-semibold text-slate-800 group-hover:text-slate-950 transition-colors line-clamp-2 leading-snug"
         >
           {entry.title}
         </p>

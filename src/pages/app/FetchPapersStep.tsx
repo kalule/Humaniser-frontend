@@ -341,14 +341,6 @@ export default function FetchPapersStep({ reviewId, detail, onSaved }: FetchPape
             {isFetchingJob ? 'Fetching...' : 'Fetch Papers'}
           </button>
           
-          <button className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[13px] font-semibold transition-colors">
-            From Library
-          </button>
-          
-          <button className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[13px] font-semibold transition-colors">
-            Import Papers
-          </button>
-          
           <div className="flex-1" />
           
           {totalPapers > papers.length && (

@@ -38,7 +38,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   'citation-generator': { id: 'citation-generator', label: 'Citation Generator', description: 'Format your references', icon: BookMarked, link: '/app/citations' },
   'proposal-studio':    { id: 'proposal-studio', label: 'Proposal Studio', description: 'Draft a research proposal', icon: ScrollText, link: '/app/proposal-studio', matchPrefix: '/app/research-agent' },
   'thesis-studio':      { id: 'thesis-studio', label: 'Thesis Studio', description: 'Write your thesis chapters', icon: GraduationCap, link: '/app/thesis-studio' },
-  'systematic-review':  { id: 'systematic-review', label: 'Systematic Review', description: 'Structured literature review', icon: ClipboardList, link: '/app/systematic-review', matchPrefix: '/app/systematic-review' },
+  'systematic-review':  { id: 'systematic-review', label: 'Systematic Review', description: 'Protocol review with PRISMA', icon: ClipboardList, link: '/app/systematic-review', matchPrefix: '/app/systematic-review' },
   // One menu item for literature review (2026-11-17): the studio and the Literature Matrix pages both belong to it.
   'literature-review':  { id: 'literature-review', label: 'Literature Review', description: 'Guided source-to-draft review', icon: BookOpenCheck, link: '/app/literature-review', matchPrefix: ['/app/literature-review', '/app/literature-matrix'], badge: 'Beta' },
   // Reached only from this menu item (user decision 2026-11-18): the New Document dialog and Write with AI no longer start papers.
