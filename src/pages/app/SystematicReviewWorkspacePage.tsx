@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { AnimatePresence } from 'framer-motion'
-import { ChevronDown, ChevronUp, Loader2, Plus, RefreshCw, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, GitFork, Loader2, Plus, RefreshCw, X } from 'lucide-react'
 import { cn, formatDate } from '../../lib/utils'
 import { PIPELINE_STEPS, isStepId, nextBlockedReason, stepState, type StepId } from '../../lib/systematicReviewSteps'
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
 import type { EligibilityCriterion, SearchStringItem, SystematicReviewDetail } from '../../types/systematicReview'
 import ConfirmActionModal from '../../components/app/ConfirmActionModal'
-import PrismaFlowDiagram from '../../components/app/PrismaFlowDiagram'
+import PrismaView from '../../components/prisma/PrismaView'
 import FetchPapersStep from './FetchPapersStep'
 import DedupeFilterStep from './DedupeFilterStep'
 import TitleAbstractScreeningStep from './TitleAbstractScreeningStep'
@@ -473,7 +473,6 @@ export default function SystematicReviewWorkspacePage() {
   const tracker = useSaveTrackerState()
 
   const [loadError, setLoadError] = useState(false)
-  const [showPrismaDiagram, setShowPrismaDiagram] = useState(false)
   const [scrollToFilters, setScrollToFilters] = useState(false)
 
   useEffect(() => {
@@ -488,6 +487,10 @@ export default function SystematicReviewWorkspacePage() {
   const nextStep = currentIdx < PIPELINE_STEPS.length - 1 ? PIPELINE_STEPS[currentIdx + 1] : null
 
   const goToStep = (stepId: StepId) => setSearchParams({ step: stepId }, { replace: false })
+  // The PRISMA 2020 view is a workspace tab (?view=prisma) beside the steps; choosing any step returns to it. The step stays in the URL
+  // so the diagram can highlight the boxes that step produces.
+  const prismaView = searchParams.get('view') === 'prisma'
+  const openPrisma = () => setSearchParams({ step: currentStepId, view: 'prisma' }, { replace: false })
 
   useEffect(() => {
     if (!scrollToFilters || currentStepId !== 'eligibility' || !detail) return
@@ -538,7 +541,7 @@ export default function SystematicReviewWorkspacePage() {
           currentStepId={currentStepId}
           currentStepLabel={PIPELINE_STEPS[currentIdx].label}
           tracker={tracker}
-          onOpenPrismaDiagram={() => setShowPrismaDiagram(true)}
+          onOpenPrismaDiagram={openPrisma}
         />
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <div className="shrink-0 border-b border-slate-200 px-4 py-2 lg:w-64 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-3 lg:py-4">
@@ -546,7 +549,32 @@ export default function SystematicReviewWorkspacePage() {
               steps={steps} current={currentIdx} reached={PIPELINE_STEPS.length - 1} label="Review steps"
               onSelect={i => goToStep(PIPELINE_STEPS[i].id)}
             />
+            <div className="mt-2 border-t border-slate-200 pt-2 lg:mt-4 lg:pt-3">
+              <p className="hidden px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-widest text-slate-500 lg:block">Report</p>
+              <button
+                type="button"
+                onClick={prismaView ? () => goToStep(currentStepId) : openPrisma}
+                aria-current={prismaView ? 'page' : undefined}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] font-semibold transition-colors',
+                  prismaView ? 'bg-purple-tint text-purple-deep' : 'text-slate-700 hover:bg-slate-100',
+                )}
+              >
+                <GitFork size={14} aria-hidden className="shrink-0" />
+                PRISMA 2020 flow
+              </button>
+            </div>
           </div>
+          {prismaView ? (
+            <div className="min-h-0 flex-1">
+              <PrismaView
+                reviewId={detail.id}
+                reviewTitle={detail.title?.trim() || detail.researchQuestion?.trim() || 'Systematic review'}
+                onClose={() => goToStep(currentStepId)}
+                backLabel={`Back to ${PIPELINE_STEPS[currentIdx].label}`}
+              />
+            </div>
+          ) : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
             <div className="flex flex-1 flex-col xl:flex-row">
               <div className="min-w-0 flex-1">
@@ -584,10 +612,8 @@ export default function SystematicReviewWorkspacePage() {
               onPrimary={() => (nextStep ? goToStep(nextStep.id) : navigate('/app/systematic-review'))}
             />
           </div>
+          )}
         </div>
-        <AnimatePresence>
-          {showPrismaDiagram && <PrismaFlowDiagram reviewId={detail.id} onClose={() => setShowPrismaDiagram(false)} />}
-        </AnimatePresence>
       </div>
     </SaveTrackerProvider>
   )

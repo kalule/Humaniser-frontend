@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertCircle, ChevronDown, Download, Loader2, Maximize2, Minus, Plus, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ChevronDown, Download, Loader2, Maximize2, Minus, Plus, X } from 'lucide-react'
 import { prismaApi, prismaUnreconciled } from '../../api/prisma'
 import { buildPrismaBoxes, layoutPrisma } from '../../lib/prismaLayout'
 import { downloadBlob } from '../../lib/utils'
@@ -32,7 +32,13 @@ const narrow = () => typeof window !== 'undefined' && typeof window.matchMedia =
  * and the search log, with a counts check and snapshot status. Every number comes from the server; this component only lays
  * them out.
  */
-export default function PrismaView({ reviewId, reviewTitle, onClose }: { reviewId: string; reviewTitle: string; onClose: () => void }) {
+export default function PrismaView({ reviewId, reviewTitle, onClose, backLabel }: {
+  reviewId: string
+  reviewTitle: string
+  onClose: () => void
+  /** Set when the view is a workspace tab rather than an overlay: the close control becomes "Back to <step>" and Escape is left alone. */
+  backLabel?: string
+}) {
   const [searchParams] = useSearchParams()
   const currentStep = searchParams.get('step')
   const [live, setLive] = useState<PrismaFlowData | null>(null)
@@ -69,10 +75,10 @@ export default function PrismaView({ reviewId, reviewTitle, onClose }: { reviewI
   }, [load])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !drawer) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !drawer && !backLabel) onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [drawer, onClose])
+  }, [drawer, onClose, backLabel])
 
   const flow = viewing?.flow ?? live
   const layout = useMemo(() => (flow ? layoutPrisma(buildPrismaBoxes(flow)) : null), [flow])
@@ -184,9 +190,15 @@ export default function PrismaView({ reviewId, reviewTitle, onClose }: { reviewI
               </ul>
             )}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close PRISMA view" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
-            <X size={18} />
-          </button>
+          {backLabel ? (
+            <button type="button" onClick={onClose} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50">
+              <ArrowLeft size={14} /> {backLabel}
+            </button>
+          ) : (
+            <button type="button" onClick={onClose} aria-label="Close PRISMA view" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+              <X size={18} />
+            </button>
+          )}
         </div>
       </header>
 
