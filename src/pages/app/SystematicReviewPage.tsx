@@ -233,7 +233,7 @@ function NewReviewModal({
           </div>
         </div>
 
-        <label htmlFor="sr-research-question" className="block text-[11px] font-semibold text-slate-400 uppercase tracking-widest mb-1.5">
+        <label htmlFor="sr-research-question" className="block text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-1.5">
           Research question
         </label>
         <textarea
@@ -243,7 +243,7 @@ function NewReviewModal({
           value={question}
           disabled={submitting}
           onChange={e => setQuestion(e.target.value)}
-          placeholder="Type your research question"
+          placeholder="e.g. In adults with asthma, do biologic therapies improve symptom control compared with standard care?"
           data-gramm="false"
           data-gramm_editor="false"
           data-enable-grammarly="false"
@@ -251,7 +251,7 @@ function NewReviewModal({
         />
         <p className={cn(
           'text-[11px] mt-1.5 flex items-center gap-1',
-          looksWellFormed ? 'text-[var(--color-purple-text)]' : 'text-slate-400',
+          looksWellFormed ? 'text-[var(--color-purple-text)]' : 'text-slate-500',
         )}>
           {looksWellFormed && <CheckCircle2 size={12} />}
           {looksWellFormed
@@ -260,7 +260,7 @@ function NewReviewModal({
         </p>
         {projects.length > 0 && (
           <div className="mt-4">
-            <label htmlFor="sr-project" className="block text-[11px] font-semibold text-slate-400 uppercase tracking-widest mb-1.5">
+            <label htmlFor="sr-project" className="block text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-1.5">
               Research project <span className="normal-case font-normal tracking-normal">(optional)</span>
             </label>
             <select id="sr-project" value={projectId} disabled={submitting} onChange={e => chooseProject(e.target.value)}
@@ -299,7 +299,9 @@ function NewReviewModal({
         )}
 
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-slate-400">Ctrl + Enter to create</span>
+          <span className="text-[11px] text-slate-500">
+            {typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ + Enter' : 'Ctrl + Enter'} to create
+          </span>
           <div className="flex gap-2">
             <button
               onClick={onClose}
@@ -315,7 +317,7 @@ function NewReviewModal({
                 'flex items-center gap-2 px-5 py-2 rounded-xl text-[13px] font-semibold transition-colors',
                 canSubmit
                   ? 'bg-purple-accent hover:bg-purple-deep text-white'
-                  : 'bg-slate-200 text-slate-500 cursor-not-allowed',
+                  : 'bg-slate-200 text-slate-600 cursor-not-allowed',
               )}
             >
               {submitting ? <Loader2 size={14} className="animate-spin" /> : null}
