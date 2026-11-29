@@ -45,6 +45,14 @@ export const systematicReviewApi = {
   sendToProject: async (id: string): Promise<SendToProjectResult> =>
     unwrap(await client.post<Wrap<SendToProjectResult>>(`/api/v1/systematicreview/${id}/send-to-project`)),
 
+  /** Sets the review's display name; a blank title clears it (the research question is unchanged). */
+  rename: async (id: string, title: string | null): Promise<SystematicReview> =>
+    unwrap(await client.put<Wrap<SystematicReview>>(`/api/v1/systematicreview/${id}/title`, { title })),
+
+  /** Copies the setup (question, protocol, criteria, search strings) into a new Draft review; no papers. */
+  duplicate: async (id: string): Promise<SystematicReview> =>
+    unwrap(await client.post<Wrap<SystematicReview>>(`/api/v1/systematicreview/${id}/duplicate`)),
+
   delete: async (id: string): Promise<void> => {
     await client.delete(`/api/v1/systematicreview/${id}`)
   },

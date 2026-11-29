@@ -4,6 +4,8 @@ export type ReviewCreationPath = 'PrismaFirst' | 'DatabaseSearch' | 'UploadOwn'
 export interface SystematicReview {
   id:               string
   researchQuestion: string | null
+  /** Display name set by Rename; null/absent means the research question is the name. */
+  title?:           string | null
   status:           SystematicReviewStatus
   creationPath:     ReviewCreationPath
   paperCount:       number

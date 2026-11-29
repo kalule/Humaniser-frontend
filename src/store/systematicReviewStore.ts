@@ -22,6 +22,8 @@ interface SystematicReviewStore {
   loadReviews:  (search?: string) => Promise<void>
   createReview: (payload: CreateSystematicReviewPayload) => Promise<SystematicReview>
   deleteReview: (id: string) => Promise<void>
+  renameReview: (id: string, title: string | null) => Promise<void>
+  duplicateReview: (id: string) => Promise<SystematicReview>
 
   // ── Eligibility Criteria step ────────────────────────────────────────────
 
@@ -166,6 +168,17 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
         const review = await systematicReviewApi.create(payload)
         set(s => ({ reviews: [review, ...s.reviews] }))
         return review
+      },
+
+      renameReview: async (id, title) => {
+        const updated = await systematicReviewApi.rename(id, title)
+        set(s => ({ reviews: s.reviews.map(r => (r.id === id ? { ...r, title: updated.title ?? null } : r)) }))
+      },
+
+      duplicateReview: async (id) => {
+        const copy = await systematicReviewApi.duplicate(id)
+        set(s => ({ reviews: [copy, ...s.reviews] }))
+        return copy
       },
 
       deleteReview: async (id) => {

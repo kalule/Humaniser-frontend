@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Trash2, X, Loader2, ClipboardList, ArrowRight, Plus, CheckCircle2, FileText, 
+  Trash2, X, Loader2, ClipboardList, ArrowRight, Plus, CheckCircle2, FileText, Pencil, Copy, 
 } from 'lucide-react'
 import { cn, formatShortDate } from '../../lib/utils'
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
@@ -56,13 +56,20 @@ function DeleteModal({
   const [loading, setLoading] = useState(false)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !loading && onClose()} />
+    <motion.div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+    >
+      <div className="absolute inset-0 bg-black/50" onClick={() => !loading && onClose()} />
       <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.96 }}
-        className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-6"
+        initial={{ opacity: 0, y: 10, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 6, scale: 0.98 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-6 will-change-transform"
       >
         <button onClick={onClose} disabled={loading} className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 transition-colors disabled:opacity-40">
           <X size={16} />
@@ -75,7 +82,7 @@ function DeleteModal({
         <h3 className="text-[17px] font-bold text-slate-900 mb-1">Delete this review?</h3>
         <p className="text-[13px] text-slate-500 mb-1">You are about to delete:</p>
         <p className="text-[13px] font-semibold text-slate-800 truncate mb-5">
-          "{review.researchQuestion || 'Untitled systematic review'}"
+          "{review.title || review.researchQuestion || 'Untitled systematic review'}"
         </p>
         <p className="text-[12px] text-slate-400 mb-6">
           The review, its screening decisions and every paper in it will be removed. This cannot be undone.
@@ -99,7 +106,53 @@ function DeleteModal({
           </button>
         </div>
       </motion.div>
-    </div>
+    </motion.div>
+  )
+}
+
+// ── Rename modal ───────────────────────────────────────────────────────────────
+
+function RenameModal({ review, onClose, onSave }: {
+  review: SystematicReview
+  onClose: () => void
+  onSave: (title: string | null) => Promise<void>
+}) {
+  const [value, setValue] = useState(review.title ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    setSaving(true); setError(null)
+    try { await onSave(value.trim() || null) } catch { setError('Could not rename the review. Please try again.'); setSaving(false) }
+  }
+  return (
+    <motion.div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      onKeyDown={e => { if (e.key === 'Escape' && !saving) onClose() }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+    >
+      <div className="absolute inset-0 bg-black/50" onClick={() => !saving && onClose()} />
+      <motion.div role="dialog" aria-modal="true" aria-labelledby="sr-rename-title"
+        initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6, scale: 0.98 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-6 will-change-transform">
+        <h3 id="sr-rename-title" className="text-[17px] font-bold text-slate-900 mb-1">Rename review</h3>
+        <p className="text-[12px] text-slate-500 mb-4">The name is only a label. Your research question stays as written; leave this blank to show the question again.</p>
+        <label htmlFor="sr-rename-input" className="block text-[11px] font-semibold text-slate-600 mb-1.5">Name</label>
+        <input id="sr-rename-input" autoFocus value={value} maxLength={300} disabled={saving} onChange={e => setValue(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void save() } }}
+          placeholder={review.researchQuestion ?? 'Untitled systematic review'}
+          className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-[14px] text-slate-800 outline-none focus:border-[var(--color-purple)] focus:ring-2 focus:ring-[var(--color-purple-tint)] placeholder-slate-400" />
+        {error && <p className="text-[12px] text-red-600 mt-2">{error}</p>}
+        <div className="flex gap-2 justify-end mt-5">
+          <button onClick={onClose} disabled={saving} className="px-4 py-2 text-[13px] text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl disabled:opacity-40">Cancel</button>
+          <button onClick={() => void save()} disabled={saving}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-accent hover:bg-purple-deep text-white text-[13px] font-semibold disabled:opacity-60">
+            {saving ? <Loader2 size={14} className="animate-spin" /> : null} Save
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   )
 }
 
@@ -177,15 +230,25 @@ function NewReviewModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onKeyDown={handleKeyDown}>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !submitting && onClose()} />
+    // The wrapper is the motion element AnimatePresence tracks, so the exit fade actually plays. The backdrop is a
+    // plain dim (no backdrop-blur: blurring the whole page on every frame of the fade is what made it stutter).
+    <motion.div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      onKeyDown={handleKeyDown}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+    >
+      <div className="absolute inset-0 bg-black/50" onClick={() => !submitting && onClose()} />
       <motion.div
         role="dialog"
         aria-modal="true"
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.96 }}
-        className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg p-6"
+        initial={{ opacity: 0, y: 10, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 6, scale: 0.98 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg p-6 will-change-transform"
       >
         <button onClick={onClose} disabled={submitting} className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 transition-colors disabled:opacity-40">
           <X size={16} />
@@ -232,8 +295,17 @@ function NewReviewModal({
           className="mt-2 text-[12px] font-medium text-[var(--color-purple-text)] hover:underline">
           {picoOpen ? 'Hide question builder' : 'Build it from PICO fields'}
         </button>
+        <AnimatePresence initial={false}>
         {picoOpen && (
-          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <motion.div
+            key="pico"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="overflow-hidden"
+          >
+          <div className="pt-2 px-0.5 pb-0.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
             {([
               ['population', 'Population', 'e.g. adults with asthma'],
               ['intervention', 'Intervention or exposure', 'e.g. biologic therapy'],
@@ -247,12 +319,15 @@ function NewReviewModal({
               </label>
             ))}
           </div>
+          </motion.div>
         )}
+        </AnimatePresence>
         {projects.length > 0 && !linkOpen && !projectId && (
-          <button type="button" onClick={() => setLinkOpen(true)}
+          <motion.button type="button" onClick={() => setLinkOpen(true)}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}
             className="mt-3 block text-[12px] font-medium text-[var(--color-purple-text)] hover:underline">
             Link to a research project
-          </button>
+          </motion.button>
         )}
         {projects.length > 0 && (linkOpen || !!projectId) && (
           <div className="mt-4">
@@ -323,7 +398,7 @@ function NewReviewModal({
           </div>
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   )
 }
 
@@ -345,6 +420,7 @@ export default function SystematicReviewPage() {
   const [pendingDelete, setPendingDelete] = useState<SystematicReview | null>(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [announcement, setAnnouncement] = useState('')
+  const [pendingRename, setPendingRename] = useState<SystematicReview | null>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300)
@@ -391,12 +467,14 @@ export default function SystematicReviewPage() {
     // An empty review's next step is the search, not the review's last-open step.
     const target = st === 'NeedsSearch' ? `/app/systematic-review/${review.id}?step=search-strings` : `/app/systematic-review/${review.id}`
     const openReview = () => navigate(target)
-    const title = review.researchQuestion || 'Untitled systematic review'
+    const question = review.researchQuestion || 'Untitled systematic review'
+    const title = review.title || question
     return {
       id: review.id,
       icon: <ClipboardList size={16} />,
       iconClassName: 'bg-[var(--color-purple-tint)] border-transparent text-[var(--color-purple-text)]',
       title,
+      titleTooltip: review.title ? question : undefined,
       metaLine: `${review.paperCount} ${review.paperCount === 1 ? 'record' : 'records'}${review.includedCount != null ? ` · ${review.includedCount} included` : ''} · Updated ${relativeTime(review.updatedAt)} (${formatShortDate(review.updatedAt)})`,
       badges: review.importedCount ? [{ label: `${review.importedCount} imported`, className: 'bg-slate-50 text-slate-600 border-slate-200' }] : undefined,
       statusBadge: { label: style.label, className: style.className },
@@ -405,10 +483,28 @@ export default function SystematicReviewPage() {
       inlineActions: [],
       overflowActions: [
         { key: 'open', icon: <FileText size={14} />, label: 'Open', destructive: false, onClick: () => openReview() },
+        { key: 'rename', icon: <Pencil size={14} />, label: 'Rename', destructive: false, onClick: () => setPendingRename(review) },
+        { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicate', destructive: false, onClick: () => { void handleDuplicate(review) } },
         { key: 'delete', icon: <Trash2 size={14} />, label: 'Delete', onClick: () => setPendingDelete(review) },
       ],
     }
   })
+
+  const handleDuplicate = async (review: SystematicReview) => {
+    try {
+      const copy = await store.duplicateReview(review.id)
+      setAnnouncement(`Duplicated review as ${copy.title || 'a new review'}`)
+    } catch {
+      setAnnouncement('Could not duplicate the review. Please try again.')
+    }
+  }
+
+  const handleRename = async (title: string | null) => {
+    if (!pendingRename) return
+    await store.renameReview(pendingRename.id, title)
+    setPendingRename(null)
+    setAnnouncement(title ? `Renamed review to ${title}` : 'Review name cleared')
+  }
 
   const handleReviewCreated = (review: SystematicReview) => {
     setNewReviewOpen(false)
@@ -417,7 +513,7 @@ export default function SystematicReviewPage() {
 
   const handleDelete = async () => {
     if (!pendingDelete) return
-    const name = pendingDelete.researchQuestion || 'Untitled systematic review'
+    const name = pendingDelete.title || pendingDelete.researchQuestion || 'Untitled systematic review'
     await store.deleteReview(pendingDelete.id)
     setPendingDelete(null)
     setAnnouncement(`Deleted review: ${name}`)
@@ -538,6 +634,10 @@ export default function SystematicReviewPage() {
             onCreated={handleReviewCreated}
           />
         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {pendingRename && <RenameModal review={pendingRename} onClose={() => setPendingRename(null)} onSave={handleRename} />}
       </AnimatePresence>
 
       <AnimatePresence>
