@@ -104,6 +104,7 @@ describe('Screen step bulk screening', () => {
     api.screening.mockResolvedValue(list(false))
     renderStep()
     await screen.findByText('Paper 1')
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }))   // the filters sit behind one button
     act(() => {
       fireEvent.change(screen.getByLabelText('Abstract', { selector: 'select' }), { target: { value: 'no' } })
       fireEvent.change(screen.getByLabelText('AI verdict', { selector: 'select' }), { target: { value: 'Uncertain' } })
@@ -115,20 +116,23 @@ describe('Screen step bulk screening', () => {
     const suggestionCounts = { ...counts, Included: 1, Suggested: 2 }
     api.screening.mockResolvedValue({
       ...list(false), aiSuggestions: true, stateCounts: suggestionCounts, overallCounts: suggestionCounts, totalCount: 3,
-      items: [item(1, { explanation: 'Included by you.' }), item(2, { state: 'Suggested', inPool: false }), item(3, { state: 'Suggested', inPool: true, explanation: 'Old approval.' })],
+      items: [item(1, { explanation: 'Included by you.' }), item(2, { state: 'Suggested', inPool: false, strength: 'Strong' }), item(3, { state: 'Suggested', inPool: true, explanation: 'Old approval.', strength: 'Partial' })],
+      strongSuggestions: 1, pendingInclusions: 1,
     })
     renderStep()
     expect(await screen.findByText(/The AI suggests 2 papers/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Add the 1 paper you included to the review' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Update review and continue' })).toBeTruthy()
     expect(screen.getByText(/The 2 AI suggestions you have not included are left out/)).toBeTruthy()
     expect(screen.getAllByText('Suggested by AI').length).toBeGreaterThan(0)
     // A suggestion an old approval put in the review can still be decided (no bulk screening needed).
     const old = screen.getByText('Paper 3').closest('li')!
-    expect(within(old).getByRole('button', { name: 'Include' })).toBeTruthy()
+    expect(within(old).getByRole('radio', { name: /Include/ })).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Include all 2 suggestions' }))
-    await waitFor(() => expect(api.acceptSuggestions).toHaveBeenCalledWith('r1'))
-    expect(await screen.findByText(/2 papers included from the AI suggestions/)).toBeTruthy()
+    expect(screen.getByText(/The AI suggests 2 papers: 1 strong, 1 partial/)).toBeTruthy()
+    // The default bulk action takes only the strong suggestion.
+    fireEvent.click(screen.getByRole('button', { name: 'Include 1 strong suggestion' }))
+    await waitFor(() => expect(api.acceptSuggestions).toHaveBeenCalledWith('r1', true))
+    expect(await screen.findByText(/2 papers included from the strong AI suggestions/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(api.undoBulk).toHaveBeenCalledWith('r1', 'b2'))
   })

@@ -68,6 +68,8 @@ export interface ScreeningItem {
   aiVerdict: AiVerdict; aiReason: string
   /** Approved into the review earlier and since taken out of it. */
   removedFromReview: boolean
+  /** For an AI suggestion only: Strong (relevant verdict, high score, judged from an abstract) or Partial. Null for every other paper. */
+  strength?: 'Strong' | 'Partial' | null
 }
 
 export type AiVerdict = 'Pending' | 'Relevant' | 'Uncertain' | 'Excluded'
@@ -82,6 +84,16 @@ export interface ScreeningList {
   overallCounts: Record<ScreeningState, number>; databases: string[]; bulkScreening: boolean; matchingIds: string[] | null
   /** The AI's "relevant" papers are suggestions: only papers the reviewer includes are added to the review. */
   aiSuggestions?: boolean
+  /** How many of all the suggestions are Strong; the rest are Partial. */
+  strongSuggestions?: number
+  /** Papers screening counts as included that are not in the review yet; 0 means the review is up to date. */
+  pendingInclusions?: number
+  /** Papers the AI has not judged (its service failed for them). */
+  unjudgedByAi?: number
+  /** Papers with no abstract, judged on the title alone and left to the reviewer. */
+  noAbstractToJudge?: number
+  /** Papers in the review that the AI judged only a partial match. */
+  partialInReview?: number
 }
 
 export interface BulkResult { batchId: string | null; changed: number; unchanged: number; leftReview: number; returnedToReview: number }
@@ -117,6 +129,58 @@ export interface Extraction {
   consentAccepted: boolean; creditsPerStudy: number; run: MatrixRunInfo | null
   /** Matrix rows of sources taken out of the review: kept, with their extracted values, but not shown. */
   hiddenStudyIds?: string[] | null
+  /** The most studies one run covers, and how many of the user's daily allowance are left today (0 when unknown). */
+  maxStudiesPerRun?: number
+  studiesLeftToday?: number
+}
+
+/**
+ * Sources the next extraction will actually read: matrix rows not yet extracted, or, before the matrix exists, the pool minus
+ * sources with no identity to link a row to. The credit figure must use this same number (it used the larger pool size).
+ */
+export function extractable(e: Pick<Extraction, 'matrixId' | 'poolSize' | 'inMatrix' | 'extracted' | 'notLinked'>): number {
+  return Math.max(0, e.matrixId ? e.inMatrix - e.extracted : e.poolSize - e.notLinked)
+}
+
+export interface ExtractPlan {
+  scope: 'all' | 'selected'
+  /** Sources the run will read: never one already extracted. */
+  count: number
+  credits: number
+  /** Matrix row ids to send, or null for "everything not yet extracted". */
+  ids: string[] | null
+  /** Ticked rows left out because they are already extracted (never counted or charged). */
+  alreadyExtracted: number
+  label: string
+  scopeLine: string
+}
+
+/**
+ * The one Extract button's scope, count, cost and wording, from the same number: the sources named in the label are the sources
+ * the credit figure covers and the sources the run is sent. Ticked rows that are already extracted drop out of all three.
+ */
+export function extractPlan(
+  e: Pick<Extraction, 'matrixId' | 'poolSize' | 'inMatrix' | 'extracted' | 'notLinked' | 'creditsPerStudy'>,
+  selected: readonly { id: string; extractionState: string }[],
+): ExtractPlan {
+  const noun = (n: number) => `${n} ${n === 1 ? 'source' : 'sources'}`
+  if (selected.length > 0) {
+    const pending = selected.filter(r => r.extractionState !== 'Extracted')
+    const credits = pending.length * e.creditsPerStudy
+    const already = selected.length - pending.length
+    return {
+      scope: 'selected', count: pending.length, credits, ids: pending.map(r => r.id), alreadyExtracted: already,
+      label: pending.length === 0 ? 'Nothing to extract in the selection' : `Extract ${pending.length} selected · up to ${credits} credits`,
+      scopeLine: `${selected.length} selected${already ? `, ${already} already extracted and left out` : ''}`,
+    }
+  }
+  const count = extractable(e)
+  const credits = count * e.creditsPerStudy
+  return {
+    scope: 'all', count, credits, ids: null, alreadyExtracted: 0,
+    label: `Extract ${noun(count)} · up to ${credits} credits`,
+    scopeLine: `All ${count} not yet extracted`,
+  }
 }
 
 export type RunStatus = 'Queued' | 'Running' | 'Succeeded' | 'PartiallySucceeded' | 'Failed' | 'Cancelled'

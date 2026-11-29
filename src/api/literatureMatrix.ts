@@ -55,6 +55,10 @@ export const literatureMatrixApi = {
   startExtraction: (id: string, input: { studyIds?: string[]; consentAccepted: boolean; force?: boolean }) =>
     client.post<MatrixRun>(`${base}/matrices/${id}/extraction`, input).then(data),
   latestRun: (id: string) => client.get<MatrixRun | null>(`${base}/matrices/${id}/extraction`).then(data),
+  /** Stops the open run: studies already read are kept and charged, the rest are neither read nor charged. Null when nothing was running. */
+  cancelExtraction: (id: string) => client.post<MatrixRun | null>(`${base}/matrices/${id}/extraction/cancel`).then(data),
+  /** Withdraws the agreement to send source text to an AI service. Extracted values stay. */
+  revokeConsent: (id: string) => client.delete(`${base}/matrices/${id}/consent`).then(() => undefined),
 
   // Evidence and cells
   evidence: (studyId: string) => client.get<Evidence>(`${base}/studies/${studyId}/evidence`).then(data),

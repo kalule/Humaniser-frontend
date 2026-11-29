@@ -267,7 +267,7 @@ function Workspace({ id }: { id: string }) {
         <main className="min-w-0">
           {STEPS[current].id === 'scope' && options ? <ScopeStep review={r} options={options} onSaved={onScopeSaved} onNext={next} onBack={() => navigate('/app/literature-review')} onSaveState={setSaveState} /> : null}
           {STEPS[current].id === 'sources' ? <SourcesStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} onEditScope={() => go(0)} onSearchStatus={setSearchStatus} /> : null}
-          {STEPS[current].id === 'screen' ? <ScreenStep review={r} onChanged={load} onNext={next} /> : null}
+          {STEPS[current].id === 'screen' ? <ScreenStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} /> : null}
           {STEPS[current].id === 'themes' ? <ThemesStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} /> : null}
           {STEPS[current].id === 'draft' ? <DraftStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} onAddEvidence={() => go(stepIndex('themes'))} /> : null}
           {STEPS[current].id === 'review' ? <ReviewStep review={r} onChanged={load} /> : null}

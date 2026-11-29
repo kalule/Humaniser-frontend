@@ -48,8 +48,9 @@ export const literatureReviewApi = {
   bulkDecide: (id: string, body: { candidateIds: string[]; decision: 'include' | 'exclude'; reasonCode?: string; note?: string }) =>
     client.post<BulkResult>(`${base}/${id}/screening/bulk`, body).then(data),
   undoBulk: (id: string, batchId: string) => client.post<BulkUndoResult>(`${base}/${id}/screening/bulk/${batchId}/undo`).then(data),
-  /** Includes every paper the AI suggested that is still undecided; undone with undoBulk like any bulk action. */
-  acceptSuggestions: (id: string) => client.post<BulkResult>(`${base}/${id}/screening/accept-suggestions`).then(data),
+  /** Includes the papers the AI suggested that are still undecided (only the strong ones with strongOnly); undone with undoBulk like any bulk action. */
+  acceptSuggestions: (id: string, strongOnly = false) =>
+    client.post<BulkResult>(`${base}/${id}/screening/accept-suggestions`, null, strongOnly ? { params: { strongOnly: true } } : undefined).then(data),
   exclusions: (id: string) => client.get<Exclusion[]>(`${base}/${id}/screening/exclusions`).then(data),
   /**
    * With the backend's evidence rules on, approval is refused (serverCode UNRESOLVED_RECORDS) while screening left records undecided;
@@ -62,8 +63,9 @@ export const literatureReviewApi = {
   // Extraction (cells and passages use the Literature Matrix routes on extraction.matrixId)
   extraction: (id: string) => client.get<Extraction>(`${base}/${id}/extraction`).then(data),
   syncMatrix: (id: string) => client.post<Extraction>(`${base}/${id}/extraction/sync`).then(data),
-  startExtraction: (id: string, consentAccepted: boolean, force = false) =>
-    client.post<Extraction>(`${base}/${id}/extraction`, { consentAccepted, force }).then(data),
+  /** studyIds (matrix row ids) narrows the run to those rows; leave it out to extract everything not yet extracted. */
+  startExtraction: (id: string, consentAccepted: boolean, force = false, studyIds?: string[]) =>
+    client.post<Extraction>(`${base}/${id}/extraction`, { consentAccepted, force, ...(studyIds ? { studyIds } : {}) }).then(data),
 
   // Runs, themes, gaps
   latestRun: (id: string, kind: 'Themes' | 'Draft' | 'Verify') => client.get<ReviewRun | null>(`${base}/${id}/runs/latest`, { params: { kind } }).then(data),
@@ -79,11 +81,11 @@ export const literatureReviewApi = {
   reorderThemes: (id: string, themeIds: string[]) => client.put<Theme[]>(`${base}/${id}/themes/order`, { themeIds }).then(data),
   setThemeSources: (id: string, themeId: string, sources: { literatureId: string; stance: string }[]) =>
     client.put<Theme>(`${base}/${id}/themes/${themeId}/sources`, { sources }).then(data),
-  gaps: (id: string) => client.get<Gap[]>(`${base}/${id}/gaps`).then(data),
-  updateGap: (id: string, gapId: string, status: 'accept' | 'dismiss' | 'undo') => client.patch<Gap>(`${base}/${id}/gaps/${gapId}`, { status }).then(data),
   removePoint: (id: string, themeId: string, pointId: string) => client.delete<Theme>(`${base}/${id}/themes/${themeId}/points/${pointId}`).then(data),
   recheckPoint: (id: string, themeId: string, pointId: string) => client.post<Theme>(`${base}/${id}/themes/${themeId}/points/${pointId}/recheck`).then(data),
   cancelRun: (id: string, runId: string) => client.post<ReviewRun>(`${base}/${id}/runs/${runId}/cancel`).then(data),
+  gaps: (id: string) => client.get<Gap[]>(`${base}/${id}/gaps`).then(data),
+  updateGap: (id: string, gapId: string, status: 'accept' | 'dismiss' | 'undo') => client.patch<Gap>(`${base}/${id}/gaps/${gapId}`, { status }).then(data),
 
   // Outline and drafting
   outline: (id: string) => client.get<Outline | null>(`${base}/${id}/outline`).then(data),

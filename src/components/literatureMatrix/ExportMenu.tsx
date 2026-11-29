@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
-import { literatureMatrixApi } from '../../api/literatureMatrix'
 import { failureMessage, type Matrix } from '../../lib/literatureMatrix'
-import { downloadBlob } from '../../lib/utils'
+import { downloadMatrixExport, EXPORT_FORMATS } from '../../lib/literatureMatrixExport'
 import { buttonClass } from './parts'
 
-const FORMATS = [
-  { format: 'xlsx', label: 'Excel (.xlsx)' },
-  { format: 'csv', label: 'CSV (.csv)' },
-  { format: 'docx', label: 'Word report (.docx)' },
-] as const
+const FORMATS = EXPORT_FORMATS
 
 /** Downloads the visible columns, with each value's evidence status, its passage and the DOI. */
 export function ExportMenu({ matrix, studyIds, disabled, onError }: { matrix: Matrix; studyIds: string[]; disabled?: boolean; onError: (m: string) => void }) {
@@ -29,8 +24,7 @@ export function ExportMenu({ matrix, studyIds, disabled, onError }: { matrix: Ma
     setBusy(format)
     setOpen(false)
     try {
-      const blob = await literatureMatrixApi.export(matrix.id, format, studyIds)
-      downloadBlob(blob, `${matrix.name.replace(/[\\/:*?"<>|]/g, '-').slice(0, 80)} - literature matrix.${format}`)
+      await downloadMatrixExport(matrix, format, studyIds)
     } catch (e) {
       onError(failureMessage(e, 'export'))
     } finally {

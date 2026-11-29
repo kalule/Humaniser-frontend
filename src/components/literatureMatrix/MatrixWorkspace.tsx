@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Columns3, FileDown, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Columns3, Download, FileDown, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { literatureMatrixApi } from '../../api/literatureMatrix'
 import {
   creditEstimate, failureMessage, isRunActive, materialCounts, materialLabel, matchesFilter, matchesSearch, MAX_CELL_CHARS,
   PAGE_SIZE, ROW_FILTERS, runSummary, sortStudies, studyLabel, withCell,
-  type Matrix, type MatrixColumn, type MatrixRun, type MatrixStudy, type RowFilter, type SortKey,
+  type Evidence, type Matrix, type MatrixColumn, type MatrixRun, type MatrixStudy, type RowFilter, type SortKey,
 } from '../../lib/literatureMatrix'
 import { cn } from '../../lib/utils'
 import { Skeleton } from '../ui/Skeleton'
@@ -13,6 +13,10 @@ import { AddSourcesDialog } from './AddSourcesDialog'
 import { CompareDialog } from './CompareDialog'
 import { EvidenceDrawer } from './EvidenceDrawer'
 import { ExportMenu } from './ExportMenu'
+import { downloadMatrixExport, EXPORT_FORMATS } from '../../lib/literatureMatrixExport'
+import { ReviewCell } from './ReviewCell'
+import { ActionMenu } from '../literatureReview/ActionMenu'
+import { columnModeLabels, columnsForMode, isUnextracted, scrollCue, unextractedText, type ColumnMode } from '../../lib/literatureMatrixEvidence'
 import { HandOffDialog } from './HandOffDialog'
 import { ConsentNotice, Dialog, ErrorAlert, StatusChip, buttonClass } from './parts'
 
@@ -22,10 +26,26 @@ const POLL_MS = 3000
  * One matrix: the table is the screen. Rows are loaded once (a matrix holds at most a few hundred), searched,
  * filtered and sorted here, and shown a page at a time so a 500-row matrix stays quick.
  */
-export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudyIds }: {
+export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudyIds, embedded, evidence, onSelectionChange, resetSelectionToken, refreshToken }: {
   matrix: Matrix; onMatrixChange: (m: Matrix) => void; onDeleted: () => void
   /** Rows kept on the server but not shown, extracted, exported or handed off (a literature review's sources taken out of it). */
   hiddenStudyIds?: readonly string[]
+  /**
+   * Inside the guided review flow, which owns the one Extract button: no title or question (the page already shows them), no
+   * Add sources, Extract or Use in literature review here, and a selection bar that offers only what applies to the rows picked.
+   */
+  embedded?: boolean
+  /**
+   * The Review evidence view of the embedded table: the six essential columns first (all of them on request), every value with its source
+   * passage, its flags and its edit, and Export and Delete in one overflow menu.
+   */
+  evidence?: boolean
+  /** The ticked rows, reported on every change, so the flow's Extract button can name its scope. */
+  onSelectionChange?: (rows: MatrixStudy[]) => void
+  /** Changing this clears the selection (the flow's "switch back to all"). */
+  resetSelectionToken?: number
+  /** Changing this reloads the rows and the latest run (the flow started an extraction). */
+  refreshToken?: number
 }) {
   const [rows, setRows] = useState<MatrixStudy[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -37,6 +57,17 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [run, setRun] = useState<MatrixRun | null>(null)
+  const [columnMode, setColumnMode] = useState<ColumnMode>('essential')
+  // One evidence fetch per study (the cells of a row share it), dropped when a value in that row is edited.
+  const evidenceFetches = useRef(new Map<string, Promise<Evidence>>())
+  const loadEvidence = useCallback((studyId: string) => {
+    let p = evidenceFetches.current.get(studyId)
+    if (!p) { p = literatureMatrixApi.evidence(studyId); evidenceFetches.current.set(studyId, p); p.catch(() => evidenceFetches.current.delete(studyId)) }
+    return p
+  }, [])
+  const invalidateEvidence = useCallback((studyId: string) => { evidenceFetches.current.delete(studyId) }, [])
+  const scroller = useRef<HTMLDivElement>(null)
+  const [cue, setCue] = useState<'more' | 'none'>('none')
   const [dialog, setDialog] = useState<null | 'add' | 'extract' | 'compare' | 'columns' | 'delete' | 'handoff'>(null)
   const [drawer, setDrawer] = useState<string | null>(null)
   const { confirm: ask, dialog: confirmDialog } = useConfirm()
@@ -69,7 +100,23 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
     return () => window.clearInterval(timer)
   }, [active, matrix.id, loadRows])
 
-  const visibleColumns = useMemo(() => matrix.columns.filter(c => c.isVisible).sort((a, b) => a.ordinal - b.ordinal), [matrix.columns])
+  const allColumns = useMemo(() => matrix.columns.filter(c => c.isVisible).sort((a, b) => a.ordinal - b.ordinal), [matrix.columns])
+  const visibleColumns = useMemo(() => evidence ? columnsForMode(allColumns, columnMode) : allColumns, [evidence, allColumns, columnMode])
+  const modeLabels = columnModeLabels(allColumns)
+  const updateCue = useCallback(() => {
+    const el = scroller.current
+    if (el) setCue(scrollCue({ scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth }))
+  }, [])
+  // The hint follows the table: when columns, rows or the width change, and as it is scrolled.
+  useEffect(() => {
+    updateCue()
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(updateCue)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [updateCue, visibleColumns, rows])
+
   const shown = useMemo(() => {
     if (!rows) return []
     return sortStudies(rows.filter(r => matchesFilter(r, filter) && matchesSearch(r, search)), sort.key, sort.desc)
@@ -81,6 +128,18 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
 
   const replaceRow = (row: MatrixStudy) => setRows(rs => rs?.map(r => r.id === row.id ? row : r) ?? rs)
   const selectedRows = rows?.filter(r => selected.has(r.id)) ?? []
+  const extractedSelected = selectedRows.filter(r => r.extractionState === 'Extracted').length
+  // The latest callback is kept in a ref, so a parent that passes a new function each render does not re-run the effect below.
+  const reportSelection = useRef(onSelectionChange)
+  reportSelection.current = onSelectionChange
+  useEffect(() => { reportSelection.current?.(rows?.filter(r => selected.has(r.id)) ?? []) }, [rows, selected])
+  useEffect(() => { if (resetSelectionToken) setSelected(new Set()) }, [resetSelectionToken])
+  useEffect(() => {
+    if (!refreshToken) return
+    literatureMatrixApi.latestRun(matrix.id).then(setRun).catch(() => undefined)
+    loadRows()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshToken])
   const toggle = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const allOnPage = pageRows.length > 0 && pageRows.every(r => selected.has(r.id))
   const toggleAll = () => setSelected(s => {
@@ -133,26 +192,41 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
       <header className="border-b border-slate-200 px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-[18px] font-semibold text-slate-900 [overflow-wrap:anywhere]">{matrix.name}</h2>
-            {matrix.researchQuestion ? <p className="mt-0.5 max-w-3xl text-[13px] text-slate-700 [overflow-wrap:anywhere]">Research question: {matrix.researchQuestion}</p> : null}
+            {embedded ? null : <h2 className="text-[18px] font-semibold text-slate-900 [overflow-wrap:anywhere]">{matrix.name}</h2>}
+            {!embedded && matrix.researchQuestion ? <p className="mt-0.5 max-w-3xl text-[13px] text-slate-700 [overflow-wrap:anywhere]">Research question: {matrix.researchQuestion}</p> : null}
             {counts && rows && rows.length > 0 ? (
-              <p className="mt-1 text-[13px] text-slate-700">
+              <p className={cn('text-[13px] text-slate-700', !embedded && 'mt-1')}>
                 {rows.length} {rows.length === 1 ? 'study' : 'studies'}: {counts.FullText} with full text, {counts.Abstract} abstract only, {counts.Metadata} with details only.
               </p>
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={buttonClass.secondary} onClick={() => setDialog('add')}><Plus size={15} />Add sources</button>
-            <button type="button" className={buttonClass.primary} disabled={!rows?.length || active || !matrix.extractionAvailable} onClick={() => setDialog('extract')}>
-              <Sparkles size={15} />{selected.size > 0 ? `Extract ${selected.size} selected` : 'Extract all'}
-            </button>
+            {embedded ? null : <button type="button" className={buttonClass.secondary} onClick={() => setDialog('add')}><Plus size={15} />Add sources</button>}
+            {embedded ? null : (
+              <button type="button" className={buttonClass.primary} disabled={!rows?.length || active || !matrix.extractionAvailable} onClick={() => setDialog('extract')}>
+                <Sparkles size={15} />{selected.size > 0 ? `Extract ${selected.size} selected` : 'Extract all'}
+              </button>
+            )}
             {/* No selection exports the whole matrix on the server; with hidden rows, name the shown rows instead so hidden ones stay out. */}
-            <ExportMenu matrix={matrix} studyIds={selected.size > 0 || !hiddenKey ? [...selected] : (rows ?? []).map(r => r.id)} disabled={!rows?.length} onError={m => setActionError(m)} />
-            <button type="button" className={buttonClass.secondary} disabled={!rows?.some(r => r.cells.some(c => c.verified))}
-              title="Studies with values you checked" onClick={() => setDialog('handoff')}>
-              <FileDown size={15} />Use in literature review
-            </button>
-            <button type="button" className={buttonClass.danger} onClick={() => setDialog('delete')} aria-label="Delete matrix"><Trash2 size={15} /></button>
+            {embedded ? (
+              <ActionMenu label="More actions" disabled={!rows} items={[
+                ...EXPORT_FORMATS.map(f => ({
+                  key: `export-${f.format}`, label: selected.size > 0 ? `Export ${selected.size} selected as ${f.label}` : `Export as ${f.label}`, icon: <Download size={14} aria-hidden />, disabled: !rows?.length,
+                  onSelect: () => { void act(async () => { await downloadMatrixExport(matrix, f.format, selected.size > 0 || !hiddenKey ? [...selected] : (rows ?? []).map(r => r.id)) }, 'export') },
+                })),
+                { key: 'delete', label: 'Delete the evidence matrix…', danger: true, separated: true, icon: <Trash2 size={14} aria-hidden />,
+                  description: 'Removes every extracted value, your notes and themes, and uploaded text', onSelect: () => setDialog('delete') },
+              ]} />
+            ) : (
+              <ExportMenu matrix={matrix} studyIds={selected.size > 0 || !hiddenKey ? [...selected] : (rows ?? []).map(r => r.id)} disabled={!rows?.length} onError={m => setActionError(m)} />
+            )}
+            {embedded ? null : (
+              <button type="button" className={buttonClass.secondary} disabled={!rows?.some(r => r.cells.some(c => c.verified))}
+                title="Studies with values you checked" onClick={() => setDialog('handoff')}>
+                <FileDown size={15} />Use in literature review
+              </button>
+            )}
+            {embedded ? null : <button type="button" className={buttonClass.danger} onClick={() => setDialog('delete')} aria-label="Delete matrix"><Trash2 size={15} /></button>}
           </div>
         </div>
 
@@ -169,21 +243,43 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
           <select id="lm-filter" value={filter} onChange={e => setFilter(e.target.value as RowFilter)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-[13px]">
             {ROW_FILTERS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
           </select>
-          <button type="button" className={buttonClass.secondary} onClick={() => setDialog('columns')}><Columns3 size={15} />Columns ({visibleColumns.length} of {matrix.columns.length})</button>
+          {evidence ? (
+            modeLabels.canToggle ? (
+              <div role="group" aria-label="Columns shown" className="inline-flex overflow-hidden rounded-lg border border-slate-300 text-[13px]">
+                {([['essential', modeLabels.essential], ['all', modeLabels.all]] as const).map(([mode, label]) => (
+                  <button key={mode} type="button" aria-pressed={columnMode === mode} onClick={() => setColumnMode(mode)}
+                    className={cn('px-3 py-1.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-accent/40',
+                      columnMode === mode ? 'bg-purple-tint text-purple-text' : 'bg-white text-slate-800 hover:bg-slate-50')}>
+                    {columnMode === mode ? '● ' : '○ '}{label}
+                  </button>
+                ))}
+              </div>
+            ) : null
+          ) : (
+            <button type="button" className={buttonClass.secondary} onClick={() => setDialog('columns')}><Columns3 size={15} />Columns ({visibleColumns.length} of {matrix.columns.length})</button>
+          )}
+          {cue === 'more' ? <span className="text-[12px] text-slate-700" aria-hidden>Scroll sideways for more columns →</span> : null}
           {selected.size > 0 ? (
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 px-2 py-1 text-[13px]" role="group" aria-label="Selected studies">
               <span className="font-medium text-slate-900">{selected.size} selected</span>
-              <button type="button" className={buttonClass.link} onClick={() => bulkVerify(true)}>Mark verified</button>
-              <button type="button" className={buttonClass.link} onClick={() => bulkVerify(false)}>Clear marks</button>
-              <button type="button" className={buttonClass.link} disabled={selected.size < 2 || selected.size > 3} title={selected.size < 2 || selected.size > 3 ? 'Choose two or three studies to compare' : undefined} aria-label={selected.size >= 2 && selected.size <= 3 ? `Compare ${selected.size} selected studies` : undefined} onClick={() => setDialog('compare')}>Compare</button>
-              <button type="button" className={buttonClass.link} onClick={() => void removeSelected()}>Remove</button>
+              {/* Before anything is extracted there is nothing to verify or compare, so the flow shows only what can apply. */}
+              {!embedded || extractedSelected > 0 ? (
+                <>
+                  <button type="button" className={buttonClass.link} onClick={() => bulkVerify(true)}>Mark verified</button>
+                  <button type="button" className={buttonClass.link} onClick={() => bulkVerify(false)}>Clear marks</button>
+                  <button type="button" className={buttonClass.link} disabled={selected.size < 2 || selected.size > 3} title={selected.size < 2 || selected.size > 3 ? 'Choose two or three studies to compare' : undefined} aria-label={selected.size >= 2 && selected.size <= 3 ? `Compare ${selected.size} selected studies` : undefined} onClick={() => setDialog('compare')}>Compare</button>
+                </>
+              ) : null}
+              <button type="button" className={cn(buttonClass.link, embedded && 'text-red-700')} onClick={() => void removeSelected()}>Remove</button>
               <button type="button" className={buttonClass.link} onClick={() => setSelected(new Set())}>Clear selection</button>
             </div>
           ) : null}
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="relative min-h-0 flex-1">
+      {/* scroll-pt keeps a row that is scrolled to (by Tab, or a link) clear of the sticky header instead of under it. */}
+      <div ref={scroller} onScroll={updateCue} className="h-full overflow-auto scroll-pt-12">
         {loadError ? <div className="p-4"><ErrorAlert message={loadError} onRetry={loadRows} /></div>
           : rows === null ? <div className="p-4"><Skeleton lines={8} tone="light" /></div>
           : rows.length === 0 ? <EmptyState onAdd={() => setDialog('add')} />
@@ -203,7 +299,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
               </thead>
               <tbody>
                 {pageRows.map(row => (
-                  <tr key={row.id} className="align-top">
+                  <tr key={row.id} className="scroll-mt-12 align-top">
                     <td className="sticky left-0 z-10 border-b border-slate-200 bg-white px-2 py-2">
                       <input type="checkbox" checked={selected.has(row.id)} onChange={() => toggle(row.id)} aria-label={`Select ${studyLabel(row)}`} />
                     </td>
@@ -214,7 +310,14 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
                       </button>
                       <RowState row={row} />
                     </th>
-                    {visibleColumns.map(c => (
+                    {embedded && isUnextracted(row) ? (
+                      // One muted line for the whole row, not a "Not extracted" pill in every column.
+                      <td colSpan={Math.max(1, visibleColumns.length)} className="border-b border-slate-200 px-3 py-2 text-slate-600">
+                        <span aria-label={`Nothing extracted for ${studyLabel(row)}: ${unextractedText(row)}`}>— {unextractedText(row)}</span>
+                      </td>
+                    ) : visibleColumns.map(c => evidence ? (
+                      <ReviewCell key={c.id} row={row} column={c} loadEvidence={loadEvidence} invalidate={invalidateEvidence} onSaved={replaceRow} onError={m => setActionError(m)} />
+                    ) : (
                       <EditableCell key={c.id} row={row} column={c} onSaved={replaceRow} onError={m => setActionError(m)} />
                     ))}
                     <td className="border-b border-slate-200 px-3 py-2">
@@ -229,6 +332,9 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
               </tbody>
             </table>
           )}
+      </div>
+      {/* A fade on the right edge while there is more table to scroll to. */}
+      {cue === 'more' ? <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white to-transparent" /> : null}
       </div>
 
       {rows && shown.length > PAGE_SIZE ? (

@@ -825,8 +825,9 @@ export const researchApi = {
 
   // ── Evidence Screening (Gather step's "Screen" step) ────────────────────────
 
-  startScreening: async (projectId: string): Promise<void> => {
-    await client.post(`/api/v1/research/projects/${projectId}/screening/start`)
+  /** Screens the papers not yet judged. With all, the AI's earlier verdicts are cleared first and every paper is judged again; the reviewer's own decisions are never touched. */
+  startScreening: async (projectId: string, opts?: { all?: boolean }): Promise<void> => {
+    await client.post(`/api/v1/research/projects/${projectId}/screening/start`, null, opts?.all ? { params: { all: true } } : undefined)
   },
 
   stopScreening: async (projectId: string): Promise<void> => {
