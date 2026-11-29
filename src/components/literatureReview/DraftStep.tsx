@@ -113,12 +113,13 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
           const refusal = gateRefusal(e)
           if (!refusal || attempt >= 2) throw e
           const ok = await confirm({
-            title: refusal === 'SOURCE_GATE' ? 'Too few sources for a review of this length' : 'Some themes rest on too few sources',
+            title: refusal === 'SOURCE_GATE' ? 'Too few sources for a review of this length'
+              : refusal === 'CORE_EVIDENCE_GATE' ? 'Too few sources from the setting you are asking about' : 'Some themes rest on too few sources',
             message: errorMessage(e, 'This review has fewer sources than it usually needs.'),
             confirmLabel: 'Continue anyway',
           })
           if (!ok) return false
-          await literatureReviewApi.overrideSourceGate(review.id, refusal === 'SOURCE_GATE' ? 'SourceMinimum' : 'ThinTheme')
+          await literatureReviewApi.overrideSourceGate(review.id, refusal === 'SOURCE_GATE' ? 'SourceMinimum' : refusal === 'CORE_EVIDENCE_GATE' ? 'CoreMinimum' : 'ThinTheme')
         }
       }
     } catch (e) { setError(errorMessage(e, 'Drafting could not be started.')); return false } finally { setBusy(false) }

@@ -22,6 +22,8 @@ export interface ReviewOptions { reviewTypes: string[]; academicLevels: string[]
 export interface SourceCheck {
   enabled: boolean; included: number; extracted: number; inThemes: number; counted: number; minimum: number; met: boolean; overridden: boolean
   message: string | null; minSourcesPerTheme: number; themes: ThemeCoverage[]; balance: SourceBalance | null
+  /** R28: sources from the review's own setting (the country its question names). Null while the question names none. */
+  coreCounted?: number | null; coreMinimum?: number | null; coreMet?: boolean | null; coreOverridden?: boolean; coreMessage?: string | null
 }
 export interface ThemeCoverage { themeId: string; title: string; verified: boolean; evidenceSources: number; thin: boolean; overridden: boolean; suggestedQuery: string }
 export type SourceKind = 'Empirical' | 'SystematicOrScoping' | 'NarrativeOrCommentary' | 'GuidelineOrPolicy' | 'Other'
@@ -34,10 +36,10 @@ export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
 }
 
 /** The gate's refusal codes (409) from drafting. */
-export type GateRefusal = 'SOURCE_GATE' | 'THIN_THEMES'
+export type GateRefusal = 'SOURCE_GATE' | 'THIN_THEMES' | 'CORE_EVIDENCE_GATE'
 export function gateRefusal(err: unknown): GateRefusal | null {
   const code = (err as { serverCode?: string } | null)?.serverCode
-  return code === 'SOURCE_GATE' || code === 'THIN_THEMES' ? code : null
+  return code === 'SOURCE_GATE' || code === 'THIN_THEMES' || code === 'CORE_EVIDENCE_GATE' ? code : null
 }
 
 export interface ScopeAdvice { assessment: 'Clear' | 'Vague' | 'TooBroad' | 'TooNarrow'; issues: string[]; suggestedQuestions: string[]; keyConcepts: string[] }

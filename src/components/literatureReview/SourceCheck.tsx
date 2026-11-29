@@ -41,6 +41,11 @@ export function SourceCheckPanel({ reviewId, check }: { reviewId: string; check:
       {check.message ? (
         <div className="mt-2"><Notice tone="warning">{check.message}{check.overridden ? ' You chose to continue anyway.' : ''}</Notice></div>
       ) : null}
+      {check.coreMessage ? (
+        <div className="mt-2"><Notice tone="warning">{check.coreMessage}</Notice></div>
+      ) : check.coreOverridden ? (
+        <div className="mt-2"><Notice tone="info">Few sources come from your setting. You chose to continue, so the review says its local evidence is limited.</Notice></div>
+      ) : null}
       {counts && check.balance && check.balance.total > 0 ? (
         <div className="mt-3">
           <p className="text-[12px] font-medium uppercase tracking-wide text-slate-600">Kinds of source</p>
