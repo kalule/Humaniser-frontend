@@ -157,6 +157,7 @@ function NewReviewModal({
   // project's first research question, which the student can edit.
   const [projects, setProjects] = useState<{ id: string; title: string }[]>([])
   const [projectId, setProjectId] = useState('')
+  const [linkOpen, setLinkOpen] = useState(false)
   useEffect(() => {
     let cancelled = false
     researchApi.list()
@@ -258,7 +259,13 @@ function NewReviewModal({
             ? 'Looks like a well-formed question.'
             : "Tip: include who, what you're testing, and the outcome."}
         </p>
-        {projects.length > 0 && (
+        {projects.length > 0 && !linkOpen && !projectId && (
+          <button type="button" onClick={() => setLinkOpen(true)}
+            className="mt-3 block text-[12px] font-medium text-[var(--color-purple-text)] hover:underline">
+            Link to a research project
+          </button>
+        )}
+        {projects.length > 0 && (linkOpen || !!projectId) && (
           <div className="mt-4">
             <label htmlFor="sr-project" className="block text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-1.5">
               Research project <span className="normal-case font-normal tracking-normal">(optional)</span>
