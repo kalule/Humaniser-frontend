@@ -39,10 +39,11 @@ interface SystematicReviewStore {
 
   // ── Form Search Strings step ─────────────────────────────────────────────
 
-  generateSearchStrings: (id: string) => Promise<void>
-  createSearchString:    (id: string) => Promise<void>
-  deleteSearchString:    (id: string, stringId: string) => Promise<void>
-  updateSearchString:    (id: string, stringId: string, queryText: string) => Promise<void>
+  /** Resolves to whether the server fell back to a basic query because the AI draft failed. */
+  generateSearchStrings: (id: string, amendmentReason?: string | null) => Promise<{ usedFallback: boolean }>
+  createSearchString:    (id: string, amendmentReason?: string | null) => Promise<import('../types/systematicReview').SearchStringItem>
+  deleteSearchString:    (id: string, stringId: string, amendmentReason?: string | null) => Promise<void>
+  updateSearchString:    (id: string, stringId: string, queryText: string, amendmentReason?: string | null) => Promise<void>
   addSearchTerm:         (id: string, stringId: string, term: string) => Promise<void>
   removeSearchTerm:      (id: string, stringId: string, termIndex: number) => Promise<void>
   clearSearchString:     (id: string, stringId: string) => Promise<void>
@@ -262,23 +263,25 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
 
       // ── Form Search Strings step ───────────────────────────────────────
 
-      generateSearchStrings: async (id) => {
-        const strings = await systematicReviewApi.generateSearchStrings(id)
+      generateSearchStrings: async (id, amendmentReason) => {
+        const { strings, usedFallback } = await systematicReviewApi.generateSearchStrings(id, amendmentReason)
         set(s => ({ details: updateSearchStringIn(s.details, id, () => strings) }))
+        return { usedFallback }
       },
 
-      createSearchString: async (id) => {
-        const created = await systematicReviewApi.createSearchString(id)
+      createSearchString: async (id, amendmentReason) => {
+        const created = await systematicReviewApi.createSearchString(id, amendmentReason)
         set(s => ({ details: updateSearchStringIn(s.details, id, list => [...list, created]) }))
+        return created
       },
 
-      deleteSearchString: async (id, stringId) => {
-        await systematicReviewApi.deleteSearchString(id, stringId)
+      deleteSearchString: async (id, stringId, amendmentReason) => {
+        await systematicReviewApi.deleteSearchString(id, stringId, amendmentReason)
         set(s => ({ details: updateSearchStringIn(s.details, id, list => list.filter(x => x.id !== stringId)) }))
       },
 
-      updateSearchString: async (id, stringId, queryText) => {
-        const updated = await systematicReviewApi.updateSearchString(id, stringId, queryText)
+      updateSearchString: async (id, stringId, queryText, amendmentReason) => {
+        const updated = await systematicReviewApi.updateSearchString(id, stringId, queryText, amendmentReason)
         set(s => ({ details: updateSearchStringIn(s.details, id, list => list.map(x => (x.id === stringId ? updated : x))) }))
       },
 

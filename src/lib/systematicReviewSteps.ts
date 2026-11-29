@@ -1,6 +1,7 @@
 import type { SystematicReviewDetail } from '../types/systematicReview'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
+import { validateQuery, volumeEstimate } from './searchQuery'
 
 /**
  * The Systematic Review pipeline: its steps, what each one says about itself in the stepper, and why "Next" is unavailable.
@@ -64,7 +65,10 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       return { state: 'not-started', count }
     }
     case 'search-strings': {
-      const count = plural(d.searchStrings.length, 'string')
+      const runnable = d.searchStrings.filter(s => s.queryText.trim()).length
+      // FetchPapersJob searches every database when none is chosen, so the estimate counts all six in that case.
+      const { maxRecords } = volumeEstimate(runnable, d.protocol.databasesSearched.length || 6)
+      const count = runnable > 0 ? `${plural(runnable, 'search', 'searches')} · up to ${maxRecords.toLocaleString()} records` : plural(d.searchStrings.length, 'search', 'searches')
       if (d.criteria.length === 0 && d.searchStrings.length === 0) return lock('Needs criteria')
       if (hasQuery(d)) return { state: 'complete', count }
       return { state: d.searchStrings.length > 0 ? 'in-progress' : 'not-started', count }
@@ -151,8 +155,11 @@ export function nextBlockedReason(id: StepId, d: SystematicReviewDetail): string
       const years = validateYearRange(yearOf(d.protocol.dateRangeStart), yearOf(d.protocol.dateRangeEnd))
       return years
     }
-    case 'search-strings':
-      return hasQuery(d) ? null : 'Add a search string with query text to continue.'
+    case 'search-strings': {
+      if (!hasQuery(d)) return 'Add a search to continue.'
+      const broken = d.searchStrings.findIndex(s => s.queryText.trim() && validateQuery(s.queryText).errors.length > 0)
+      return broken >= 0 ? `Search ${broken + 1}: ${validateQuery(d.searchStrings[broken].queryText).errors[0]}` : null
+    }
     case 'fetch-papers':
       return (d.paperCount || 0) > 0 ? null : 'Fetch papers to continue.'
     case 'dedup':

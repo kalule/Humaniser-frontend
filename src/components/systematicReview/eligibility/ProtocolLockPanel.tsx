@@ -88,7 +88,7 @@ export function ProtocolLockPanel({ detail, amendmentReason, onStartAmend, onFin
             {lockedAt
               ? amendmentReason
                 ? 'You are amending the protocol. Every change is logged with your reason.'
-                : 'Criteria, sources and filters are read-only. To change them, amend the protocol and give a reason.'
+                : 'Criteria, sources, filters and search strings are read-only. To change them, amend the protocol and give a reason.'
               : (detail.paperCount ?? 0) > 0
                 ? 'Papers were fetched before protocol locking existed. Lock now so later changes are logged with a reason.'
                 : 'Locking fixes your criteria and search strings, as a registered protocol would. It locks automatically when you first fetch papers.'}

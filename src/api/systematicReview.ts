@@ -107,19 +107,36 @@ export const systematicReviewApi = {
   listSearchStrings: async (id: string): Promise<SearchStringItem[]> =>
     unwrap(await client.get<Wrap<SearchStringItem[]>>(`/api/v1/systematicreview/${id}/search-strings`)),
 
-  /** AI-generates a fresh set of search strings from criteria, replacing all existing ones. */
-  generateSearchStrings: async (id: string): Promise<SearchStringItem[]> =>
-    unwrap(await client.post<Wrap<SearchStringItem[]>>(`/api/v1/systematicreview/${id}/search-strings/generate`)),
-
-  createSearchString: async (id: string): Promise<SearchStringItem> =>
-    unwrap(await client.post<Wrap<SearchStringItem>>(`/api/v1/systematicreview/${id}/search-strings`)),
-
-  deleteSearchString: async (id: string, stringId: string): Promise<void> => {
-    await client.delete(`/api/v1/systematicreview/${id}/search-strings/${stringId}`)
+  /**
+   * AI-generates a fresh set of search strings from criteria, replacing all existing ones. usedFallback: the AI draft failed and
+   * the server returned a basic query from criteria names (sent in the X-Search-Fallback header, so older clients are unaffected).
+   */
+  generateSearchStrings: async (id: string, amendmentReason?: string | null): Promise<{ strings: SearchStringItem[]; usedFallback: boolean }> => {
+    const res = await client.post<Wrap<SearchStringItem[]>>(`/api/v1/systematicreview/${id}/search-strings/generate`, undefined, {
+      params: amendmentReason ? { amendmentReason } : undefined,
+    })
+    return { strings: unwrap(res), usedFallback: String(res.headers?.['x-search-fallback'] ?? '') === 'true' }
   },
 
-  updateSearchString: async (id: string, stringId: string, queryText: string): Promise<SearchStringItem> =>
-    unwrap(await client.put<Wrap<SearchStringItem>>(`/api/v1/systematicreview/${id}/search-strings/${stringId}`, { queryText })),
+  createSearchString: async (id: string, amendmentReason?: string | null): Promise<SearchStringItem> =>
+    unwrap(await client.post<Wrap<SearchStringItem>>(`/api/v1/systematicreview/${id}/search-strings`, undefined, {
+      params: amendmentReason ? { amendmentReason } : undefined,
+    })),
+
+  deleteSearchString: async (id: string, stringId: string, amendmentReason?: string | null): Promise<void> => {
+    await client.delete(`/api/v1/systematicreview/${id}/search-strings/${stringId}`, {
+      params: amendmentReason ? { amendmentReason } : undefined,
+    })
+  },
+
+  updateSearchString: async (id: string, stringId: string, queryText: string, amendmentReason?: string | null): Promise<SearchStringItem> =>
+    unwrap(await client.put<Wrap<SearchStringItem>>(`/api/v1/systematicreview/${id}/search-strings/${stringId}`, { queryText, amendmentReason })),
+
+  /** Records OpenAlex and PubMed report for this search before fetching. No AI call. */
+  previewSearchCount: async (id: string, stringId: string): Promise<import('../types/systematicReview').SearchCount[]> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').SearchCount[]>>(
+      `/api/v1/systematicreview/${id}/search-strings/${stringId}/preview-count`,
+    )),
 
   addSearchTerm: async (id: string, stringId: string, term: string): Promise<SearchStringItem> =>
     unwrap(await client.post<Wrap<SearchStringItem>>(`/api/v1/systematicreview/${id}/search-strings/${stringId}/terms`, { term })),

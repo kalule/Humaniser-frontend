@@ -71,7 +71,7 @@ export const SEARCH_USE_OPTIONS: readonly { value: SearchStringUse; label: strin
   {
     value: 'DatabaseFilter',
     label: 'Use to find papers (search and screening)',
-    effect: 'Its Include terms are added to the database search, and every record is also screened against it.',
+    effect: 'Its description and Include terms are used to draft the database search, and every record is also screened against it. Exclude terms are applied at screening, not in the search.',
     badge: 'Search',
   },
   {

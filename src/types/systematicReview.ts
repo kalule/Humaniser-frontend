@@ -116,6 +116,15 @@ export interface SearchStringItem {
   createdAt:    string
 }
 
+/** Records a database reports for a search before fetching; count is null where it can't be counted (note says why). */
+export interface SearchCount {
+  source: string
+  count:  number | null
+  /** More records than Fetch takes from this database for one search. */
+  capped: boolean
+  note:   string | null
+}
+
 // Archived by "Regenerate with AI" just before it replaces the live SearchString rows — preserves
 // the literal query and fetch count for PRISMA search-strategy reproducibility.
 export interface SearchStringHistoryItem {

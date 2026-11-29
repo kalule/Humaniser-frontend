@@ -49,3 +49,18 @@ describe('nextBlockedReason on Eligibility', () => {
     expect(nextBlockedReason('eligibility', makeDetail({ criteria: [makeCriterion()] }))).toBeNull()
   })
 })
+
+describe('Form Search Strings', () => {
+  const s = (queryText: string) => ({ ...query, id: queryText, queryText })
+  it('shows how many records a fetch could bring in', () => {
+    const d = makeDetail({ criteria: [makeCriterion()], searchStrings: [s('(a) AND (b)'), s('(c) AND (d)'), s('')],
+      protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex', 'PubMed', 'Scopus'] } })
+    expect(stepState('search-strings', d)).toEqual({ state: 'complete', count: '2 searches · up to 900 records' })
+  })
+  it('blocks Next while a search has an error, naming the search', () => {
+    const d = makeDetail({ criteria: [makeCriterion()], searchStrings: [s('(a) AND (b)'), s('(c OR d')] })
+    expect(nextBlockedReason('search-strings', d)).toBe('Search 2: The brackets do not match.')
+    expect(nextBlockedReason('search-strings', makeDetail({ searchStrings: [s('(a) AND (b)')] }))).toBeNull()
+    expect(nextBlockedReason('search-strings', makeDetail())).toBe('Add a search to continue.')
+  })
+})
