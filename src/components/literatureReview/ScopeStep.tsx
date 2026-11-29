@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Lightbulb, Loader2, Plus, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Lightbulb, Loader2, Plus, X } from 'lucide-react'
 import { literatureReviewApi, type ScopeInput } from '../../api/literatureReview'
 import {
   cleanList, errorMessage, LEVEL_LABELS, REVIEW_TYPE_HINTS, REVIEW_TYPE_LABELS, reviewTypeChoices, STYLE_LABELS,
@@ -16,6 +16,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { SelectableCard, SelectableCardGroup } from '../ui/SelectableCard'
 import { Notice, Panel } from './ui'
 import { btn, inputClass } from './styles'
+import { StepFooter } from './StepFooter'
 
 const DEBOUNCE_MS = 1200
 
@@ -421,19 +422,13 @@ export function ScopeStep({ review, options, onSaved, onNext, onBack, onSaveStat
 
         {error ? <div className="px-4 pb-3 sm:px-5"><Notice tone="error">{error} <button type="button" onClick={() => void persist()} className={btn.link}>Retry</button></Notice></div> : null}
 
-        {/* Sticky footer: one primary action. */}
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-b-xl border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-5">
-          <button type="button" onClick={() => void onBackClick()} disabled={navBusy !== null}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[14px] font-medium text-slate-800 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-purple-accent/40 disabled:opacity-50">
-            <ArrowLeft size={16} aria-hidden /> Back<span className="sr-only"> to your reviews</span>
-          </button>
-          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-            {blockReason ? <p id="lr-continue-reason" className="text-[13px] text-slate-800">{blockReason}</p> : null}
-            <button type="submit" disabled={!!blockReason || navBusy !== null} aria-describedby={blockReason ? 'lr-continue-reason' : undefined} className={btn.primary}>
-              {navBusy === 'next' ? 'Saving…' : 'Continue to sources'}
-            </button>
-          </div>
-        </div>
+        {/* Sticky footer: one primary action (the shared footer every step ends with). */}
+        <StepFooter
+          className="mt-0 rounded-b-xl sm:px-5"
+          onBack={() => void onBackClick()} backDisabled={navBusy !== null} backHint="to your reviews"
+          reason={blockReason} primaryType="submit" primaryDisabled={navBusy !== null}
+          primaryLabel={navBusy === 'next' ? 'Saving…' : 'Continue to sources'}
+        />
       </form>
       {dialog}
     </Panel>

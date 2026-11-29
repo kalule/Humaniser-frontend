@@ -117,8 +117,11 @@ export interface ReviewRun { id: string; kind: string; status: RunStatus; stage:
 
 export interface Evidence { source: string; field: string; quote: string }
 export interface SynthesisPoint { id: string; kind: string; text: string; sourceIds: string[]; evidence: Evidence[]; verified: boolean; failureReason: string | null }
-export interface ThemeSource { literatureId: string; title: string; authors: string; year: number | null; stance: string }
-export interface Theme { id: string; title: string; summary: string | null; sortOrder: number; origin: 'Ai' | 'User'; verificationState: 'Unverified' | 'Verified' | 'Failed' | 'Stale'; failureReason: string | null; sources: ThemeSource[]; points: SynthesisPoint[] }
+/** label: the chip text "Surname (Year)" from the server's name parser; nameUncertain when the record's name order was a guess. */
+export interface ThemeSource { literatureId: string; title: string; authors: string; year: number | null; stance: string; label?: string; nameUncertain?: boolean }
+export interface Theme { id: string; title: string; summary: string | null; sortOrder: number; origin: 'Ai' | 'User'; verificationState: 'Unverified' | 'Verified' | 'Failed' | 'Stale'; failureReason: string | null; sources: ThemeSource[]; points: SynthesisPoint[]
+  /** Whether the outline is built from this theme. Absent from an older server: treated as included. */
+  includeInOutline?: boolean }
 
 export interface Gap {
   id: string; themeId: string | null; gapType: string; explanation: string; justification: string | null; sourceIds: string[]; evidence: Evidence[]

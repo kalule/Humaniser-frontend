@@ -70,7 +70,7 @@ export const literatureReviewApi = {
   themes: (id: string) => client.get<Theme[]>(`${base}/${id}/themes`).then(data),
   createTheme: (id: string, body: { title: string; summary?: string; sources?: { literatureId: string; stance?: string }[] }) =>
     client.post<Theme>(`${base}/${id}/themes`, body).then(data),
-  updateTheme: (id: string, themeId: string, body: { title?: string; summary?: string }) => client.patch<Theme>(`${base}/${id}/themes/${themeId}`, body).then(data),
+  updateTheme: (id: string, themeId: string, body: { title?: string; summary?: string; includeInOutline?: boolean }) => client.patch<Theme>(`${base}/${id}/themes/${themeId}`, body).then(data),
   deleteTheme: (id: string, themeId: string) => client.delete(`${base}/${id}/themes/${themeId}`).then(() => undefined),
   mergeThemes: (id: string, themeIds: string[], title?: string) => client.post<Theme>(`${base}/${id}/themes/merge`, { themeIds, title }).then(data),
   splitTheme: (id: string, themeId: string, literatureIds: string[], title?: string) =>
@@ -80,6 +80,9 @@ export const literatureReviewApi = {
     client.put<Theme>(`${base}/${id}/themes/${themeId}/sources`, { sources }).then(data),
   gaps: (id: string) => client.get<Gap[]>(`${base}/${id}/gaps`).then(data),
   updateGap: (id: string, gapId: string, status: 'accept' | 'dismiss' | 'undo') => client.patch<Gap>(`${base}/${id}/gaps/${gapId}`, { status }).then(data),
+  removePoint: (id: string, themeId: string, pointId: string) => client.delete<Theme>(`${base}/${id}/themes/${themeId}/points/${pointId}`).then(data),
+  recheckPoint: (id: string, themeId: string, pointId: string) => client.post<Theme>(`${base}/${id}/themes/${themeId}/points/${pointId}/recheck`).then(data),
+  cancelRun: (id: string, runId: string) => client.post<ReviewRun>(`${base}/${id}/runs/${runId}/cancel`).then(data),
 
   // Outline and drafting
   outline: (id: string) => client.get<Outline | null>(`${base}/${id}/outline`).then(data),
