@@ -134,7 +134,13 @@ export interface Outline { sections: OutlineSection[]; totalWords: number }
 export interface Section {
   code: string; title: string; kind: string; sortOrder: number; status: 'NotDrafted' | 'Drafted' | 'Edited' | 'Failed'; failureReason: string | null
   text: string; wordCount: number; targetWords: number; citedSourceIds: string[]; unknownCitations: string[]; draftedAt: string | null; editedAt: string | null
+  /** From the server's section history. All absent from an older server, which is then read with the browser-kept marks instead. */
+  reviewed?: boolean; lengthAccepted?: boolean; stale?: boolean; versionCount?: number
 }
+/** An earlier text of a section, newest first (the server keeps the last five). reason: Regenerate, Edit or Restore. */
+export interface SectionVersion { id: string; reason: 'Regenerate' | 'Edit' | 'Restore'; text: string; wordCount: number; createdAt: string }
+/** The full search strings and details from the stored search run; text is empty when no database search was run. */
+export interface SearchStrategy { text: string; queries: string[] }
 
 export interface Issue {
   id: string; sectionCode: string | null; severity: 'Blocking' | 'Warning'; code: string; message: string; claimText: string | null; sourceIds: string[]

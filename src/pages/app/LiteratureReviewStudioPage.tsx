@@ -269,7 +269,7 @@ function Workspace({ id }: { id: string }) {
           {STEPS[current].id === 'sources' ? <SourcesStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} onEditScope={() => go(0)} onSearchStatus={setSearchStatus} /> : null}
           {STEPS[current].id === 'screen' ? <ScreenStep review={r} onChanged={load} onNext={next} /> : null}
           {STEPS[current].id === 'themes' ? <ThemesStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} /> : null}
-          {STEPS[current].id === 'draft' ? <DraftStep review={r} onChanged={load} onNext={next} /> : null}
+          {STEPS[current].id === 'draft' ? <DraftStep review={r} onChanged={load} onNext={next} onBack={() => go(Math.max(current - 1, 0))} onAddEvidence={() => go(stepIndex('themes'))} /> : null}
           {STEPS[current].id === 'review' ? <ReviewStep review={r} onChanged={load} /> : null}
         </main>
       </div>

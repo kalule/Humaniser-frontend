@@ -1,7 +1,7 @@
 import client from './client'
 import type {
   ApproveResult, BulkResult, BulkUndoResult, Coverage, Exclusion, Extraction, Gap, ImportResult, IssueList, Issue, Outline, OutlineSection, PoolSource,
-  Landmark, Reason, Review, ReviewOptions, ReviewRun, ReviewSummary, ScopeAdvice, ScreeningItem, ScreeningList, Section, SourceCheck, Theme,
+  Landmark, Reason, Review, SearchStrategy, SectionVersion, ReviewOptions, ReviewRun, ReviewSummary, ScopeAdvice, ScreeningItem, ScreeningList, Section, SourceCheck, Theme,
   TypeRecommendation,
 } from '../lib/literatureReview'
 import type { ScreeningQuery } from '../lib/literatureReviewScreening'
@@ -92,6 +92,14 @@ export const literatureReviewApi = {
   draftSection: (id: string, code: string) => client.post<ReviewRun>(`${base}/${id}/sections/${encodeURIComponent(code)}/draft`).then(data),
   sections: (id: string) => client.get<Section[]>(`${base}/${id}/sections`).then(data),
   editSection: (id: string, code: string, text: string) => client.put<Section>(`${base}/${id}/sections/${encodeURIComponent(code)}`, { text }).then(data),
+  /** The section's earlier texts (at most five, newest first). 404 from a server without section history. */
+  sectionVersions: (id: string, code: string) => client.get<SectionVersion[]>(`${base}/${id}/sections/${encodeURIComponent(code)}/versions`).then(data),
+  restoreSectionVersion: (id: string, code: string, versionId: string) =>
+    client.post<Section>(`${base}/${id}/sections/${encodeURIComponent(code)}/versions/${versionId}/restore`).then(data),
+  /** Mark a written section reviewed, or accept its length; leave a flag out to keep it. */
+  setSectionState: (id: string, code: string, state: { reviewed?: boolean; lengthAccepted?: boolean }) =>
+    client.patch<Section>(`${base}/${id}/sections/${encodeURIComponent(code)}/state`, state).then(data),
+  searchStrategy: (id: string) => client.get<SearchStrategy>(`${base}/${id}/search-strategy`).then(data),
 
   // Review and export
   verify: (id: string) => client.post<ReviewRun>(`${base}/${id}/verify`).then(data),
