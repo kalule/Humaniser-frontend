@@ -11,6 +11,8 @@ export interface MenuItem {
   danger?: boolean
   /** A rule is drawn above this item. */
   separated?: boolean
+  /** A short second line, e.g. why the item is disabled. */
+  description?: string
 }
 
 /**
@@ -55,7 +57,7 @@ export function ActionMenu({ label, items, disabled }: { label: string; items: M
         <MoreHorizontal size={16} aria-hidden />
       </button>
       {open ? (
-        <div id={menuId} role="menu" aria-label={label} className="absolute right-0 z-30 mt-1 min-w-[190px] rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+        <div id={menuId} role="menu" aria-label={label} className="absolute right-0 z-30 mt-1 min-w-[190px] max-w-[300px] rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
           {items.map(item => (
             <div key={item.key} role="none" className={cn(item.separated && 'mt-1 border-t border-slate-200 pt-1')}>
               <button
@@ -66,7 +68,10 @@ export function ActionMenu({ label, items, disabled }: { label: string; items: M
                   item.danger ? 'text-red-800' : 'text-slate-900',
                 )}
               >
-                {item.icon}{item.label}
+                {item.icon}
+                {item.description
+                  ? <span className="min-w-0"><span className="block">{item.label}</span><span className="block text-[12px] text-slate-600">{item.description}</span></span>
+                  : item.label}
               </button>
             </div>
           ))}

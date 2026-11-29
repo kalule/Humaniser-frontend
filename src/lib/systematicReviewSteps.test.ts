@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { nextBlockedReason, stepState } from './systematicReviewSteps'
+import { makeCriterion, makeDetail } from '../components/systematicReview/testFixtures'
+import type { SearchStringItem } from '../types/systematicReview'
+
+const query = { id: 's1', queryText: '"mobile learning" AND engagement', terms: [], sortOrder: 0 } as unknown as SearchStringItem
+
+describe('stepState', () => {
+  it('locks Deduplication until papers exist instead of saying "Ready to run"', () => {
+    const d = makeDetail({ criteria: [makeCriterion()] })
+    expect(stepState('dedup', d)).toEqual({ state: 'locked', reason: 'Needs papers', count: 'Needs papers' })
+    expect(stepState('dedup', makeDetail({ paperCount: 40 })).state).toBe('not-started')
+  })
+
+  it('derives Eligibility from criteria and sources, not from position', () => {
+    expect(stepState('eligibility', makeDetail({ protocol: { ...makeDetail().protocol, databasesSearched: [] } })).state).toBe('not-started')
+    expect(stepState('eligibility', makeDetail()).state).toBe('in-progress')
+    expect(stepState('eligibility', makeDetail({ criteria: [makeCriterion()] }))).toEqual({ state: 'complete', count: '1 criterion' })
+  })
+
+  it('chains locks through the pipeline', () => {
+    const d = makeDetail({ criteria: [makeCriterion()] })
+    expect(stepState('search-strings', d).state).toBe('not-started')
+    expect(stepState('fetch-papers', d)).toMatchObject({ state: 'locked', reason: 'Needs search strings' })
+    expect(stepState('fetch-papers', makeDetail({ searchStrings: [query] })).state).toBe('not-started')
+    expect(stepState('screening-ta', d)).toMatchObject({ state: 'locked', reason: 'Needs deduplication' })
+    expect(stepState('screening-ft', d)).toMatchObject({ state: 'locked', reason: 'Needs title and abstract screening' })
+    expect(stepState('write-slr', d)).toMatchObject({ state: 'locked', reason: 'Needs full text screening' })
+  })
+
+  it('marks screening in progress while verdicts are outstanding', () => {
+    const d = makeDetail({
+      paperCount: 10,
+      latestDedupeRun: { id: 'd', fetchedRecordCount: 10, duplicatesRemovedByDoi: 0, duplicatesRemovedByTitle: 0, excludedWithoutAbstract: 0, excludedByPublicationDate: 0, excludedByCitationThreshold: 0, readyForScreeningCount: 10 } as never,
+      screeningSummary: { total: 10, pending: 4, included: 3, excluded: 3, needsManualReview: 0, manual: 0 },
+    })
+    expect(stepState('screening-ta', d).state).toBe('in-progress')
+    expect(stepState('screening-ta', d).count).toContain('4 still screening')
+  })
+})
+
+describe('nextBlockedReason on Eligibility', () => {
+  it('needs criteria, then a source, then a valid year range', () => {
+    expect(nextBlockedReason('eligibility', makeDetail())).toBe('Add at least one criterion to continue.')
+    const noSource = makeDetail({ criteria: [makeCriterion()], protocol: { ...makeDetail().protocol, databasesSearched: [] } })
+    expect(nextBlockedReason('eligibility', noSource)).toBe('Choose at least one source to search.')
+    const badYears = makeDetail({ criteria: [makeCriterion()], protocol: { ...makeDetail().protocol, dateRangeStart: '2020-01-01', dateRangeEnd: '2010-12-31' } })
+    expect(nextBlockedReason('eligibility', badYears)).toBe('The From year must be the same as or before the To year.')
+    expect(nextBlockedReason('eligibility', makeDetail({ criteria: [makeCriterion()] }))).toBeNull()
+  })
+})

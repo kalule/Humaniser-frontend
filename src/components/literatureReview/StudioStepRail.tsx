@@ -1,12 +1,30 @@
-import { Check } from 'lucide-react'
+import { Check, Lock } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
-export interface StudioStep { id: string; label: string; hint?: string; count?: string }
+export type StudioStepState = 'not-started' | 'in-progress' | 'complete' | 'locked'
+
+export interface StudioStep {
+  id: string
+  label: string
+  hint?: string
+  count?: string
+  /**
+   * Explicit state, when the studio derives it from data (Systematic Review). Without it a step is done when it is before the
+   * current one, and open when it has been reached (Literature Review).
+   */
+  state?: StudioStepState
+  /** Why a locked step cannot be opened yet ("Needs papers"). */
+  reason?: string
+}
+
+const STATE_TEXT: Record<StudioStepState, string> = {
+  'not-started': 'not started', 'in-progress': 'in progress', complete: 'complete', locked: 'locked',
+}
 
 /**
  * A studio's step list: done, current and not-yet-reached steps. Every reached step is a link back; later steps are
  * shown but not clickable. A sticky vertical rail on desktop, a compact "Step n of 6" indicator below that.
- * Shared by design (no studio had a reusable stepper); Systematic Review keeps its own for now.
+ * Shared by Literature Review and Systematic Review; the latter passes an explicit state per step.
  */
 export function StudioStepRail({ steps, current, reached, onSelect, label = 'Steps' }: {
   steps: readonly StudioStep[]
@@ -24,20 +42,27 @@ export function StudioStepRail({ steps, current, reached, onSelect, label = 'Ste
         <label className="sr-only" htmlFor="studio-step-jump">Go to step</label>
         <select id="studio-step-jump" value={current} onChange={e => onSelect(Number(e.target.value))}
           className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[13px] text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
-          {steps.map((s, i) => <option key={s.id} value={i} disabled={i > reachable}>{i + 1}. {s.label}</option>)}
+          {steps.map((s, i) => (
+            <option key={s.id} value={i} disabled={s.state ? s.state === 'locked' && i !== current : i > reachable}>
+              {i + 1}. {s.label}{s.state === 'locked' ? ` (locked: ${s.reason ?? 'not available yet'})` : ''}
+            </option>
+          ))}
         </select>
       </div>
       <ol className="hidden gap-1 lg:flex lg:flex-col">
         {steps.map((step, i) => {
-          const done = i < current && i <= reached
           const active = i === current
-          const open = i <= Math.max(reached, current)
+          const done = step.state ? step.state === 'complete' && !active : i < current && i <= reached
+          const locked = step.state === 'locked' && !active
+          const open = step.state ? !locked : i <= Math.max(reached, current)
+          const inProgress = step.state === 'in-progress' && !active
           return (
             <li key={step.id} className="shrink-0 lg:shrink">
               <button
                 type="button"
                 disabled={!open}
                 onClick={() => onSelect(i)}
+                title={locked && step.reason ? `Locked: ${step.reason}` : undefined}
                 aria-current={active ? 'step' : undefined}
                 className={cn(
                   'relative flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-purple-accent/40',
@@ -48,18 +73,25 @@ export function StudioStepRail({ steps, current, reached, onSelect, label = 'Ste
                   aria-hidden
                   className={cn(
                     'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold',
-                    active ? 'border-purple-accent bg-purple-accent text-white' : done ? 'border-green-600 bg-green-600 text-white' : 'border-slate-300 bg-white',
+                    active ? 'border-purple-accent bg-purple-accent text-white' : done ? 'border-green-600 bg-green-600 text-white'
+                    : inProgress ? 'border-purple-accent bg-white text-purple-text' : 'border-slate-300 bg-white',
                   )}
                 >
-                  {done ? <Check size={12} /> : i + 1}
+                  {done ? <Check size={12} /> : locked ? <Lock size={11} /> : i + 1}
                 </span>
                 <span className="min-w-0">
-                  <span className="block whitespace-nowrap text-[14px] font-medium">{step.label}</span>
+                  <span className={cn('block text-[14px] font-medium', step.state ? 'leading-snug' : 'whitespace-nowrap')}>{step.label}</span>
                   {step.count || step.hint ? (
-                    <span className="hidden text-[12px] text-slate-600 lg:block">{step.count ?? step.hint}</span>
+                    <span className={cn('hidden text-[12px] lg:block', locked ? 'text-slate-500' : 'text-slate-600')}>
+                      {locked ? `Locked · ${step.reason ?? step.count}` : step.count ?? step.hint}
+                    </span>
                   ) : null}
                 </span>
-                <span className="sr-only">{done ? ' (done)' : active ? ' (current step)' : !open ? ' (not reached yet)' : ''}</span>
+                <span className="sr-only">
+                  {step.state
+                    ? active ? ' (current step)' : locked ? ` (locked: ${step.reason ?? 'not available yet'})` : ` (${STATE_TEXT[step.state]})`
+                    : done ? ' (done)' : active ? ' (current step)' : !open ? ' (not reached yet)' : ''}
+                </span>
               </button>
             </li>
           )

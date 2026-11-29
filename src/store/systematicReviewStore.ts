@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
-import { systematicReviewApi, type CreateSystematicReviewPayload, type CriterionPayload } from '../api/systematicReview'
-import type { EligibilityCriterion, ReviewProtocol, SuggestedCriterion, SystematicReview, SystematicReviewDetail } from '../types/systematicReview'
+import { systematicReviewApi, type CreateSystematicReviewPayload, type CriterionPayload, type ProtocolUpdatePayload } from '../api/systematicReview'
+import type { EligibilityCriterion, SuggestedCriterion, SystematicReview, SystematicReviewDetail } from '../types/systematicReview'
 
 const updateSearchStringIn = (
   details: Record<string, SystematicReviewDetail>,
@@ -30,8 +30,9 @@ interface SystematicReviewStore {
   loadDetail:      (id: string) => Promise<void>
   addCriterion:    (id: string, payload: CriterionPayload) => Promise<EligibilityCriterion>
   updateCriterion: (id: string, criterionId: string, payload: Omit<CriterionPayload, 'type'>) => Promise<void>
-  deleteCriterion: (id: string, criterionId: string) => Promise<void>
-  updateProtocol:  (id: string, payload: ReviewProtocol) => Promise<void>
+  deleteCriterion: (id: string, criterionId: string, amendmentReason?: string | null) => Promise<void>
+  updateProtocol:  (id: string, payload: ProtocolUpdatePayload) => Promise<void>
+  lockProtocol:    (id: string) => Promise<void>
   suggestCriteria: (id: string, description: string) => Promise<SuggestedCriterion[]>
   getProtocolAmendments: (id: string) => Promise<import('../types/systematicReview').ProtocolAmendment[]>
   markCheckpointReviewed: (id: string, stepId: string) => Promise<void>
@@ -172,7 +173,10 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
 
       renameReview: async (id, title) => {
         const updated = await systematicReviewApi.rename(id, title)
-        set(s => ({ reviews: s.reviews.map(r => (r.id === id ? { ...r, title: updated.title ?? null } : r)) }))
+        set(s => ({
+          reviews: s.reviews.map(r => (r.id === id ? { ...r, title: updated.title ?? null } : r)),
+          details: s.details[id] ? { ...s.details, [id]: { ...s.details[id], title: updated.title ?? null } } : s.details,
+        }))
       },
 
       duplicateReview: async (id) => {
@@ -217,8 +221,8 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
         })
       },
 
-      deleteCriterion: async (id, criterionId) => {
-        await systematicReviewApi.deleteCriterion(id, criterionId)
+      deleteCriterion: async (id, criterionId, amendmentReason) => {
+        await systematicReviewApi.deleteCriterion(id, criterionId, amendmentReason)
         set(s => {
           const detail = s.details[id]
           if (!detail) return {}
@@ -228,6 +232,15 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
 
       updateProtocol: async (id, payload) => {
         const protocol = await systematicReviewApi.updateProtocol(id, payload)
+        set(s => {
+          const detail = s.details[id]
+          if (!detail) return {}
+          return { details: { ...s.details, [id]: { ...detail, protocol } } }
+        })
+      },
+
+      lockProtocol: async (id) => {
+        const protocol = await systematicReviewApi.lockProtocol(id)
         set(s => {
           const detail = s.details[id]
           if (!detail) return {}

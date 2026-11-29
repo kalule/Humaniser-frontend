@@ -38,6 +38,8 @@ export interface EligibilityCriterion {
   searchStringUse: SearchStringUse
   sortOrder:       number
   createdAt:       string
+  /** Screening decisions (either stage, not Pending) made against this criterion. Absent on older backends. */
+  decidedCount?:   number
 }
 
 export interface ReviewProtocol {
@@ -46,6 +48,8 @@ export interface ReviewProtocol {
   dateRangeEnd:      string | null
   minCitations:      number
   abstractRequired:  boolean
+  /** When the protocol was locked (manually, or by the first search). Absent/null = unlocked. */
+  lockedAt?:         string | null
 }
 
 export interface SystematicReviewDetail extends SystematicReview {
@@ -86,6 +90,15 @@ export interface ProtocolAmendment {
   oldValue:  string | null
   newValue:  string | null
   changedAt: string
+  /** Why the change was made; required once the protocol is locked. */
+  reason?:   string | null
+}
+
+/** Whether a database can be searched on this deployment (Scopus needs an institutional API key). */
+export interface SourceAvailability {
+  name:      string
+  available: boolean
+  reason:    string | null
 }
 
 // ── Form Search Strings step ─────────────────────────────────────────────────

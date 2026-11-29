@@ -9,7 +9,7 @@ import { btn } from './styles'
  * follows the sidebar's width, and it pads for the device's bottom safe area. When the button is disabled the reason is printed beside it
  * and tied to the button with aria-describedby, so the reason is read out with the button.
  */
-export function StepFooter({ onBack, backDisabled, backLabel = 'Back', backHint, summary, reason, primaryLabel, onPrimary, primaryDisabled, busy, primaryType = 'button', className }: {
+export function StepFooter({ onBack, backDisabled, backLabel = 'Back', backHint, summary, reason, primaryLabel, onPrimary, primaryDisabled, busy, primaryType = 'button', primaryTone = 'primary', className }: {
   onBack?: () => void
   backDisabled?: boolean
   backLabel?: string
@@ -24,6 +24,8 @@ export function StepFooter({ onBack, backDisabled, backLabel = 'Back', backHint,
   primaryDisabled?: boolean
   busy?: boolean
   primaryType?: 'button' | 'submit'
+  /** 'secondary' when the step itself shows the one primary action for now (e.g. a first-run generator). */
+  primaryTone?: 'primary' | 'secondary'
   className?: string
 }) {
   const disabled = !!primaryDisabled || !!reason || !!busy
@@ -49,7 +51,7 @@ export function StepFooter({ onBack, backDisabled, backLabel = 'Back', backHint,
       <button
         type={primaryType} onClick={onPrimary} disabled={disabled}
         aria-describedby={reason ? 'lr-footer-reason' : undefined}
-        className={btn.primary}
+        className={primaryTone === 'secondary' ? btn.secondary : btn.primary}
       >
         {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null}{primaryLabel}
       </button>

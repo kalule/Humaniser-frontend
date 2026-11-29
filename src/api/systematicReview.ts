@@ -7,6 +7,7 @@ import type {
   ReviewProtocol,
   SearchStringItem,
   SearchStringUse,
+  SourceAvailability,
   SuggestedCriterion,
   SystematicReview,
   SystematicReviewDetail,
@@ -30,7 +31,12 @@ export interface CriterionPayload {
   searchStringUse: SearchStringUse
   include?:        string | null
   exclude?:        string | null
+  /** Why the criterion changed; required by the API once the protocol is locked. */
+  amendmentReason?: string | null
 }
+
+/** Protocol fields plus the reason for the change, required by the API once the protocol is locked. */
+export type ProtocolUpdatePayload = Omit<ReviewProtocol, 'lockedAt'> & { amendmentReason?: string | null }
 
 export const systematicReviewApi = {
   list: async (search?: string): Promise<SystematicReview[]> =>
@@ -68,12 +74,22 @@ export const systematicReviewApi = {
   updateCriterion: async (id: string, criterionId: string, payload: Omit<CriterionPayload, 'type'>): Promise<EligibilityCriterion> =>
     unwrap(await client.put<Wrap<EligibilityCriterion>>(`/api/v1/systematicreview/${id}/criteria/${criterionId}`, payload)),
 
-  deleteCriterion: async (id: string, criterionId: string): Promise<void> => {
-    await client.delete(`/api/v1/systematicreview/${id}/criteria/${criterionId}`)
+  deleteCriterion: async (id: string, criterionId: string, amendmentReason?: string | null): Promise<void> => {
+    await client.delete(`/api/v1/systematicreview/${id}/criteria/${criterionId}`, {
+      params: amendmentReason ? { amendmentReason } : undefined,
+    })
   },
 
-  updateProtocol: async (id: string, payload: ReviewProtocol): Promise<ReviewProtocol> =>
+  updateProtocol: async (id: string, payload: ProtocolUpdatePayload): Promise<ReviewProtocol> =>
     unwrap(await client.put<Wrap<ReviewProtocol>>(`/api/v1/systematicreview/${id}/protocol`, payload)),
+
+  /** Fixes the criteria and search strings; later edits need a reason and are logged as amendments. */
+  lockProtocol: async (id: string): Promise<ReviewProtocol> =>
+    unwrap(await client.post<Wrap<ReviewProtocol>>(`/api/v1/systematicreview/${id}/protocol/lock`)),
+
+  /** Which databases this deployment can search (Scopus needs an institutional key). */
+  getSourceAvailability: async (): Promise<SourceAvailability[]> =>
+    unwrap(await client.get<Wrap<SourceAvailability[]>>('/api/v1/systematicreview/sources')),
 
   suggestCriteria: async (id: string, description: string): Promise<SuggestedCriterion[]> => {
     const res = unwrap(await client.post<Wrap<{ suggestions: SuggestedCriterion[] }>>(
@@ -503,6 +519,9 @@ export const systematicReviewApi = {
 
   exportExcludedStudiesCsv: async (id: string): Promise<Blob> =>
     (await client.get<Blob>(`/api/v1/systematicreview/${id}/export/excluded-studies`, { responseType: 'blob' })).data,
+
+  exportAmendmentsCsv: async (id: string): Promise<Blob> =>
+    (await client.get<Blob>(`/api/v1/systematicreview/${id}/export/amendments`, { responseType: 'blob' })).data,
 
   getPrismaFlow: async (id: string): Promise<import('../types/systematicReview').PrismaFlow> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').PrismaFlow>>(`/api/v1/systematicreview/${id}/export/prisma`)),
