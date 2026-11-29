@@ -150,7 +150,20 @@ export interface FetchedPaper {
   abstract: string
   searchStringId: string
   isLibrary: boolean
+  // Deduplication & filters step (additive; absent on older backends).
+  isDuplicate?:        boolean
+  /** "DOI match", "PubMed ID match", "OpenAlex ID match" or "Title match". */
+  duplicateReason?:    string | null
+  duplicateOfPaperId?: string | null
+  /** The copy that was kept. */
+  duplicateOf?:        { id: string; title: string; source: string; publicationDate: string } | null
+  /** "No abstract", "Abstract fetch failed", "Publication date" or "Citation threshold". */
+  exclusionReason?:    string | null
+  /** The student said a title match was a different work. */
+  keepSeparate?:       boolean
 }
+
+export type PaperListFilter = 'web' | 'library' | 'duplicates' | 'excluded' | 'ready'
 
 export interface FetchStatus {
   isFetching: boolean
@@ -215,6 +228,8 @@ export interface DedupeRun {
   filterMinCitations:          number
   filterAbstractRequired:      boolean
   runAt:                       string
+  /** Of the abstract exclusions, records whose abstract could not be downloaded (fetching again can recover them). */
+  abstractFetchFailed?:        number
 }
 
 // ── Title & abstract screening step ──────────────────────────────────────────

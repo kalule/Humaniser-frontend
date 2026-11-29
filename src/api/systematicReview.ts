@@ -170,7 +170,7 @@ export const systematicReviewApi = {
 
   getPapers: async (
     id: string,
-    params?: { queryId?: string; search?: string; filter?: 'all' | 'web' | 'library'; source?: string; page?: number; pageSize?: number }
+    params?: { queryId?: string; search?: string; filter?: import('../types/systematicReview').PaperListFilter; source?: string; page?: number; pageSize?: number }
   ): Promise<import('../types/systematicReview').PaginatedPapers> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').PaginatedPapers>>(`/api/v1/systematicreview/${id}/papers`, { params })),
 
@@ -180,6 +180,12 @@ export const systematicReviewApi = {
 
   runDedupeAndFilter: async (id: string): Promise<import('../types/systematicReview').DedupeRun> =>
     unwrap(await client.post<Wrap<import('../types/systematicReview').DedupeRun>>(`/api/v1/systematicreview/${id}/dedupe-and-filter`)),
+
+  /** "Not a duplicate" for a title-matched record (or undo). Deduplication re-runs; the new run is returned. */
+  setKeepSeparate: async (id: string, paperId: string, keepSeparate: boolean): Promise<import('../types/systematicReview').DedupeRun> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').DedupeRun>>(
+      `/api/v1/systematicreview/${id}/papers/${paperId}/keep-separate`, { keepSeparate },
+    )),
 
   getLatestDedupeRun: async (id: string): Promise<import('../types/systematicReview').DedupeRun | null> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').DedupeRun | null>>(`/api/v1/systematicreview/${id}/dedupe-and-filter/latest`)),

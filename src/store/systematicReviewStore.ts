@@ -53,12 +53,13 @@ interface SystematicReviewStore {
   // ── Fetch Papers step ────────────────────────────────────────────────────
   fetchPapers:           (id: string) => Promise<{ jobId: string }>
   getFetchStatus:        (id: string) => Promise<import('../types/systematicReview').FetchStatus>
-  getPapers:             (id: string, params?: { queryId?: string; search?: string; filter?: 'all' | 'web' | 'library'; source?: string; page?: number; pageSize?: number }) => Promise<import('../types/systematicReview').PaginatedPapers>
+  getPapers:             (id: string, params?: { queryId?: string; search?: string; filter?: import('../types/systematicReview').PaperListFilter; source?: string; page?: number; pageSize?: number }) => Promise<import('../types/systematicReview').PaginatedPapers>
   updatePaperCount:      (id: string, count: number) => void
 
   // ── Deduplication & mechanical filters step ──────────────────────────────
   runDedupeAndFilter:    (id: string) => Promise<void>
   loadLatestDedupeRun:   (id: string) => Promise<void>
+  setKeepSeparate:       (id: string, paperId: string, keepSeparate: boolean) => Promise<void>
 
   // ── Title & abstract screening step ──────────────────────────────────────
   getScreeningRecords:     (id: string, params?: { search?: string; source?: string; status?: string; page?: number; pageSize?: number }) => Promise<import('../types/systematicReview').PaginatedScreening>
@@ -323,6 +324,15 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
 
       runDedupeAndFilter: async (id) => {
         const run = await systematicReviewApi.runDedupeAndFilter(id)
+        set(s => {
+          const detail = s.details[id]
+          if (!detail) return {}
+          return { details: { ...s.details, [id]: { ...detail, latestDedupeRun: run } } }
+        })
+      },
+
+      setKeepSeparate: async (id, paperId, keepSeparate) => {
+        const run = await systematicReviewApi.setKeepSeparate(id, paperId, keepSeparate)
         set(s => {
           const detail = s.details[id]
           if (!detail) return {}
