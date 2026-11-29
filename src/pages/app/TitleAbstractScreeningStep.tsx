@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Scale, Search, Sparkles } from 'lucide-react'
 import { cn, disambiguateLabels } from '../../lib/utils'
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
@@ -26,21 +27,11 @@ const OVERALL_BORDER: Record<ScreeningRecord['overall'], string> = {
   NeedsManualReview: 'border-l-amber-accent',
 }
 
-// Standard Landis & Koch (1977) interpretation bands for Cohen's kappa.
-function kappaInterpretation(kappa: number): { label: string; tone: string } {
-  if (kappa < 0)    return { label: 'Poor agreement',            tone: 'text-red-600' }
-  if (kappa < 0.2)  return { label: 'Slight agreement',          tone: 'text-red-600' }
-  if (kappa < 0.4)  return { label: 'Fair agreement',            tone: 'text-amber-text' }
-  if (kappa < 0.6)  return { label: 'Moderate agreement',        tone: 'text-amber-text' }
-  if (kappa < 0.8)  return { label: 'Substantial agreement',     tone: 'text-green-text' }
-  return                   { label: 'Almost perfect agreement',  tone: 'text-green-text' }
-}
-
 // ── Screening agreement check (dual-reviewer QA overlay) ────────────────────
 // A read-only second-opinion pass, run on demand: an independent AI reviewer re-screens a
 // deterministic sample of the screened papers (backend ScreeningAgreementSample) and this panel
 // reports how often it agreed with the
-// primary pass — Cohen's kappa is the standard inter-rater reliability statistic for exactly
+// primary pass — This is NOT human inter-rater agreement and reports no kappa. It compares two AI passes for exactly
 // this two-rater, categorical-verdict setup. Disagreements are listed for manual reconciliation
 // via the existing per-cell override in the table below; this panel never changes a verdict itself.
 function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
@@ -105,7 +96,7 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
       await runScreeningAgreementCheck(reviewId)
     } catch {
       setIsRunningJob(false)
-      setRunError('Could not start the agreement check. Please try again.')
+      setRunError('Could not start the consistency check. Please try again.')
     }
   }
 
@@ -117,13 +108,12 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
       >
         <Scale size={15} className="text-violet-500 shrink-0" />
         <div className="flex-1 min-w-0">
-          <span className="text-[13px] font-bold text-slate-800">Agreement check</span>
-          <span className="text-[11px] text-slate-400 ml-2">Independent second AI pass — measures inter-rater agreement</span>
+          <span className="text-[13px] font-bold text-slate-800">AI consistency check</span>
+          <span className="text-[11px] text-slate-400 ml-2">Compares two independent AI passes. This is not human inter-rater agreement.</span>
         </div>
         {summary && (
           <span className="text-[11px] font-semibold text-slate-500 shrink-0 mr-1">
-            {summary.percentAgreement}% agreement
-            {summary.cohensKappa !== null && ` · κ = ${summary.cohensKappa}`}
+            {summary.percentAgreement}% consistent
           </span>
         )}
         {expanded ? <ChevronUp size={14} className="text-slate-400 shrink-0" /> : <ChevronDown size={14} className="text-slate-400 shrink-0" />}
@@ -134,7 +124,7 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
           <p className="text-[12px] text-slate-500 mb-3 mt-3 leading-relaxed">
             Re-screens a fixed random sample of the screened papers (all of them up to 50, otherwise 10%, at most
             200) with a fresh, independent AI reviewer that has not seen the first pass's verdicts, then compares
-            the two. This is a QA signal, not a decision — it never changes an actual screening verdict.
+            the two. It checks how repeatable the AI is; it says nothing about human reviewers. This is a QA signal, not a decision — it never changes an actual screening verdict.
           </p>
 
           <div className="flex items-center gap-3 mb-4">
@@ -146,7 +136,7 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
               {isRunningJob ? <Loader2 size={13} className="animate-spin" /> : <Scale size={13} />}
               {isRunningJob
                 ? `Checking... ${runStatus?.done ?? 0}/${runStatus?.total ?? 0}`
-                : summary ? 'Re-run agreement check' : 'Run agreement check'}
+                : summary ? 'Re-run consistency check' : 'Run consistency check'}
             </button>
             {loadingSummary && <Loader2 size={13} className="animate-spin text-slate-300" />}
           </div>
@@ -157,30 +147,20 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
 
           {summary && summary.compared > 0 && (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
                 <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
                   <p className="text-[18px] font-bold text-slate-800 tabular-nums leading-none mb-1">{summary.compared}</p>
                   <p className="text-[10px] font-semibold text-slate-500">Pairs compared</p>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
                   <p className="text-[18px] font-bold text-slate-800 tabular-nums leading-none mb-1">{summary.percentAgreement}%</p>
-                  <p className="text-[10px] font-semibold text-slate-500">Percent agreement</p>
-                </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                  <p className="text-[18px] font-bold text-slate-800 tabular-nums leading-none mb-1">{summary.cohensKappa ?? '—'}</p>
-                  <p className="text-[10px] font-semibold text-slate-500">Cohen's kappa</p>
+                  <p className="text-[10px] font-semibold text-slate-500">Percent consistent</p>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
                   <p className="text-[18px] font-bold text-slate-800 tabular-nums leading-none mb-1">{summary.disagreements}</p>
                   <p className="text-[10px] font-semibold text-slate-500">Disagreements</p>
                 </div>
               </div>
-
-              {summary.cohensKappa !== null && (
-                <p className={cn('text-[12px] font-semibold mb-4', kappaInterpretation(summary.cohensKappa).tone)}>
-                  {kappaInterpretation(summary.cohensKappa).label} (Landis &amp; Koch scale)
-                </p>
-              )}
 
               {summary.disagreementList.length > 0 && (
                 <div>
@@ -214,7 +194,7 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
 
           {summary && summary.compared === 0 && (
             <p className="text-[12px] text-slate-400">
-              No comparable pairs yet — run the agreement check after Title &amp; Abstract screening has resolved some papers.
+              No comparable pairs yet — run the consistency check after Title &amp; Abstract screening has resolved some papers.
             </p>
           )}
         </div>
@@ -228,18 +208,29 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
   const runAiScreeningAction = useSystematicReviewStore(s => s.runAiScreening)
   const hasEnoughCredits = useCreditGate()
   const getScreeningRunStatus = useSystematicReviewStore(s => s.getScreeningRunStatus)
+  const cancelAiScreening = useSystematicReviewStore(s => s.cancelAiScreening)
+  const [cancelling, setCancelling] = useState(false)
   const updateScreeningDecision = useSystematicReviewStore(s => s.updateScreeningDecision)
   const loadDetail = useSystematicReviewStore(s => s.loadDetail)
 
   const [searchInput, setSearchInput] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [sourceFilter, setSourceFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'needs-review'>('all')
+  // Filters live in the URL so a refresh or a shared link keeps the same view. Source defaults to every source searched.
+  const [urlParams, setUrlParams] = useSearchParams()
+  const sourceFilter = urlParams.get('source') || 'all'
+  const statusFilter: 'all' | 'needs-review' = urlParams.get('show') === 'needs-review' ? 'needs-review' : 'all'
+  const setFilterParam = (key: string, value: string, fallback: string) => setUrlParams(prev => {
+    const next = new URLSearchParams(prev)
+    if (value === fallback) next.delete(key); else next.set(key, value)
+    return next
+  }, { replace: true })
+  const setSourceFilter = (v: string) => setFilterParam('source', v, 'all')
+  const setStatusFilter = (v: 'all' | 'needs-review') => setFilterParam('show', v, 'all')
   const [hideAbstract, setHideAbstract] = useState(false)
 
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(50)
 
   const [records, setRecords] = useState<ScreeningRecord[]>([])
   const [total, setTotal] = useState(0)
@@ -341,6 +332,18 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
     }
   }
 
+  const handleCancelAiScreening = async () => {
+    setCancelling(true)
+    try {
+      await cancelAiScreening(reviewId)
+    } catch (err) {
+      console.error('Failed to cancel AI screening', err)
+      setRunError('Could not stop AI screening. Please try again.')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   const handleOverride = async (decisionId: string, verdict: ScreeningVerdict) => {
     setEditingDecisionId(null)
     try {
@@ -361,7 +364,7 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
 
   return (
     <div className="flex flex-col h-full bg-white">
-      <div className="flex-1 overflow-y-auto px-6 py-6 pb-20">
+      <div className="flex-1 overflow-y-auto px-6 py-6 pb-32">
         <div className="mb-6">
           <h2 className="text-[20px] font-bold text-slate-900 mb-1">Title &amp; Abstract Screening</h2>
           <p className="text-[13px] text-slate-500">Evaluate papers against eligibility criteria at the title and abstract level.</p>
@@ -413,6 +416,7 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
                 </button>
                 <button
                   onClick={() => { setStatusFilter('needs-review'); setPage(1) }}
+                  title="Records the AI could not decide (an uncertain verdict or conflicting criteria). They need your decision."
                   className={cn(
                     'px-3 py-1 text-[12px] font-medium rounded-md transition-all',
                     statusFilter === 'needs-review' ? 'bg-white text-amber-text shadow-sm' : 'text-slate-500 hover:text-slate-700',
@@ -436,15 +440,28 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
                 {isRunningJob ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
                 {isRunningJob
                   ? `Screening... ${runStatus?.done ?? 0}/${runStatus?.total ?? 0}`
-                  : `Run AI Screening (${summary?.pending ?? 0} unresolved)`}
+                  : `Run AI Screening on ${summary?.pending ?? 0} records`}
               </button>
+
+              {isRunningJob && (
+                <button
+                  onClick={handleCancelAiScreening}
+                  disabled={cancelling}
+                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[13px] font-semibold transition-colors disabled:opacity-60"
+                >
+                  {cancelling ? 'Stopping…' : 'Stop'}
+                </button>
+              )}
+              <span className="text-[12px] text-slate-600" role="status" aria-live="polite">
+                {isRunningJob ? 'Running in the background. You can keep screening.' : `Uses ${CREDIT_COSTS.systematicReviewTitleAbstractScreening} credits · about ${Math.max(1, Math.ceil((summary?.pending ?? 0) / 25))} min. Suggestions only; your decisions are never overwritten.`}
+              </span>
 
               <button
                 onClick={() => setHideAbstract(v => !v)}
                 className="flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[13px] font-semibold transition-colors"
               >
                 {hideAbstract ? <Eye size={14} /> : <EyeOff size={14} />}
-                {hideAbstract ? 'Show abstract' : 'Hide abstract'}
+                {hideAbstract ? 'Abstracts: hidden' : 'Abstracts: shown'}
               </button>
             </div>
 
@@ -453,6 +470,11 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
             )}
 
             <AgreementCheckPanel reviewId={reviewId} />
+
+            <p className="mb-2 text-[12px] text-slate-600">
+              Criteria: <span className="font-semibold">✓</span> met · <span className="font-semibold">✗</span> not met · <span className="font-semibold">?</span> unclear · – not screened yet.
+              Hover a cell for the AI's reason; click it to change the verdict.
+            </p>
 
             {/* Matrix table */}
             {loading ? (
@@ -478,7 +500,7 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
                           <th
                             key={c.id}
                             title={c.description}
-                            className="px-4 py-3 font-semibold border-l border-slate-200 min-w-[160px]"
+                            className="px-4 py-3 font-semibold border-l border-slate-200 min-w-[96px]"
                           >
                             {criteriaLabels.get(c.id)}
                           </th>
@@ -499,7 +521,7 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
                           </td>
                           {!hideAbstract && (
                             <td className="px-4 py-4 align-top border-l border-slate-100">
-                              <p className="text-[12px] text-slate-600 leading-relaxed line-clamp-4">{r.abstract}</p>
+                              <p className="text-[12px] text-slate-600 leading-relaxed line-clamp-3">{r.abstract}</p>
                             </td>
                           )}
                           {criteria.map(c => {
@@ -522,6 +544,7 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
                                   </select>
                                 ) : (
                                   <ScreeningVerdictBadge
+                                    compact
                                     verdict={decision.verdict}
                                     isManualOverride={decision.isManualOverride}
                                     title={decision.aiRationale ?? undefined}
@@ -551,9 +574,9 @@ export default function TitleAbstractScreeningStep({ reviewId, detail, onSaved }
                           onChange={e => { setPageSize(Number(e.target.value)); setPage(1) }}
                           className="border border-slate-200 rounded px-2 py-1 text-[12px] text-slate-700 bg-white outline-none"
                         >
-                          <option value={10}>10</option>
                           <option value={25}>25</option>
                           <option value={50}>50</option>
+                          <option value={100}>100</option>
                         </select>
                       </div>
                       <div className="flex items-center gap-2">

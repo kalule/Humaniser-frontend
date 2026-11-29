@@ -101,6 +101,7 @@ export default function SystematicReviewWorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const loadDetail = useSystematicReviewStore(s => s.loadDetail)
+  const lockProtocol = useSystematicReviewStore(s => s.lockProtocol)
   const detail = useSystematicReviewStore(s => (id ? s.details[id] : undefined))
   const tracker = useSaveTrackerState()
 
@@ -233,6 +234,7 @@ export default function SystematicReviewWorkspacePage() {
                 <WorkspaceContextRail
                   detail={detail}
                   onEditFilters={() => { goToStep('eligibility'); setScrollToFilters(true) }}
+                  onLockProtocol={() => tracker.track(() => lockProtocol(detail.id))}
                 />
               </div>
             </div>

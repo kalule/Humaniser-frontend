@@ -92,10 +92,11 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       if (!d.latestDedupeRun) return lock('Needs deduplication')
       const s = d.screeningSummary
       if (!s) return { state: 'not-started', count: 'Not started' }
-      let count = `${s.included} included · ${s.manual} manual`
-      if (s.pending > 0) count += ` · ${s.pending} still screening`
+      // One phrase everywhere: what is undecided first, then the decided counts. "Manual" and "still screening" were jargon.
+      const decided = `${s.included} included · ${s.excluded} excluded` + (s.needsManualReview > 0 ? ` · ${s.needsManualReview} to review` : '')
+      let count = s.pending > 0 ? `${s.pending} undecided · ${decided}` : decided
       if (staleness.screeningPending > 0) count += ` · ${staleness.screeningPending} unscreened`
-      return { state: s.pending > 0 || staleness.screeningPending > 0 ? 'in-progress' : 'complete', count }
+      return { state: s.pending > 0 || s.needsManualReview > 0 || staleness.screeningPending > 0 ? 'in-progress' : 'complete', count }
     }
     case 'screening-ft': {
       if (!taResolved(d)) return lock('Needs title and abstract screening')
@@ -167,7 +168,7 @@ export function nextBlockedReason(id: StepId, d: SystematicReviewDetail): string
     case 'screening-ta': {
       const s = d.screeningSummary
       if (!s) return 'Run title and abstract screening to continue.'
-      return s.pending > 0 ? `${plural(s.pending, 'record')} still need a decision.` : null
+      return s.pending > 0 ? `${plural(s.pending, 'record')} undecided.` : null
     }
     case 'screening-ft': {
       const s = d.fullTextScreeningSummary

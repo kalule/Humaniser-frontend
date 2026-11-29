@@ -58,19 +58,26 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
     return (
       <>
         {settings?.access === 'owner' && (
-          <div className="flex items-start gap-3 border border-violet-200 bg-violet-50/50 rounded-xl px-4 py-3 mb-6">
-            <UserCheck size={16} className="text-violet-600 mt-0.5 shrink-0" />
-            <div className="flex-1 text-[12px] text-slate-600 leading-relaxed">
-              <p className="font-semibold text-slate-800 text-[13px] mb-0.5">Reviewer-led screening</p>
-              Record your own decision on each record, at each stage, with reasons and full history. Independent second reviewers
-              and adjudication are supported. Unscreened records can be put in a suggested order learned from your decisions
-              (ASReview active learning); the order never excludes anything, and AI verdicts stay as suggestions only.
+          // One line, so the records stay on the first screen. The long explanation is behind "How this works".
+          <details className="group mb-4 rounded-xl border border-violet-200 bg-violet-50/50 px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <UserCheck size={15} className="shrink-0 text-violet-600" aria-hidden />
+              <p className="text-[13px] text-slate-700">
+                <span className="font-semibold text-slate-900">AI-assisted</span> — the AI decides records from your criteria.
+                {' '}Switch to <span className="font-semibold">Reviewer-led</span> to decide each record yourself (AI suggestions never exclude papers).
+              </p>
+              <summary className="ml-auto cursor-pointer list-none text-[12px] font-medium text-violet-700 underline">How this works</summary>
+              <button onClick={switchToLedger} disabled={switching}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-violet-700 disabled:opacity-60">
+                {switching && <Loader2 size={12} className="animate-spin" />} Switch to reviewer-led
+              </button>
             </div>
-            <button onClick={switchToLedger} disabled={switching}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold text-white bg-violet-600 hover:bg-violet-700 rounded-lg disabled:opacity-60 shrink-0">
-              {switching && <Loader2 size={12} className="animate-spin" />} Switch
-            </button>
-          </div>
+            <p className="mt-2 text-[12px] leading-relaxed text-slate-600">
+              Reviewer-led screening records your own decision on each record, at each stage, with reasons and full history. Independent
+              second reviewers and adjudication are supported. Unscreened records can be put in a suggested order learned from your
+              decisions (ASReview active learning); the order never excludes anything, and AI verdicts stay as suggestions only.
+            </p>
+          </details>
         )}
         {children}
       </>

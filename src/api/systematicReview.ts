@@ -197,6 +197,10 @@ export const systematicReviewApi = {
   runAiScreening: async (id: string): Promise<{ jobId: string }> =>
     unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/screening/title-abstract/run-ai`)),
 
+  /** Stops a running title/abstract AI screening after the batch in flight; false when none is running. */
+  cancelAiScreening: async (id: string): Promise<boolean> =>
+    unwrap(await client.post<Wrap<boolean>>(`/api/v1/systematicreview/${id}/screening/title-abstract/cancel-ai`)),
+
   getScreeningRunStatus: async (id: string): Promise<import('../types/systematicReview').ScreeningRunStatus> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').ScreeningRunStatus>>(
       `/api/v1/systematicreview/${id}/screening/title-abstract/run-status`,

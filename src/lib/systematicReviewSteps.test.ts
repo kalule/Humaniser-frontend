@@ -35,7 +35,7 @@ describe('stepState', () => {
       screeningSummary: { total: 10, pending: 4, included: 3, excluded: 3, needsManualReview: 0, manual: 0 },
     })
     expect(stepState('screening-ta', d).state).toBe('in-progress')
-    expect(stepState('screening-ta', d).count).toContain('4 still screening')
+    expect(stepState('screening-ta', d).count).toBe('4 undecided · 3 included · 3 excluded')
   })
 })
 
