@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, Loader2, Minus, Undo2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '../../lib/utils'
-import { deepResearchApi, type EvidenceQuestion, type VerifiedEvidencePackage } from '../../api/deepResearch'
-import { StanceMarker } from './deepResearchParts'
+import type { EvidenceQuestion } from '../../api/deepResearch'
 import { dedupeQuotes } from '../../lib/deepResearchReport'
 import { authorLine, strengthLabel } from '../../lib/deepResearch'
 import {
-  coverageChip, joinMeta, previewQuote, regionLabel, relationshipTag, shortQuestion, sourceFacts, stepTitle, verificationChecks, type Chip, type SourceGroup,
+  coverageChip, joinMeta, regionLabel, relationshipTag, stepTitle, verificationChecks, type Chip, type SourceGroup,
 } from '../../lib/deepResearchView'
 
 // ── small building blocks ───────────────────────────────────────────────────────────────────
@@ -52,46 +51,6 @@ const CHECK_ICON = {
 const CHECK_WORD = { ok: 'Passed', warn: 'Could not check', fail: 'Failed', none: 'Not available' } as const
 
 export const prettyType = (t: string) => t.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase()
-
-// ── the source list rows ────────────────────────────────────────────────────────────────────
-
-export function SourceRow({ source, questionId, selected, onSelect, cite, note }: {
-  source: SourceGroup; questionId?: string; selected: boolean; onSelect: () => void
-  /** The number of its citation in the report, when it is cited. */
-  cite?: number
-  /** A line under the facts, such as why a source was left out. */
-  note?: string
-}) {
-  const f = sourceFacts(source, questionId)
-  const quote = previewQuote(source)
-  const regionMark = f.region.match === 'match' ? '✓ ' : f.region.match === 'near' ? '≈ ' : f.region.match === 'far' ? '↗ ' : ''
-  return (
-    <li data-source-id={source.id}>
-      <button
-        type="button"
-        aria-pressed={selected}
-        onClick={onSelect}
-        className={cn('w-full text-left rounded-xl border p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40',
-          selected ? 'border-purple-accent bg-purple-tint' : 'border-slate-200 bg-white hover:border-slate-300')}
-      >
-        <span className="block text-[13px] font-semibold leading-snug text-slate-900">{cite ? <span className="mr-1.5 rounded bg-purple-tint px-1 text-[12px] font-semibold tabular-nums text-purple-deep" title="Its number in the report">[{cite}]</span> : null}{source.title}</span>
-        <span className="block text-[12px] text-slate-600 mt-0.5">{source.year ?? 'n.d.'}{source.journal ? ` · ${source.journal}` : ''}</span>
-        {/* One badge (its stance), then only facts that are actually known: design, sample, region. Unknowns are left out. */}
-        <span className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-slate-700">
-          <StanceMarker stance={f.stance} />
-          {f.design && <span>{f.design}</span>}
-          {f.sample !== null && <span className="tabular-nums">n = {f.sample.toLocaleString('en-US')}</span>}
-          {f.region.label && <span>{regionMark}{f.region.label}</span>}
-        </span>
-        {note && <span className="mt-1 block text-[12px] text-slate-600">{note}</span>}
-        {/* Only a cited source shows its quote: that is the passage the report's sentence rests on. */}
-        {cite && quote && (
-          <span className="mt-2 block rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[12px] italic text-slate-600 line-clamp-3">&ldquo;{quote}&rdquo;</span>
-        )}
-      </button>
-    </li>
-  )
-}
 
 // ── the selected-source panel ───────────────────────────────────────────────────────────────
 
@@ -232,49 +191,3 @@ export function SourceDetail({ source, questions, busy, added, onAdd, onUse, onE
     </div>
   )
 }
-
-// ── the search log ──────────────────────────────────────────────────────────────────────────
-
-type LogState = { status: 'loading' } | { status: 'error' } | { status: 'ok'; pkg: VerifiedEvidencePackage }
-
-export function SearchLog({ sessionId, questions }: { sessionId: string; questions: EvidenceQuestion[] }) {
-  const [state, setState] = useState<LogState>({ status: 'loading' })
-  useEffect(() => {
-    let alive = true
-    deepResearchApi.evidencePackage(sessionId)
-      .then(pkg => { if (alive) setState({ status: 'ok', pkg }) })
-      .catch(() => { if (alive) setState({ status: 'error' }) })
-    return () => { alive = false }
-  }, [sessionId])
-
-  if (state.status === 'loading') return <div className="flex justify-center py-8"><Loader2 className="animate-spin text-slate-500" /></div>
-  if (state.status === 'error') return <p className="text-[13px] text-slate-600">The search log could not be loaded. Try again in a moment.</p>
-
-  const { searchCoverage: searches, usage } = state.pkg
-  if (searches.length === 0) return <p className="text-[13px] text-slate-600">No searches were recorded.</p>
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <p className="text-[12px] text-slate-600 mb-2">
-        {usage.searches} search{usage.searches === 1 ? '' : 'es'} · {usage.llmCalls} AI call{usage.llmCalls === 1 ? '' : 's'} · {Math.round(usage.elapsedSeconds)} seconds
-      </p>
-      <ul>
-        {searches.map((s, i) => {
-          const q = questions.find(x => x.id === s.questionId)
-          return (
-            <li key={i} className="border-t border-slate-100 py-3 first:border-t-0">
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-purple-deep">
-                {s.contradictionSearch ? 'Search for disagreement' : 'Search'}{q ? ` · ${shortQuestion(q.question, 60)}` : ''}
-              </p>
-              <p className="mt-1 font-mono text-[12px] text-slate-700 break-words">{s.query}</p>
-              <p className="mt-1 text-[12px] text-slate-600">
-                {s.newCandidates} new source{s.newCandidates === 1 ? '' : 's'}, {s.duplicates} already seen ·{' '}
-                {s.providers.map(p => `${p.provider}: ${p.outcome === 'Results' ? `${p.results} results` : p.outcome}`).join(', ')}
-              </p>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
-
