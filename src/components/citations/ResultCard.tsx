@@ -201,6 +201,7 @@ export function ResultCard(p: ResultCardProps) {
             <Field id="f-issue" label="Issue" hint={hintFor('issue')}>{text('f-issue', draft.issue, v => set({ issue: opt(v) }), { field: 'issue' })}</Field>
             <Field id="f-pages" label="Pages" hint={hintFor('pages')}>{text('f-pages', draft.pages, v => set({ pages: opt(v) }), { field: 'pages' })}</Field>
             <Field id="f-publisher" label="Publisher" hint={hintFor('publisher')}>{text('f-publisher', draft.publisher, v => set({ publisher: opt(v) }), { field: 'publisher' })}</Field>
+            <Field id="f-edition" label="Edition">{text('f-edition', draft.edition, v => set({ edition: opt(v) }))}</Field>
             <Field id="f-doi" label="DOI" hint={hintFor('doi')}>{text('f-doi', draft.doi, setDoi, { field: 'doi' })}</Field>
             <Field id="f-url" label="URL" hint={hintFor('url')}>{text('f-url', draft.url, setUrl, { field: 'url' })}</Field>
           </div>
