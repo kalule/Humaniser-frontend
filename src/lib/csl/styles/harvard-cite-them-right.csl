@@ -100,12 +100,16 @@
   </macro>
   <macro name="access">
     <choose>
-      <if variable="DOI">
+      <if type="article-journal" variable="DOI" match="all">
+        <!-- A journal article already names its journal, volume and issue; the DOI link alone closes the reference. -->
+        <text variable="DOI" prefix="https://doi.org/"/>
+      </if>
+      <else-if variable="DOI">
         <group delimiter=": ">
           <text term="available at" text-case="capitalize-first"/>
           <text variable="DOI" prefix="https://doi.org/"/>
         </group>
-      </if>
+      </else-if>
       <else-if variable="URL">
         <text term="available at" suffix=": " text-case="capitalize-first"/>
         <text variable="URL"/>
