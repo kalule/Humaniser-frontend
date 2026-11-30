@@ -3,7 +3,7 @@ import { Bookmark, Check, ChevronDown, Copy, Download, Loader2, Quote } from 'lu
 import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { useCitationStyle } from '../../hooks/useCitationStyle'
-import { liveSources, paperFromCitable } from '../../hooks/useEnrichedPaper'
+import { liveSources, paperFromCitable, type CitablePaper } from '../../hooks/useEnrichedPaper'
 import { FORMAT_LABELS, FORMAT_STYLES, type FormatStyle } from '../../types/citation'
 import type { PaperSearchResult } from '../../types/webLibrary'
 import type { Paper } from '../../lib/paper/canonicalPaper'
@@ -12,11 +12,13 @@ import { copyFormatted } from '../../lib/citationClipboard'
 import { downloadText } from '../../lib/citationExport'
 import type { EnrichmentSources } from '../../lib/paper/canonicalPaper'
 
-const inputs = (results: PaperSearchResult[]) => results.map(r => ({ paper: paperFromCitable(r), workId: r.canonicalId }))
+/** Anything citable; a saved paper passes its canonical work id so its details can be looked up. */
+export type CitableInput = CitablePaper & { canonicalId?: string }
+const inputs = (results: CitableInput[]) => results.map(r => ({ paper: paperFromCitable(r), workId: r.canonicalId }))
 const button = 'inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 disabled:opacity-50'
 
 /** A combined reference list for the selected papers, in the chosen style. Details are looked up first so volume, issue and pages are in. */
-export function CiteSelectionModal({ open, results, onClose, sources = liveSources }: { open: boolean; results: PaperSearchResult[]; onClose: () => void; sources?: EnrichmentSources }) {
+export function CiteSelectionModal({ open, results, onClose, sources = liveSources }: { open: boolean; results: CitableInput[]; onClose: () => void; sources?: EnrichmentSources }) {
   const [style, setStyle] = useCitationStyle()
   const [papers, setPapers] = useState<Paper[]>([])
   const [progress, setProgress] = useState<[number, number] | null>(null)

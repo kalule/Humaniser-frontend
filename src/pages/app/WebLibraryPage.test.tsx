@@ -115,7 +115,7 @@ describe('Saved Sources selection', () => {
     expect(screen.queryByRole('button', { name: 'Clear selection' })).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Select all' }))
-    expect(screen.getByText('3 selected')).toBeTruthy()
+    expect(screen.getByText('All 3 papers selected')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Add to collection/ })).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: 'Clear selection' }))

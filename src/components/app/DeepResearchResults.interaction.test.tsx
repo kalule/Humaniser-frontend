@@ -139,7 +139,7 @@ describe('the More menu', () => {
     expect(screen.getByRole('button', { name: /Research remaining 2 questions/ })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /More/ }))
     const items = screen.getAllByRole('menuitem').map(i => i.textContent)
-    expect(items).toEqual(['Export report', 'Find gaps (5)', 'Save accepted sources (42)', 'Download evidence package', 'Start new research from this', 'Edit question', 'New research', 'Full academic report'])
+    expect(items).toEqual(['Export report', 'Find gaps (5)', 'Save cited papers (12)', 'Save all accepted papers (42)', 'Download evidence package', 'Start new research from this', 'Edit question', 'New research', 'Full academic report'])
   })
 
   it('runs the action it names, and closes', async () => {
@@ -154,6 +154,19 @@ describe('the More menu', () => {
     expect(onNew).toHaveBeenCalledTimes(1)
     await open(); await user.click(screen.getByRole('menuitem', { name: 'Export report' }))
     expect(onExportReport).toHaveBeenCalledTimes(1)
+  })
+
+  it('Save cited papers saves only the cited ones; Save all accepted papers saves the rest too', async () => {
+    const onAddMany = vi.fn(async () => {})
+    const { user } = setup({ onAddMany })
+    await user.click(screen.getByRole('button', { name: /More/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Save cited papers (12)' }))
+    expect(onAddMany).toHaveBeenCalledTimes(1)
+    expect((onAddMany.mock.calls[0] as unknown as [string[]])[0]).toHaveLength(12)
+
+    await user.click(screen.getByRole('button', { name: /More/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Save all accepted papers (42)' }))
+    expect((onAddMany.mock.calls[1] as unknown as [string[]])[0]).toHaveLength(42)
   })
 
   it('Esc closes it; Export is the filled button instead when nothing can be continued', async () => {

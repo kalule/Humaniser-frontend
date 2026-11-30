@@ -1,4 +1,4 @@
-import { BookOpen, Download, MessageCircle, FolderPlus, Info, FolderInput, Trash2, RotateCcw, XCircle, FolderMinus } from 'lucide-react'
+import { BookOpen, Download, MessageCircle, FolderPlus, Info, FolderInput, Trash2, RotateCcw, XCircle, FolderMinus, Quote, Circle, CircleDot } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { ResearchDocument } from '../../types/webLibrary'
 
@@ -9,6 +9,8 @@ export interface RowAction {
   disabled: boolean
   disabledReason?: string
   onClick:  () => void
+  /** Shown in the menu only where the row has no Open/Cite buttons (touch screens). */
+  touchOnly?: boolean
 }
 
 export interface RowActionHandlers {
@@ -26,6 +28,10 @@ export interface RowActionHandlers {
   onDeleteForever?:  (doc: ResearchDocument) => void
   // Only used in Collection detail — removes membership without touching the paper itself.
   onRemoveFromCollection?: (doc: ResearchDocument) => void
+  // Research Library page only: read state and the touch-screen Cite entry.
+  isRead?:       (doc: ResearchDocument) => boolean
+  onToggleRead?: (doc: ResearchDocument) => void
+  onCite?:       (doc: ResearchDocument) => void
 }
 
 // One shared action config for every saved-papers view (Library View, Reference
@@ -55,11 +61,25 @@ export function getOverflowRowActions(doc: ResearchDocument, handlers: RowAction
   const canDetails = Boolean(doc.canonicalWorkId)
   const hasFile = Boolean(doc.filePath)
 
+  const { open } = getPrimaryRowActions(doc, handlers)
+  const read = handlers.isRead?.(doc) ?? true
   const actions: RowAction[] = [
+    ...(handlers.onCite ? [
+      { ...open, touchOnly: true },
+      { key: 'cite', icon: <Quote size={14} />, label: 'Cite', disabled: false, touchOnly: true, onClick: () => handlers.onCite!(doc) },
+    ] : []),
+    {
+      key: 'move', icon: <FolderInput size={14} />, label: 'Move to folder', disabled: false,
+      onClick: () => handlers.onMoveToFolder(doc),
+    },
     {
       key: 'collection', icon: <FolderPlus size={14} />, label: 'Add to collection', disabled: false,
       onClick: () => handlers.onAddToCollection(doc),
     },
+    ...(handlers.onToggleRead ? [{
+      key: 'read', icon: read ? <Circle size={14} /> : <CircleDot size={14} />, label: read ? 'Mark as unread' : 'Mark as read', disabled: false,
+      onClick: () => handlers.onToggleRead!(doc),
+    }] : []),
     ...(handlers.onChat ? [{
       key: 'chat', icon: <MessageCircle size={14} />, label: 'Chat with this paper', disabled: false,
       onClick: () => handlers.onChat!(doc),
@@ -71,12 +91,8 @@ export function getOverflowRowActions(doc: ResearchDocument, handlers: RowAction
     },
     {
       key: 'details', icon: <Info size={14} />, label: 'Details', disabled: !canDetails,
-      disabledReason: canDetails ? undefined : 'Only available for papers found via Find Papers',
+      disabledReason: canDetails ? undefined : 'Only available for papers saved from a search',
       onClick: () => handlers.onDetails(doc),
-    },
-    {
-      key: 'move', icon: <FolderInput size={14} />, label: 'Move to folder', disabled: false,
-      onClick: () => handlers.onMoveToFolder(doc),
     },
   ]
 
@@ -88,7 +104,7 @@ export function getOverflowRowActions(doc: ResearchDocument, handlers: RowAction
       actions.push({ key: 'delete-forever', icon: <XCircle size={14} />, label: 'Delete permanently', disabled: false, onClick: () => handlers.onDeleteForever!(doc) })
     }
   } else {
-    actions.push({ key: 'trash', icon: <Trash2 size={14} />, label: 'Move to Trash', disabled: false, onClick: () => handlers.onTrash(doc) })
+    actions.push({ key: 'trash', icon: <Trash2 size={14} />, label: 'Remove', disabled: false, onClick: () => handlers.onTrash(doc) })
   }
 
   if (handlers.onRemoveFromCollection) {

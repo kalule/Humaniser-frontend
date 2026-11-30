@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, ExternalLink, FolderInput, FolderPlus, Info, RotateCcw, Trash2, X, XCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { ResearchDocument } from '../../types/webLibrary'
-import { savedSourceOrigin, savedSourceText } from '../../lib/savedSources'
+import { savedSourceText } from '../../lib/savedSources'
+import { originOf, rowChips } from '../../lib/libraryView'
 import { getPrimaryRowActions, type RowActionHandlers } from './libraryRowActions'
 import { CitePopover } from './CitePopover'
 import { formatLibraryDate } from '../../lib/researchLabels'
@@ -29,7 +30,8 @@ export function SavedPaperPanel({ doc, position, total, folderName, inTrash, han
   const headingRef = useRef<HTMLHeadingElement>(null)
   const { open } = getPrimaryRowActions(doc, handlers)
   const hasAbstract = savedSourceText(doc) === 'abstract'
-  const origin = savedSourceOrigin(doc)
+  const origin = originOf(doc)
+  const chips = rowChips(doc, [doc])
   const doi = doc.doi?.trim()
 
   // On a narrow screen the panel covers the list; move focus into it so keyboard users land there.
@@ -55,11 +57,11 @@ export function SavedPaperPanel({ doc, position, total, folderName, inTrash, han
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
           <div>
-            <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">{doc.docType}</span>
-              <span className={cn('rounded px-1.5 py-0.5 font-medium', hasAbstract ? 'bg-green-tint text-green-text' : 'bg-slate-100 text-slate-600')}>{hasAbstract ? 'Abstract' : 'Details only'}</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{origin === 'search' ? 'From Find Papers' : 'Imported'}</span>
-            </div>
+            {chips.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
+                {chips.map(c => <span key={c} className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">{c}</span>)}
+              </div>
+            )}
             <h2 id="saved-paper-title" ref={headingRef} tabIndex={-1} className="text-[17px] font-semibold leading-snug text-slate-900 outline-none">{doc.title}</h2>
             <p className="mt-2 text-[13px] text-slate-700">{doc.authors.length ? doc.authors.join(', ') : 'No author recorded'}</p>
           </div>
@@ -86,7 +88,7 @@ export function SavedPaperPanel({ doc, position, total, folderName, inTrash, han
                 : 'Not recorded'}
             </dd>
             {doc.citationCount != null && <><dt className="text-slate-600">Cited by</dt><dd className="text-slate-900">{doc.citationCount.toLocaleString()}</dd></>}
-            <dt className="text-slate-600">Source</dt><dd className="text-slate-900">{origin === 'search' ? 'Saved from Find Papers' : 'Imported or uploaded'}</dd>
+            <dt className="text-slate-600">Source</dt><dd className="text-slate-900">{origin.kind === 'import' ? 'Imported or uploaded' : origin.label}</dd>
             <dt className="text-slate-600">Folder</dt><dd className="text-slate-900">{folderName ?? 'No folder'}</dd>
             <dt className="text-slate-600">Added</dt><dd className="text-slate-900">{formatLibraryDate(doc.createdAt)}</dd>
             {doc.tags.length > 0 && <><dt className="text-slate-600">Tags</dt><dd className="text-slate-900">{doc.tags.join(', ')}</dd></>}
@@ -107,7 +109,7 @@ export function SavedPaperPanel({ doc, position, total, folderName, inTrash, han
               {handlers.onDeleteForever && <button onClick={() => handlers.onDeleteForever!(doc)} className={cn(actionBtn, 'text-red-600 hover:bg-red-50')}><XCircle size={13} /> Delete permanently</button>}
             </>
           ) : (
-            <button onClick={() => handlers.onTrash(doc)} className={cn(actionBtn, 'text-red-600 hover:bg-red-50')}><Trash2 size={13} /> Move to Trash</button>
+            <button onClick={() => handlers.onTrash(doc)} className={cn(actionBtn, 'text-red-600 hover:bg-red-50')}><Trash2 size={13} /> Remove</button>
           )}
         </footer>
       </aside>

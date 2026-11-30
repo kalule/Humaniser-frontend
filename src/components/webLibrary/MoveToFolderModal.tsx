@@ -24,7 +24,7 @@ export function MoveToFolderModal({
           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-slate-50 transition-colors"
         >
           <FolderOpen size={14} className="text-slate-400 shrink-0" />
-          <span className="flex-1 text-[13px] text-slate-700">All files (no folder)</span>
+          <span className="flex-1 text-[13px] text-slate-700">No folder</span>
           {!currentFolderId && <Check size={13} className="text-purple-accent shrink-0" />}
         </button>
         {folders.map(f => (

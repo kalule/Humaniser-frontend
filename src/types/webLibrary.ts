@@ -57,6 +57,14 @@ export interface ResearchDocument {
   openAlexWorkId?:  string
   doi?:             string
   citationCount?:   number
+  /** Where the paper was saved from. NOT SENT BY THE SERVER YET (backend gap): when absent the library falls back to
+   *  "has a canonical work id" = saved from a search, otherwise imported. */
+  origin?: {
+    kind:          'deep-research' | 'literature-search' | 'import'
+    sessionId?:    string
+    sessionTitle?: string
+    savedAt?:      string
+  }
   createdAt:     string
   updatedAt:     string
 }

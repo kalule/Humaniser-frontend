@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import {
   ChevronLeft, ChevronRight, FolderOpen, Folder, Trash2, Tag, Plus,
-  Upload, BookOpen, X, Check, Search,
+  Upload, BookOpen, X, Check, Search, Info,
 } from 'lucide-react'
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/utils'
@@ -13,17 +13,22 @@ import { AddToCollectionModal } from '../../components/webLibrary/AddToCollectio
 import { MoveToFolderModal } from '../../components/webLibrary/MoveToFolderModal'
 import { BulkActionBar } from '../../components/webLibrary/BulkActionBar'
 import { RowActionBar } from '../../components/webLibrary/RowActionBar'
+import { CiteSelectionModal } from '../../components/webLibrary/SelectionBar'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { LibraryReferenceTable } from '../../components/webLibrary/LibraryReferenceTable'
 import { getPrimaryRowActions, getOverflowRowActions, type RowActionHandlers } from '../../components/webLibrary/libraryRowActions'
 import { PaperDetailsDrawer } from '../../components/webLibrary/PaperDetailsDrawer'
 import { ImportSourcesModal } from '../../components/webLibrary/ImportSourcesModal'
 import { SavedPaperPanel } from '../../components/webLibrary/SavedPaperPanel'
 import { SavedPapersToolbar } from '../../components/webLibrary/SavedPapersToolbar'
-import { SAVED_SORT_OPTIONS, activeSavedFilterCount, sortSavedPapers, type SavedPaperFilters, type SavedSortKey } from '../../lib/savedPaperFilters'
+import { SAVED_SORT_OPTIONS, sortSavedPapers, type SavedSortKey } from '../../lib/savedPaperFilters'
+import type { LibraryCounts, PaperOrigin } from '../../lib/libraryView'
+import { abstractSnippet, activeLibraryFilterCount, findDuplicates, libraryCounts, matchesLibraryFilters, originOf, originOptions, rowChips, type LibraryFilters } from '../../lib/libraryView'
+import { useLibraryPrefs } from '../../lib/libraryPrefs'
 import type { SortDir } from '../../lib/collectionsView'
 import ConfirmActionModal from '../../components/app/ConfirmActionModal'
 import { exportPapersToCsv } from '../../lib/libraryCsvExport'
-import { matchesSavedSourceFilter, savedSourceOrigin, savedSourceText, stepPaper } from '../../lib/savedSources'
+import { stepPaper } from '../../lib/savedSources'
 import type { PaperDetails } from '../../types/researchLibrary'
 import { COLUMN_META } from '../../types/webLibrary'
 import type { ResearchDocument, ColumnKey, ActiveLocation } from '../../types/webLibrary'
@@ -39,35 +44,42 @@ function cleanUploadTitle(fileName: string): string {
 }
 
 function locationHeading(activeLocation: ActiveLocation, folders: { id: string; name: string }[]): string {
-  if (activeLocation === 'all') return 'All files'
+  if (activeLocation === 'all' || activeLocation === 'publications') return 'Papers'
   if (activeLocation === 'trash') return 'Trash'
-  if (activeLocation === 'publications') return 'My Publications'
-  return folders.find(f => f.id === activeLocation)?.name ?? 'All files'
+  return folders.find(f => f.id === activeLocation)?.name ?? 'Papers'
 }
 
+// Shared libraries are not built. The placeholder stays out of the page until they are.
+const GROUP_LIBRARY_ENABLED = false
+
 // ── Inner Library Sidebar ──────────────────────────────────────────────────────
+
+const ORGANISATION_HINT = 'Folders hold papers. Collections group them across folders.'
 
 function InnerSidebar({
   collapsed,
   onCollapse,
+  mobileOpen,
+  onMobileClose,
   folders,
   activeLocation,
   onSelectLocation,
   onCreateFolder,
-  allCount,
-  trashCount,
+  counts,
   allTags,
   tagFilter,
   onTagFilterChange,
 }: {
   collapsed:         boolean
   onCollapse:        () => void
+  /** Phones show the folders in a drawer instead of a column. */
+  mobileOpen:        boolean
+  onMobileClose:     () => void
   folders:           { id: string; name: string }[]
   activeLocation:    ActiveLocation
   onSelectLocation:  (loc: ActiveLocation) => void
   onCreateFolder:    (name: string) => void
-  allCount:          number
-  trashCount:        number
+  counts:            LibraryCounts
   allTags:           string[]
   tagFilter:         string
   onTagFilterChange: (value: string) => void
@@ -81,119 +93,80 @@ function InnerSidebar({
     setFolderName(''); setAddingFolder(false)
   }
 
-  const NAV_ITEM = ({
-    icon: Icon, label, loc, count, className,
-  }: { icon: React.ElementType; label: string; loc: ActiveLocation; count?: number; className?: string }) => (
+  const navItem = (Icon: React.ElementType, label: string, loc: ActiveLocation, count?: number) => (
     <button
-      onClick={() => onSelectLocation(loc)}
+      key={String(loc)}
+      onClick={() => { onSelectLocation(loc); onMobileClose() }}
+      aria-current={activeLocation === loc ? 'true' : undefined}
       className={cn(
         'w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] transition-colors text-left',
         activeLocation === loc
           ? 'bg-slate-100 text-slate-900 font-medium'
           : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
-        className,
       )}
     >
       <Icon size={15} className="shrink-0 text-slate-500" />
       <span className="flex-1 truncate">{label}</span>
-      {count !== undefined && (
-        <span className="text-[11px] text-slate-400">{count}</span>
-      )}
+      {count !== undefined && <span className="text-[11px] text-slate-500 tabular-nums">{count}</span>}
     </button>
   )
 
-  if (collapsed) {
-    return (
-      <div className="w-10 shrink-0 border-r border-slate-200 bg-white flex flex-col items-center pt-4 gap-3">
-        <button onClick={onCollapse} aria-label="Expand library sidebar" className="text-slate-400 hover:text-slate-700 transition-colors">
-          <ChevronRight size={16} />
-        </button>
-        <button onClick={() => onSelectLocation('all')} title="All files" className={cn('w-8 h-8 rounded-lg flex items-center justify-center transition-colors', activeLocation === 'all' ? 'bg-slate-100 text-slate-700' : 'text-slate-400 hover:bg-slate-50')}>
-          <FolderOpen size={16} />
-        </button>
-        <button onClick={() => onSelectLocation('trash')} title="Trash" className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-50 transition-colors">
-          <Trash2 size={16} />
-        </button>
-        <div className="flex-1" />
-        <button onClick={() => { onCollapse(); setAddingFolder(true) }} title="New Folder" className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-50 hover:text-purple-accent transition-colors mb-3">
-          <Plus size={16} />
-        </button>
-      </div>
-    )
-  }
-
-  return (
-    <div className="w-56 shrink-0 border-r border-slate-200 bg-white flex flex-col h-full">
-      {/* Header */}
+  const panel = (closeButton: React.ReactNode) => (
+    <>
       <div className="flex items-center justify-between px-3 py-3 border-b border-slate-100">
-        <div>
-          <p className="text-[14px] font-semibold text-slate-800">My library</p>
-          <p className="text-[11px] text-slate-400">{allCount} item{allCount !== 1 ? 's' : ''}</p>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-[14px] font-semibold text-slate-800">Folders</h2>
+          <Tooltip label={ORGANISATION_HINT} side="bottom">
+            <button type="button" aria-label={ORGANISATION_HINT} className="rounded text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
+              <Info size={13} aria-hidden />
+            </button>
+          </Tooltip>
         </div>
-        <button onClick={onCollapse} aria-label="Collapse library sidebar" className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
-          <ChevronLeft size={15} />
-        </button>
+        {closeButton}
       </div>
 
-      {/* Scrollable nav */}
       <div className="flex-1 overflow-y-auto py-3 px-2 space-y-4">
-
-        {/* Private Library */}
-        <div>
-          <p className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold px-2 mb-0.5">Private library</p>
-          <p className="px-2 mb-1.5 text-[11.5px] leading-snug text-slate-600">Folders are where your papers are stored. Each paper sits in one folder.</p>
-          <div className="space-y-0.5">
-            {/* All files */}
-            <div>
-              <NAV_ITEM icon={FolderOpen} label="All files" loc="all" count={allCount} />
-              {activeLocation === 'all' && folders.length === 0 && (
-                <div className="px-8 py-1">
-                  <p className="text-[11px] text-slate-400 leading-relaxed">No folders yet.</p>
-                  <button onClick={() => setAddingFolder(true)} className="text-[11px] font-medium text-purple-accent hover:text-purple-deep transition-colors">
-                    New folder
-                  </button>
-                </div>
-              )}
-              {/* Custom folders */}
-              {folders.map(f => (
-                <div key={f.id} className="ml-4">
-                  <NAV_ITEM icon={Folder} label={f.name} loc={f.id} />
-                </div>
-              ))}
+        <div className="space-y-0.5">
+          {navItem(FolderOpen, 'All papers', 'all')}
+          {activeLocation === 'all' && folders.length === 0 && (
+            <div className="px-8 py-1">
+              <p className="text-[11px] text-slate-500 leading-relaxed">No folders yet.</p>
+              <button onClick={() => setAddingFolder(true)} className="text-[11px] font-medium text-purple-accent hover:text-purple-deep transition-colors">New folder</button>
             </div>
-            <NAV_ITEM icon={Trash2} label="Trash" loc="trash" count={trashCount || undefined} />
-          </div>
+          )}
+          {folders.map(f => <div key={f.id} className="ml-4">{navItem(Folder, f.name, f.id, counts.byFolder[f.id] ?? 0)}</div>)}
+          {navItem(Trash2, 'Trash', 'trash', counts.trash || undefined)}
         </div>
 
-        {/* Group library — a scope label for later shared/public libraries, not yet built */}
-        <div>
-          <p className="text-[10px] text-slate-400 uppercase tracking-widest font-semibold px-2 mb-1.5">Group library</p>
-          <p className="px-2 text-[12px] text-slate-400">Not available yet.</p>
-        </div>
+        {GROUP_LIBRARY_ENABLED && (
+          <div>
+            <p className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold px-2 mb-1.5">Group library</p>
+          </div>
+        )}
 
         {/* Tags — only shown when there's real tag data to filter by */}
         {allTags.length > 0 && (
           <div>
             <div className="flex items-center gap-1 px-2 mb-1.5">
-              <Tag size={11} className="text-slate-400" />
-              <p className="text-[10px] text-slate-400 uppercase tracking-widest font-semibold">Tags</p>
+              <Tag size={11} className="text-slate-500" />
+              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Tags</p>
             </div>
             <div className="px-2">
               <input
                 value={tagFilter}
                 onChange={e => onTagFilterChange(e.target.value)}
+                aria-label="Filter by tag"
                 placeholder="Filter by tag"
-                className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-700 placeholder-slate-400 outline-none focus:border-purple-accent transition-colors"
+                className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-700 placeholder-slate-500 outline-none focus:border-purple-accent transition-colors"
               />
             </div>
             {tagFilter && !allTags.some(t => t.toLowerCase().includes(tagFilter.toLowerCase())) && (
-              <p className="text-[11px] text-slate-400 px-2 py-1">No matching tags.</p>
+              <p className="text-[11px] text-slate-500 px-2 py-1">No matching tags.</p>
             )}
           </div>
         )}
       </div>
 
-      {/* Footer: New Folder */}
       <div className="border-t border-slate-100 p-2">
         {addingFolder ? (
           <div className="flex items-center gap-1.5">
@@ -202,43 +175,70 @@ function InnerSidebar({
               value={folderName}
               onChange={e => setFolderName(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleCreateFolder(); if (e.key === 'Escape') setAddingFolder(false) }}
+              aria-label="Folder name"
               placeholder="Folder name…"
-              className="flex-1 border border-purple-accent rounded-lg px-2.5 py-1.5 text-[12px] outline-none text-slate-700"
+              className="flex-1 min-w-0 border border-purple-accent rounded-lg px-2.5 py-1.5 text-[12px] outline-none text-slate-700"
             />
-            <button onClick={handleCreateFolder} className="w-7 h-7 rounded-lg bg-purple-accent flex items-center justify-center text-white">
-              <Check size={13} />
-            </button>
-            <button onClick={() => setAddingFolder(false)} className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-400">
-              <X size={13} />
-            </button>
+            <button onClick={handleCreateFolder} aria-label="Create folder" className="w-7 h-7 rounded-lg bg-purple-accent flex items-center justify-center text-white"><Check size={13} /></button>
+            <button onClick={() => setAddingFolder(false)} aria-label="Cancel" className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500"><X size={13} /></button>
           </div>
         ) : (
-          <button
-            onClick={() => setAddingFolder(true)}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] text-slate-600 hover:bg-slate-50 hover:text-purple-accent transition-colors"
-          >
-            <Plus size={14} /> New Folder
+          <button onClick={() => setAddingFolder(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] text-slate-600 hover:bg-slate-50 hover:text-purple-accent transition-colors">
+            <Plus size={14} /> New folder
           </button>
         )}
       </div>
-    </div>
+    </>
+  )
+
+  return (
+    <>
+      {collapsed ? (
+        <div className="hidden md:flex w-10 shrink-0 border-r border-slate-200 bg-white flex-col items-center pt-4 gap-3">
+          <button onClick={onCollapse} aria-label="Expand folders" className="text-slate-500 hover:text-slate-700 transition-colors"><ChevronRight size={16} /></button>
+          <button onClick={() => onSelectLocation('all')} title="All papers" aria-label="All papers" className={cn('w-8 h-8 rounded-lg flex items-center justify-center transition-colors', activeLocation === 'all' ? 'bg-slate-100 text-slate-700' : 'text-slate-500 hover:bg-slate-50')}><FolderOpen size={16} /></button>
+          <button onClick={() => onSelectLocation('trash')} title="Trash" aria-label="Trash" className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-colors"><Trash2 size={16} /></button>
+          <div className="flex-1" />
+          <button onClick={() => { onCollapse(); setAddingFolder(true) }} title="New folder" aria-label="New folder" className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-purple-accent transition-colors mb-3"><Plus size={16} /></button>
+        </div>
+      ) : (
+        <div className="hidden md:flex w-56 shrink-0 border-r border-slate-200 bg-white flex-col h-full">
+          {panel(<button onClick={onCollapse} aria-label="Collapse folders" className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"><ChevronLeft size={15} /></button>)}
+        </div>
+      )}
+
+      {mobileOpen && (
+        <div className="md:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Folders">
+          <button aria-label="Close folders" tabIndex={-1} onClick={onMobileClose} className="absolute inset-0 bg-slate-950/40" />
+          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl">
+            {panel(<button onClick={onMobileClose} aria-label="Close folders" className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100"><X size={16} /></button>)}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
 // ── Cell: Papers column (Library View) — one compact row per paper ─────────────
 
 function PapersCell({
-  doc, selected, onToggle, handlers, inTrash,
+  doc, selected, onToggle, handlers, inTrash, read, chips, origin, onFilterOrigin, snippet, duplicate,
 }: {
   doc: ResearchDocument
   selected: boolean
   onToggle: () => void
   handlers: RowActionHandlers
   inTrash: boolean
+  read: boolean
+  chips: string[]
+  origin: PaperOrigin
+  onFilterOrigin: (key: string) => void
+  snippet: string
+  /** Set when this paper repeats an earlier one. */
+  duplicate?: { onKeepBoth: () => void; onRemove: () => void }
 }) {
   const { open } = getPrimaryRowActions(doc, handlers)
   const overflow = getOverflowRowActions(doc, handlers, inTrash)
-  const hasAbstract = savedSourceText(doc) === 'abstract'
   const authors = doc.authors.length === 0 ? 'No author recorded' : doc.authors.length > 3 ? `${doc.authors.slice(0, 3).join(', ')} et al.` : doc.authors.join(', ')
 
   return (
@@ -256,23 +256,45 @@ function PapersCell({
           {selected && <Check size={10} className="text-white" />}
         </button>
 
-        <div className="flex-1 min-w-0">
-          <p className="truncate text-[13.5px] font-semibold leading-snug text-slate-900" title={doc.title}>{doc.title}</p>
+        {/* The text column stops at ~900px so the byline stays near the title on wide screens. */}
+        <div className="min-w-0 flex-1 max-w-[900px]">
+          <p className={cn('flex items-center gap-1.5 text-[13.5px] leading-snug text-slate-900', read ? 'font-normal' : 'font-medium')} title={doc.title}>
+            {!read && <span data-testid="unread-dot" className="h-2 w-2 shrink-0 rounded-full bg-purple-accent" aria-hidden />}
+            {!read && <span className="sr-only">Unread: </span>}
+            <span className="truncate">{doc.title}</span>
+          </p>
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-slate-600">
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               {authors}{doc.year ? ` · ${doc.year}` : ''}{doc.journal ? <span className="italic"> · {doc.journal}</span> : null}{doc.doi ? ` · ${doc.doi}` : ''}
             </span>
+            <span aria-hidden className="shrink-0 text-slate-400">·</span>
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); onFilterOrigin(origin.key) }}
+              title={`Show only papers from ${origin.filterLabel}`}
+              className="max-w-[45%] shrink-0 truncate rounded text-slate-500 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40"
+            >
+              {origin.label}
+            </button>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1 text-[10.5px]">
-            <span className="rounded bg-slate-100 px-1.5 py-px font-medium text-slate-700">{doc.docType}</span>
-            <span className={cn('rounded px-1.5 py-px font-medium', hasAbstract ? 'bg-green-tint text-green-text' : 'bg-slate-100 text-slate-600')}>{hasAbstract ? 'Abstract' : 'Details only'}</span>
-            <span className="rounded bg-slate-100 px-1.5 py-px text-slate-600">{savedSourceOrigin(doc) === 'search' ? 'From Find Papers' : 'Imported'}</span>
-          </div>
+          {snippet && <p className="mt-0.5 truncate text-[12px] text-slate-600">{snippet}</p>}
+          {(chips.length > 0 || duplicate) && (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+              {chips.map(c => <span key={c} className="rounded bg-slate-100 px-1.5 py-px font-medium text-slate-700">{c}</span>)}
+              {duplicate && (
+                <span className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-amber-800" onClick={e => e.stopPropagation()}>
+                  <span className="font-medium">Possible duplicate</span>
+                  <button type="button" onClick={duplicate.onKeepBoth} className="rounded underline underline-offset-2 hover:text-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">Keep both</button>
+                  <button type="button" onClick={duplicate.onRemove} className="rounded underline underline-offset-2 hover:text-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">Remove this copy</button>
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Quick actions on hover/focus (not on phones: no hover, and every action is also in the details panel). */}
-        <div className="hidden shrink-0 opacity-0 transition-opacity md:block group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100">
-          <RowActionBar open={open} overflow={overflow} paper={doc} />
+        {/* Open and Cite on hover or focus (desktop); the menu is always there, and holds Open and Cite on touch screens. */}
+        <div className="shrink-0">
+          <RowActionBar open={open} overflow={overflow} paper={doc} compactOnTouch />
         </div>
       </div>
     </td>
@@ -359,20 +381,23 @@ export default function WebLibraryPage() {
   } = useWebLibraryStore()
 
   const [activeLocation,  setActiveLocation]  = useState<ActiveLocation>('all')
-  const [libCollapsed,    setLibCollapsed]    = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 767px)').matches) // phones start with the folder rail, not the 224px panel
+  const [libCollapsed,    setLibCollapsed]    = useState(false)
+  const [foldersOpen,     setFoldersOpen]     = useState(false)   // the phone drawer
   const [viewMode,        setViewMode]        = useState<'library' | 'reference'>('library')
   const [sortKey,         setSortKey]         = useState<SavedSortKey>('date-added')
   const [sortDir,         setSortDir]         = useState<SortDir>('desc')
   const [tagFilter,       setTagFilter]       = useState('')
   const [query,           setQuery]           = useState('')
-  const [savedFilters,    setSavedFilters]    = useState<SavedPaperFilters>({})
+  const [savedFilters,    setSavedFilters]    = useState<LibraryFilters>({})
   const [selectedRows,    setSelectedRows]    = useState<Set<string>>(new Set())
   const [openId,          setOpenId]          = useState<string | null>(null)
   const [expandedCells,   setExpandedCells]   = useState<Set<string>>(new Set())  // `${docId}-${colKey}`
   const [uploadOpen,      setUploadOpen]      = useState(false)
   const [importSourcesOpen, setImportSourcesOpen] = useState(false)
   const [collectionModalDocIds, setCollectionModalDocIds] = useState<string[]>([])
-  const [moveFolderDoc,   setMoveFolderDoc]   = useState<ResearchDocument | null>(null)
+  const [moveFolderDocs,  setMoveFolderDocs]  = useState<ResearchDocument[]>([])
+  const [citeDocs,        setCiteDocs]        = useState<ResearchDocument[]>([])
+  const { prefs, isRead, setRead, dismissDuplicate, setDensity } = useLibraryPrefs()
   const [pendingTrash,    setPendingTrash]    = useState<ResearchDocument | null>(null)
   const [pendingDeleteForever, setPendingDeleteForever] = useState<ResearchDocument | null>(null)
   const [pendingBulkTrash, setPendingBulkTrash] = useState(false)
@@ -425,15 +450,17 @@ export default function WebLibraryPage() {
       const q = tagFilter.trim().toLowerCase()
       docs = docs.filter(d => d.tags.some(t => t.toLowerCase().includes(q)))
     }
-    docs = docs.filter(d => matchesSavedSourceFilter(d, { ...savedFilters, query }))
+    docs = docs.filter(d => matchesLibraryFilters(d, savedFilters, query, isRead))
 
     return sortSavedPapers(docs, sortKey, sortDir)
-  }, [documents, activeLocation, tagFilter, savedFilters, query, sortKey, sortDir])
+  }, [documents, activeLocation, tagFilter, savedFilters, query, sortKey, sortDir, isRead])
 
-  const trashCount = documents.filter(d => d.folderId === TRASH).length
-  const allCount   = documents.filter(d => d.folderId !== TRASH).length
+  // Every number on the page comes from here; nothing below counts papers itself.
+  const counts     = useMemo(() => libraryCounts(documents, folders), [documents, folders])
+  const duplicates = useMemo(() => findDuplicates(documents), [documents])
   const inTrash    = activeLocation === 'trash'
-  const isNarrowed = query.trim() !== '' || activeSavedFilterCount(savedFilters) > 0 || tagFilter.trim() !== ''
+  const isNarrowed = query.trim() !== '' || activeLibraryFilterCount(savedFilters) > 0 || tagFilter.trim() !== ''
+  const libraryDocs = useMemo(() => documents.filter(d => d.folderId !== TRASH), [documents])
 
   // No "Generate" handler exists anywhere for these AI columns (confirmed via
   // discovery) — rather than show a column full of "No content available",
@@ -459,8 +486,9 @@ export default function WebLibraryPage() {
 
   const openPaper = useCallback((id: string | null, focus = false) => {
     setOpenId(id)
+    if (id) setRead([id], true)       // opening a paper is reading it
     if (id && focus) focusRow(id)
-  }, [focusRow])
+  }, [focusRow, setRead])
 
   const closePanel = useCallback(() => {
     const id = openId
@@ -556,14 +584,17 @@ export default function WebLibraryPage() {
       a.click()
     },
     onAddToCollection: (doc) => setCollectionModalDocIds([doc.id]),
+    isRead,
+    onToggleRead: (doc) => setRead([doc.id], !isRead(doc)),
+    onCite: (doc) => setCiteDocs([doc]),
     onDetails: (doc) => {
       if (!doc.canonicalWorkId) return
       const next = new URLSearchParams(params); next.set('paper', doc.canonicalWorkId); setParams(next, { replace: true })
     },
-    onMoveToFolder: (doc) => setMoveFolderDoc(doc),
+    onMoveToFolder: (doc) => setMoveFolderDocs([doc]),
     onTrash: (doc) => setPendingTrash(doc),
     onRestore: inTrash ? (doc) => {
-      void updateDocument(doc.id, { folderId: null }).then(() => toast.success('Restored to All files'))
+      void updateDocument(doc.id, { folderId: null }).then(() => toast.success('Restored to All papers'))
     } : undefined,
     onDeleteForever: inTrash ? (doc) => setPendingDeleteForever(doc) : undefined,
   }
@@ -591,12 +622,13 @@ export default function WebLibraryPage() {
       <InnerSidebar
         collapsed={libCollapsed}
         onCollapse={() => setLibCollapsed(v => !v)}
+        mobileOpen={foldersOpen}
+        onMobileClose={() => setFoldersOpen(false)}
         folders={folders}
         activeLocation={activeLocation}
         onSelectLocation={(loc) => { setActiveLocation(loc); setSelectedRows(new Set()) }}
         onCreateFolder={createFolder}
-        allCount={allCount}
-        trashCount={trashCount}
+        counts={counts}
         allTags={allTags}
         tagFilter={tagFilter}
         onTagFilterChange={setTagFilter}
@@ -608,6 +640,11 @@ export default function WebLibraryPage() {
         <SavedPapersToolbar
           heading={heading}
           count={filteredDocs.length}
+          libraryTotal={isNarrowed ? counts.total : undefined}
+          onOpenFolders={() => setFoldersOpen(true)}
+          originOptions={originOptions(libraryDocs)}
+          density={prefs.density}
+          onDensity={setDensity}
           query={query}
           onQuery={setQuery}
           filters={savedFilters}
@@ -628,10 +665,15 @@ export default function WebLibraryPage() {
         {selectedRows.size > 0 && (
           <BulkActionBar
             count={selectedRows.size}
+            allSelectedLabel={allVisibleSelected ? (isNarrowed ? `All ${filteredDocs.length} papers in this filter selected` : `All ${filteredDocs.length} papers selected`) : undefined}
+            onCite={() => setCiteDocs(selectedDocs)}
+            onMove={inTrash ? undefined : () => setMoveFolderDocs(selectedDocs)}
             onAddToCollection={inTrash ? undefined : () => setCollectionModalDocIds([...selectedRows])}
+            onMarkRead={() => setRead([...selectedRows], !selectedDocs.every(isRead))}
+            markReadLabel={selectedDocs.every(isRead) ? 'Mark unread' : 'Mark read'}
             onExport={() => exportPapersToCsv(selectedDocs)}
             onTrash={() => setPendingBulkTrash(true)}
-            trashLabel={inTrash ? 'Delete permanently' : 'Move to Trash'}
+            trashLabel={inTrash ? 'Delete permanently' : 'Remove'}
             onClear={() => setSelectedRows(new Set())}
           />
         )}
@@ -650,7 +692,7 @@ export default function WebLibraryPage() {
                 </div>
                 <div>
                   <p className="text-slate-800 font-medium text-[14px]">
-                    {isNarrowed ? 'No papers match your search or filters' : inTrash ? 'Trash is empty' : `No papers in ${heading}`}
+                    {isNarrowed ? 'No papers match your search or filters' : inTrash ? 'Trash is empty' : `No papers in ${heading === 'Papers' ? 'your library' : heading}`}
                   </p>
                   {!inTrash && !isNarrowed && (
                     <p className="text-slate-600 text-[13px] mt-1">Find papers to save, or import references from Zotero, Mendeley or a file.</p>
@@ -708,9 +750,7 @@ export default function WebLibraryPage() {
                       >
                         {allVisibleSelected && <Check size={10} className="text-white" />}
                       </button>
-                      <span className="text-[12.5px] font-semibold text-slate-700">
-                        Papers ({selectedRows.size > 0 ? `${selectedRows.size}/` : ''}{filteredDocs.length})
-                      </span>
+                      <span className="text-[12.5px] font-semibold text-slate-700">Select all</span>
                     </div>
                   </th>
 
@@ -745,6 +785,14 @@ export default function WebLibraryPage() {
                       onToggle={() => toggleRow(doc.id)}
                       handlers={rowActionHandlers}
                       inTrash={inTrash}
+                      read={isRead(doc)}
+                      chips={rowChips(doc, filteredDocs)}
+                      origin={originOf(doc)}
+                      onFilterOrigin={key => setSavedFilters(f => ({ ...f, origin: key }))}
+                      snippet={prefs.density === 'abstracts' ? abstractSnippet(doc) : ''}
+                      duplicate={duplicates.has(doc.id) && !prefs.dupDismissed.includes(doc.id) && !inTrash
+                        ? { onKeepBoth: () => dismissDuplicate(doc.id), onRemove: () => setPendingTrash(doc) }
+                        : undefined}
                     />
                     {renderedColumns.map(key => (
                       <ContentCell
@@ -806,14 +854,16 @@ export default function WebLibraryPage() {
 
       {/* ── Move to folder ───────────────────────────────────────────────────── */}
       <MoveToFolderModal
-        open={moveFolderDoc !== null}
+        open={moveFolderDocs.length > 0}
         folders={folders}
-        currentFolderId={moveFolderDoc?.folderId}
-        onClose={() => setMoveFolderDoc(null)}
+        currentFolderId={moveFolderDocs.length === 1 ? moveFolderDocs[0].folderId : undefined}
+        onClose={() => setMoveFolderDocs([])}
         onMove={(folderId) => {
-          if (!moveFolderDoc) return
-          void updateDocument(moveFolderDoc.id, { folderId }).then(() => toast.success('Moved'))
-          setMoveFolderDoc(null)
+          const docs = moveFolderDocs
+          if (docs.length === 0) return
+          void Promise.all(docs.map(d => updateDocument(d.id, { folderId }))).then(() => toast.success(docs.length === 1 ? 'Moved' : `Moved ${docs.length} papers`))
+          setMoveFolderDocs([])
+          setSelectedRows(new Set())
         }}
       />
 
@@ -823,9 +873,9 @@ export default function WebLibraryPage() {
       <AnimatePresence>
         {pendingTrash && (
           <ConfirmActionModal
-            title={`Move "${pendingTrash.title}" to Trash?`}
+            title={`Remove "${pendingTrash.title}"?`}
             message="It will be hidden from your library but not deleted — restore it from Trash at any time."
-            confirmLabel="Move to Trash"
+            confirmLabel="Remove"
             tone="reversible"
             onClose={() => setPendingTrash(null)}
             onConfirm={async () => { await trashDocument(pendingTrash.id); setPendingTrash(null) }}
@@ -848,9 +898,9 @@ export default function WebLibraryPage() {
           <ConfirmActionModal
             title={inTrash
               ? `Delete ${selectedRows.size} paper${selectedRows.size === 1 ? '' : 's'} permanently?`
-              : `Move ${selectedRows.size} paper${selectedRows.size === 1 ? '' : 's'} to Trash?`}
+              : `Remove ${selectedRows.size} paper${selectedRows.size === 1 ? '' : 's'}?`}
             message={inTrash ? 'This cannot be undone.' : "They'll be hidden from your library but not deleted — restore them from Trash at any time."}
-            confirmLabel={inTrash ? 'Delete permanently' : 'Move to Trash'}
+            confirmLabel={inTrash ? 'Delete permanently' : 'Remove'}
             tone={inTrash ? undefined : 'reversible'}
             onClose={() => setPendingBulkTrash(false)}
             onConfirm={async () => {
@@ -861,6 +911,8 @@ export default function WebLibraryPage() {
           />
         )}
       </AnimatePresence>
+
+      <CiteSelectionModal open={citeDocs.length > 0} results={citeDocs.map(d => ({ ...d, canonicalId: d.canonicalWorkId }))} onClose={() => setCiteDocs([])} />
 
       <PaperDetailsDrawer workId={params.get('paper')} onClose={() => { const next = new URLSearchParams(params); next.delete('paper'); setParams(next, { replace: true }) }} onOpenPdf={(paper: PaperDetails) => navigate(`/app/web-library/papers/${paper.id}/pdf`)} />
     </div>

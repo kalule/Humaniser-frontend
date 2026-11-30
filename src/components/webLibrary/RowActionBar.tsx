@@ -17,7 +17,10 @@ import type { RowAction } from './libraryRowActions'
 // absolutely-positioned child there gets silently clipped to that scroll
 // container instead of floating over the page. Same technique CitePopover
 // already uses for this exact reason.
-export function RowActionBar({ open, paper, overflow }: { open: RowAction; paper: CitablePaper; overflow: RowAction[] }) {
+export function RowActionBar({ open, paper, overflow, compactOnTouch = false }: { open: RowAction; paper: CitablePaper; overflow: RowAction[]; compactOnTouch?: boolean }) {
+  // Research Library rows: Open and Cite appear on hover/focus on desktop, the menu button is always there, and on touch
+  // screens Open and Cite live in the menu. Other views keep all three buttons together.
+  const menuActions = compactOnTouch ? overflow : overflow.filter(a => !a.touchOnly)
   const [menuOpen, setMenuOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -52,6 +55,7 @@ export function RowActionBar({ open, paper, overflow }: { open: RowAction; paper
 
   return (
     <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+      <div className={cn('flex items-center gap-1.5', compactOnTouch && 'hidden opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 md:flex')}>
       <Tooltip label={open.disabledReason ?? open.label}>
         <button
           onClick={open.onClick}
@@ -69,6 +73,7 @@ export function RowActionBar({ open, paper, overflow }: { open: RowAction; paper
       </Tooltip>
 
       <CitePopover paper={paper} />
+      </div>
 
       <Tooltip label="More actions">
         <button
@@ -94,7 +99,7 @@ export function RowActionBar({ open, paper, overflow }: { open: RowAction; paper
                 className="fixed w-56 bg-white border border-slate-200 rounded-xl shadow-xl z-[71] py-1 overflow-hidden"
                 style={{ left: position.left, top: position.top, visibility: position.ready ? 'visible' : 'hidden' }}
               >
-                {overflow.map(action => (
+                {menuActions.map(action => (
                   <button
                     key={action.key}
                     role="menuitem"
@@ -103,6 +108,7 @@ export function RowActionBar({ open, paper, overflow }: { open: RowAction; paper
                     onClick={() => { setMenuOpen(false); action.onClick() }}
                     className={cn(
                       'w-full flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors',
+                      action.touchOnly && 'md:hidden',
                       action.disabled
                         ? 'text-slate-300 cursor-not-allowed'
                         : action.key === 'trash' || action.key === 'delete-forever'
