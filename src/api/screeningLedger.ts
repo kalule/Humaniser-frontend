@@ -2,7 +2,7 @@ import client from './client'
 import type {
   LedgerExportFormat, QueueView, RankingStatus, RecordDecisionPayload, ReviewMemberRole, ScreeningLabel, ScreeningMode,
   ScreeningProgress, ScreeningQueue, ScreeningSettings, ScreeningStage, ScreeningStop, SharedReview, StopScreeningPayload,
-  EvidenceRole,
+  EvidenceRole, LedgerCounts, ScreeningRecordText,
 } from '../types/screeningLedger'
 
 type Wrap<T> = { success: boolean; data: T }
@@ -11,8 +11,15 @@ const base = (id: string) => `/api/v1/systematicreviewscreening/${id}`
 
 /** Reviewer screening ledger. Saving a decision never waits for the ranking model. */
 export const screeningLedgerApi = {
-  getQueue: async (id: string, stage: ScreeningStage, view: QueueView = 'next', take = 10): Promise<ScreeningQueue> =>
-    unwrap(await client.get<Wrap<ScreeningQueue>>(`${base(id)}/queue`, { params: { stage, view, take } })),
+  getQueue: async (id: string, stage: ScreeningStage, view: QueueView = 'next', take = 10, skip = 0): Promise<ScreeningQueue> =>
+    unwrap(await client.get<Wrap<ScreeningQueue>>(`${base(id)}/queue`, { params: skip > 0 ? { stage, view, take, skip } : { stage, view, take } })),
+
+  /** The record's extracted full text (or abstract, when assessed on the abstract only), for reading while screening. Any screener. */
+  getRecordText: async (id: string, paperId: string): Promise<ScreeningRecordText> =>
+    unwrap(await client.get<Wrap<ScreeningRecordText>>(`${base(id)}/records/${paperId}/text`)),
+
+  getCounts: async (id: string): Promise<LedgerCounts> =>
+    unwrap(await client.get<Wrap<LedgerCounts>>(`${base(id)}/ledger/counts`)),
 
   getProgress: async (id: string, stage: ScreeningStage): Promise<ScreeningProgress> =>
     unwrap(await client.get<Wrap<ScreeningProgress>>(`${base(id)}/progress`, { params: { stage } })),

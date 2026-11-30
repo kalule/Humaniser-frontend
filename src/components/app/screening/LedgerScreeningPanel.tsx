@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AlertTriangle, ExternalLink, FileText, History, Keyboard, Loader2, ShieldCheck, Undo2, Users,
 } from 'lucide-react'
@@ -14,16 +14,28 @@ import {
   DECISION_LABELS, STATE_LABELS, decisionForKey, decisionOptions, exclusionReasonError, percent, progressLines, rankingSummary,
 } from '../../../lib/screeningLedger'
 import type {
-  LedgerExportFormat, QueueView, ScreeningLabel, ScreeningLabelDecision, ScreeningQueue, ScreeningStage,
+  LedgerExportFormat, QueueView, ScreeningLabel, ScreeningLabelDecision, ScreeningQueue, ScreeningQueueItem, ScreeningStage,
 } from '../../../types/screeningLedger'
+import { basisLabel, basisNote, includeLabel } from '../../../lib/fullTextAids'
 import ScreeningSettingsDialog from './ScreeningSettingsDialog'
 import StopScreeningDialog from './StopScreeningDialog'
+
+/**
+ * What the full text stage adds to a record: the text to read (instead of the abstract) and, when there is no text yet, the tools to
+ * get it. Passed by the Full text step only, so the panel stays stage-neutral. While a record has no full text, Include, Exclude and
+ * Uncertain are unavailable: a study can't be included, or excluded for a reason, on a report nobody has read.
+ */
+export interface FullTextSlot {
+  renderText: (item: ScreeningQueueItem, ctx: { include: string[]; exclude: string[]; highlight: boolean }) => ReactNode
+  renderRetrieval: (item: ScreeningQueueItem, reload: () => void) => ReactNode
+}
 
 interface LedgerScreeningPanelProps {
   reviewId: string
   stage:    ScreeningStage
   /** Called after any change that may alter counts shown elsewhere in the workspace. */
   onChanged?: () => void
+  fullText?: FullTextSlot
 }
 
 const TONE: Record<'green' | 'red' | 'amber' | 'slate', string> = {
@@ -63,7 +75,7 @@ function download(blob: Blob, name: string) {
   URL.revokeObjectURL(url)
 }
 
-export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: LedgerScreeningPanelProps) {
+export default function LedgerScreeningPanel({ reviewId, stage, onChanged, fullText }: LedgerScreeningPanelProps) {
   const [view, setView] = useState<QueueView>('next')
   const [queue, setQueue] = useState<ScreeningQueue | null>(null)
   const [loading, setLoading] = useState(true)
@@ -139,8 +151,11 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
     setHistory(null)
   }
 
+  const noText = !!fullText && !!current && (current.fullTextBasis ?? 'None') === 'None'
+  const needsText = (decision: ScreeningLabelDecision) => noText && decision !== 'FullTextUnavailable'
+
   const decide = useCallback(async (decision: ScreeningLabelDecision) => {
-    if (!current || saving) return
+    if (!current || saving || needsText(decision)) return
     if (decision === 'Exclude' && !excluding) {
       setExcluding(true)
       setTimeout(() => reasonRef.current?.focus(), 0)
@@ -172,7 +187,8 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
     } finally {
       setSaving(false)
     }
-  }, [current, saving, excluding, criterionId, reasonText, note, reviewId, stage, adjudicating, load, onChanged])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, saving, excluding, criterionId, reasonText, note, reviewId, stage, adjudicating, load, onChanged, noText])
 
   const undo = useCallback(async () => {
     const last = undoStack[undoStack.length - 1]
@@ -346,6 +362,11 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
             <div className="px-5 py-4 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-2 mb-2 text-[12px]">
                 <span className="font-semibold text-slate-700 bg-slate-100 rounded px-1.5 py-0.5">{STATE_LABELS[current.state]}</span>
+                {fullText && (
+                  <span className="font-semibold text-slate-800 bg-white border border-slate-300 rounded px-1.5 py-0.5">
+                    {basisLabel(current.fullTextBasis, current.fullTextSource)}
+                  </span>
+                )}
                 {current.rankPosition !== null && (
                   <span className="text-slate-700" title="Its place in the suggested order. Not a probability of eligibility.">#{current.rankPosition} in the suggested order</span>
                 )}
@@ -374,11 +395,15 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
               </p>
             </div>
 
+            {fullText ? (
+              <div className="px-5 py-4">{fullText.renderText(current, { include: includeTerms, exclude: excludeTerms, highlight })}</div>
+            ) : (
             <div className="px-5 py-4 text-[13px] leading-relaxed text-slate-700 max-h-[360px] overflow-y-auto">
               {current.hasAbstract
                 ? <p className="whitespace-pre-line"><HighlightedText text={current.abstract ?? ''} include={includeTerms} exclude={excludeTerms} enabled={highlight} /></p>
                 : <p className="text-slate-600 italic">No abstract is available. Decide on the title and details, mark it uncertain, or retrieve the full text. A missing abstract is not a reason to exclude.</p>}
             </div>
+            )}
 
             {!aiHidden && current.aiSuggestion && current.aiSuggestion.overall !== 'Pending' && (
               <p className="px-5 pb-3 text-[12px] text-slate-600">
@@ -410,12 +435,19 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged }: Led
                 className="w-full mb-3 px-3 py-1.5 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100" />
               {formError && <p className="text-[12px] text-red-600 mb-2">{formError}</p>}
 
+              {fullText && (
+                <div className="mb-3">
+                  {fullText.renderRetrieval(current, () => { void load() })}
+                  <p className="text-[13px] text-slate-800">{basisNote(current.fullTextBasis)}</p>
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 {options.map(o => (
-                  <button key={o.decision} disabled={saving} onClick={() => decide(o.decision)} title={o.hint}
+                  <button key={o.decision} disabled={saving || needsText(o.decision)} onClick={() => decide(o.decision)}
+                    title={needsText(o.decision) ? 'Get the full text, or assess on the abstract, first' : o.hint}
                     className={cn('px-4 py-2 rounded-lg text-[13px] font-semibold transition disabled:opacity-60', TONE[o.tone],
                       excluding && o.decision === 'Exclude' && 'ring-2 ring-red-300')}>
-                    {excluding && o.decision === 'Exclude' ? 'Confirm exclusion' : o.label}
+                    {excluding && o.decision === 'Exclude' ? 'Confirm exclusion' : fullText && o.decision === 'Include' ? includeLabel(current.fullTextBasis) : o.label}
                     <kbd className="ml-2 text-[10px] opacity-70 uppercase">{excluding && o.decision === 'Exclude' ? '↵' : o.key}</kbd>
                   </button>
                 ))}

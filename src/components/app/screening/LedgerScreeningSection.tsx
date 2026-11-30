@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, Loader2, UserCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { ledgerErrorMessage, screeningLedgerApi } from '../../../api/screeningLedger'
 import type { ScreeningSettings, ScreeningStage } from '../../../types/screeningLedger'
-import LedgerScreeningPanel from './LedgerScreeningPanel'
+import LedgerScreeningPanel, { type FullTextSlot } from './LedgerScreeningPanel'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import ConfirmActionModal from '../ConfirmActionModal'
 import { btn } from '../../literatureReview/styles'
@@ -18,13 +18,15 @@ interface LedgerScreeningSectionProps {
    * screening mode, so the AI controls can describe what they will actually do in that mode.
    */
   children:  ReactNode | ((mode: 'AiAssisted' | 'ReviewerLedger') => ReactNode)
+  /** Full text stage only: the text to read and the retrieval tools, shown on each record in reviewer-led screening. */
+  fullText?: FullTextSlot
 }
 
 /**
  * Puts the reviewer screening ledger into a screening step. AI-assisted reviews (the original workflow) keep their UI and
  * get an opt-in. Reviewer-led reviews screen record by record, and the AI output is demoted to suggestions.
  */
-export default function LedgerScreeningSection({ reviewId, stage, onChanged, children }: LedgerScreeningSectionProps) {
+export default function LedgerScreeningSection({ reviewId, stage, onChanged, children, fullText }: LedgerScreeningSectionProps) {
   const [settings, setSettings] = useState<ScreeningSettings | null>(null)
   const [switching, setSwitching] = useState(false)
   const [confirmSwitch, setConfirmSwitch] = useState(false)
@@ -105,7 +107,7 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
 
   return (
     <>
-      <LedgerScreeningPanel reviewId={reviewId} stage={stage} onChanged={changed} />
+      <LedgerScreeningPanel reviewId={reviewId} stage={stage} onChanged={changed} fullText={fullText} />
       <div className="border border-slate-200 rounded-xl overflow-hidden">
         <button type="button" aria-expanded={showAi} onClick={() => setShowAi(v => !v)} className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-50/60 text-left outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
           <span className="text-[13px] font-bold text-slate-800">AI suggestions</span>

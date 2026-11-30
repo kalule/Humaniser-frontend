@@ -72,6 +72,34 @@ export interface ScreeningQueueItem {
   linkedDuplicates: number
   aiSuggestion: { overall: string } | null
   currentLabel: ScreeningLabel | null
+  /** What a full text decision rests on: an uploaded or open-access copy, the abstract only, or nothing yet (absent on older backends). */
+  fullTextBasis?: 'FullText' | 'AbstractOnly' | 'None'
+  /** Where the full text came from ("Uploaded PDF", or the open-access host). */
+  fullTextSource?: string | null
+}
+
+/** A record's text for reading while screening: the extracted full text, or the abstract when assessed on the abstract only. */
+export interface ScreeningRecordText {
+  basis: 'FullText' | 'AbstractOnly' | 'None'
+  source: string | null
+  text: string
+  /** The text was cut for transport; open the source for the rest. */
+  truncated: boolean
+}
+
+/** Stage counts from the ledger, including why records were excluded at full text. */
+export interface LedgerCounts {
+  recordsImported: number
+  uniqueRecords: number
+  fullTextSought: number
+  fullTextUnavailable: number
+  fullTextAwaitingAssessment: number
+  fullTextExcluded: number
+  fullTextUnresolved: number
+  includedReports: number
+  includedStudies: number
+  contextualSources: number
+  fullTextExclusionReasons?: Record<string, number> | null
 }
 
 export interface RankingStatus {
