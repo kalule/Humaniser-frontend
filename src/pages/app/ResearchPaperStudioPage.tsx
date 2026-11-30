@@ -21,6 +21,7 @@ import {
   type Paper, type PaperOptions, type PaperSummary,
 } from '../../lib/researchPaper'
 import { cn, formatShortDate } from '../../lib/utils'
+import { useAuthStore } from '../../store/authStore'
 
 type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'missing' } | { state: 'error'; message: string }
 
@@ -163,7 +164,7 @@ function NewPaperForm({ options, onCreated, onCancel }: { options: PaperOptions;
 
 // ── One paper ───────────────────────────────────────────────────────────────────────────────────────────
 
-const POLICY_KEY = 'rp-policy-reminder-dismissed'
+const policyKey = (userId?: string) => `rp-policy-reminder-dismissed:${userId ?? 'anon'}`
 
 /** The paper's title, cut gracefully (full text in a tooltip) with a Rename action. */
 function TitleRow({ paper, onChanged }: { paper: Paper; onChanged: (p?: Paper) => void }) {
@@ -204,8 +205,9 @@ function Workspace({ id }: { id: string }) {
   const [params, setParams] = useSearchParams()
   const enabled = useAvailability()
   const [paper, setPaper] = useState<Load<Paper>>({ state: 'loading' })
-  const [policyDismissed, setPolicyDismissed] = useState(() => { try { return window.localStorage.getItem(POLICY_KEY) === '1' } catch { return false } })
-  const dismissPolicy = () => { setPolicyDismissed(true); try { window.localStorage.setItem(POLICY_KEY, '1') } catch { /* it just shows again next visit */ } }
+  const userId = useAuthStore(s => s.user?.id)
+  const [policyDismissed, setPolicyDismissed] = useState(() => { try { return window.localStorage.getItem(policyKey(userId)) === '1' } catch { return false } })
+  const dismissPolicy = () => { setPolicyDismissed(true); try { window.localStorage.setItem(policyKey(userId), '1') } catch { /* it just shows again next visit */ } }
 
   const load = useCallback(() => {
     researchPaperApi.get(id).then(value => setPaper({ state: 'ready', value }))

@@ -61,6 +61,7 @@ export function WritingStage({ paper, onChanged, onNext, focusSection }: { paper
   return (
     <div className="space-y-4">
       {paper.studentMode ? <Notice tone="info">The draft is written only from the evidence you approved, with every claim tied to a source. Read it as a first draft: change what you would say differently, and check what each citation rests on.</Notice> : null}
+      {paper.sourceCount < paper.minSourceTarget ? <Notice tone="warning" role="status">You have {paper.sourceCount} approved source{paper.sourceCount === 1 ? '' : 's'} and your target is {paper.minSourceTarget}. Writing is not blocked, but a paper resting on fewer sources than planned is thinner; add sources in step 2 or lower the target in step 1.</Notice> : null}
       <OutlinePanel paper={paper} outline={outline} busy={busy || writing} onBuilt={setOutline} onApproved={o => { setOutline(o); load(); onChanged() }} setError={setError} />
       {needsInput ? <ResultsInputPanel paper={paper} onSaved={load} /> : null}
 
