@@ -63,15 +63,13 @@ describe('1. report load failure: the cause is explained and there is always a w
       reportFailed reportErrorHint="Older server." onRetryReport={() => {}} onGenerateReport={() => {}} onExportReport={() => {}} {...extra} />,
   )
 
-  it('7. keeps every action on the page in the error state: export, research the rest, download evidence', () => {
+  it('7. keeps the way forward in the error state: retry, generate, and the research button that says why it is off', () => {
     const html = errorPage()
     expect(html).toContain('Retry')
     expect(html).toContain('Generate report')
-    expect(html).toContain('Export report')
-    expect(html).toMatch(/Research remaining 3 questions/)                      // visible even with no price, as a disabled chip that says why
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="The server could not price a follow-up[^>]*>/)
-    expect(html).toContain('Download evidence package')
-    expect(html).toContain('Find gaps')
+    expect(html).toMatch(/Research remaining 3 questions/)                      // visible even with no price, as the one filled button, disabled, saying why
+    expect(html).toMatch(/<button[^>]*data-primary="true"[^>]*disabled=""[^>]*title="The server could not price a follow-up|<button[^>]*disabled=""[^>]*title="The server could not price a follow-up[^>]*data-primary/)
+    expect(html).toContain('More')                                                // export, evidence package and the rest are in the More menu
   })
 
   it('still shows the findings in the error state, so there is something to read', () => {
@@ -110,13 +108,13 @@ describe('2. Cited N comes from one shared index, never 0 when findings cite sou
     const idx = buildCitationIndex(dup, null, [finding({ supportingSourceIds: ['x2', 'x1'] })])
     expect(idx.ids).toEqual(['x1'])
   })
-  it('shows "Cited 2" on the page from the findings alone, and numbers the markers', () => {
+  it('shows "2 sources cited" in the header from the findings alone, and numbers the markers', () => {
     const html = renderToStaticMarkup(
       <DeepResearchResults session={session({}, [finding({ supportingSourceIds: ['a'], contradictingSourceIds: ['c'] })])} rows={rows} busyId={null} addedIds={new Set()}
         onDecide={async () => {}} onAdd={async () => {}} onUse={() => {}} onExport={() => {}} exporting={false} onFollowUp={() => {}} onNew={() => {}} />,
     )
-    expect(html).toMatch(/>Cited <span class="tabular-nums">2</)
-    expect(html).not.toMatch(/>Cited <span class="tabular-nums">0</)
+    expect(html).toContain('2 sources cited')
+    expect(html).not.toContain('0 sources cited')
     expect(html).toMatch(/aria-label="Source 1: AI and writing self-efficacy\./)
     expect(html).toMatch(/aria-label="Source 2: A null result\./)
   })

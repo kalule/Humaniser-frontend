@@ -5,6 +5,7 @@ import { Download, FileText, Loader2, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { deepResearchApi, type AcademicReport } from '../../api/deepResearch'
 import { apiErrorMessage } from '../../lib/deepResearch'
+import { ACADEMIC_FAILURE_LINE, academicFailureDetails } from '../../lib/deepResearchResultsView'
 
 const POLL_MS = 5000
 
@@ -65,14 +66,18 @@ export interface ViewProps {
 /** The card's states, with no state of its own, so each can be rendered and tested directly. */
 export function AcademicReportView({ report, canWrite, busy, exporting, open, onRequest, onDownload, onToggle }: ViewProps) {
   const status = report?.status ?? 'NotStarted'
+  // A validator dump ("[Code] message" lines) never reaches the main view; any other reason is plain words and is shown as it is.
+  const validatorDump = /\[[A-Za-z][A-Za-z0-9]*\]/.test(report?.error ?? '')
+  const failureLine = validatorDump ? ACADEMIC_FAILURE_LINE : (report?.error ?? 'The report could not be written.')
+  const details = validatorDump ? academicFailureDetails(report?.error) : []
   if (!canWrite && status === 'NotStarted') return null
   const btn = 'inline-flex items-center gap-2 px-4 min-h-10 rounded-xl text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/50'
   const primary = `${btn} bg-purple-accent text-white hover:bg-purple-deep disabled:opacity-60`
   const secondary = `${btn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60`
 
   return (
-    <section aria-labelledby="academic-report" className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="academic-report">
-      <h3 id="academic-report" className="font-serif text-[18px] font-semibold text-slate-900">Full academic report</h3>
+    <div aria-labelledby="academic-report" role="group" data-testid="academic-report">
+      <h2 id="academic-report" className="text-[16px] font-semibold text-slate-900">Full academic report</h2>
 
       {status === 'NotStarted' && (
         <>
@@ -97,7 +102,14 @@ export function AcademicReportView({ report, canWrite, busy, exporting, open, on
 
       {status === 'Failed' && (
         <>
-          <p className="mt-2 text-[13px] text-red-700" role="alert">{report?.error ?? 'The report could not be written.'}</p>
+          {/* The validator's list of codes is for support, not for the student: one line here, the list collapsed below. */}
+          <p className="mt-2 text-[13px] text-red-700" role="alert">{failureLine}</p>
+          {details.length > 0 && (
+            <details className="mt-1 text-[12px] text-slate-600">
+              <summary className="cursor-pointer rounded font-medium text-slate-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">Technical details</summary>
+              <ul className="mt-1 space-y-0.5 break-words font-mono">{details.map((d, i) => <li key={i}>{d}</li>)}</ul>
+            </details>
+          )}
           {canWrite && <div className="mt-3"><button type="button" className={primary} onClick={() => onRequest(false)} disabled={busy}>Try again</button></div>}
         </>
       )}
@@ -108,7 +120,7 @@ export function AcademicReportView({ report, canWrite, busy, exporting, open, on
             {report.wordCount.toLocaleString('en-US')} words from {report.keptSources} verified sources ({(report.tier ?? 'Full').toLowerCase()} evidence).
           </p>
           {report.notes.length > 0 && (
-            <ul className="mt-2 space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900" aria-label="Limits of this report">
+            <ul className="mt-2 space-y-1 text-[12px] text-slate-600" aria-label="Limits of this report">
               {report.notes.map((n, i) => <li key={i}>{n}</li>)}
             </ul>
           )}
@@ -130,6 +142,6 @@ export function AcademicReportView({ report, canWrite, busy, exporting, open, on
           )}
         </>
       )}
-    </section>
+    </div>
   )
 }

@@ -3,225 +3,231 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { DeepResearchSession, EvidenceQuestion, EvidenceSource, FollowUpQuote } from '../../api/deepResearch'
 import { DeepResearchResults, SourceDetail } from './DeepResearchResults'
 import { mergeSourceRows } from '../../lib/deepResearchView'
+import { BOTTOM_LINE, referenceReport, referenceRows, referenceSession } from '../../test/deepResearchReferenceFixture'
 
-// The results page renders what the server decided — verdicts, counts, stance, status reason — and invents none of it.
+// The completed results page: one column, answer first. Everything it shows is what the server decided; nothing is invented.
 
-const row = (over: Partial<EvidenceSource>): EvidenceSource => ({
-  id: 's', questionId: 'q1', title: 'A paper', authors: ['A'], year: 2024, journal: 'J', doi: `10.1/${over.id ?? 's'}`,
-  polarity: 'Supports', strength: 'Moderate', geography: 'Unknown', decision: 'Accepted', decidedBy: 'Humaniser',
-  exclusionReason: null, quote: null, verification: 'Verified', foundVia: [], ...over,
-})
-
-const q = (id: string, over: Partial<EvidenceQuestion>): EvidenceQuestion =>
-  ({ id, type: 'Definition', question: `Question ${id}?`, status: 'Exhausted', sufficiency: 'Insufficient', reasons: [], ...over })
-
-const questions: EvidenceQuestion[] = [
-  q('q1', { type: 'Definition', question: 'What is microfinance?', status: 'Resolved', sufficiency: 'Sufficient', verdict: 'Answered', verdictLabel: 'Answered', shortTitle: 'Definition', acceptedSources: 2 }),
-  q('q2', { type: 'Relationship', question: 'What mechanisms link microfinance to women’s income?', verdict: 'Partial', verdictLabel: 'Partly answered', shortTitle: 'Mechanisms', acceptedSources: 1, reasons: ['Needs 2 strong or moderate source(s); has 1.'] }),
-  q('q3', { type: 'Effect', question: 'What is the effect of microfinance on women’s income?', verdict: 'NoEvidence', verdictLabel: 'No relevant sources', shortTitle: 'Effect' }),
-  q('q4', { type: 'Geography', question: 'What is the impact in South Africa?', verdict: 'NotResearched', verdictLabel: 'Not researched', shortTitle: 'South Africa' }),
-]
-
-const session = (status: DeepResearchSession['status'], over: Partial<DeepResearchSession> = {}): DeepResearchSession => ({
-  id: 'sess', projectId: 'p', researchQuestion: 'Does microfinance increase women’s income?', mode: 'TopicExploration', status,
-  isFinished: true, completionNote: 'The research reached its limit before every question was answered. Everything found so far is kept.',
-  statusReason: status === 'Stopped' ? 'Stopped: source limit reached' : null, creditsUsed: 9,
-  progress: { phase: 'Stopped', message: '', evidenceQuestions: 4, questionsAnswered: 1, sourcesDiscovered: 5, sourcesRelevant: 3, sourcesVerified: 5, searchesRun: 4 },
-  createdAt: '', updatedAt: '',
-  result: {
-    evidenceStrength: 'Weak', keyFindings: [], gapCandidates: [], evidenceGaps: [], providerCoverage: [],
-    limitations: ['Some accepted sources were judged from their abstract only; their strength is capped at Moderate.'],
-    acceptedSources: 3, contradictorySources: 1, verdict: 'Partial', verdictLabel: 'Partly answered', questions,
-    counts: { found: 5, relevant: 3, accepted: 3, cited: 2, supports: 1, contradicts: 1, noEffect: 1, background: 1, offTopic: 1, leftOut: 1, relevanceUnknown: 0 },
-  },
-  ...over,
-})
-
-const rows = [
-  row({ id: 'a', questionId: 'q1', title: 'Defining microfinance', polarity: 'Background', stance: 'Background', relevance: 'Relevant', quote: 'Microfinance is the provision of small loans.' }),
-  row({ id: 'a', questionId: 'q2', title: 'Defining microfinance', polarity: 'Supports', stance: 'Supports', relevance: 'Relevant' }),
-  row({ id: 'c', questionId: 'q1', title: 'Loans that changed nothing', polarity: 'Null', stance: 'NoEffect', relevance: 'Relevant' }),
-  row({ id: 'd', questionId: 'q2', title: 'Microcredit lowered income', polarity: 'Contradicts', stance: 'Contradicts', relevance: 'Relevant' }),
-  row({ id: 'o', questionId: 'q1', title: 'ChatGPT and academic writing', decision: 'Rejected', exclusionReason: 'off topic', stance: 'OffTopic', relevance: 'OffTopic', relevanceReason: 'About AI writing tools, not microfinance.' }),
-  row({ id: 'l', questionId: 'q3', title: 'Wrong population', decision: 'Rejected', exclusionReason: 'studies a different population', stance: 'NotUsed', relevance: 'Relevant' }),
-]
-
-const report = {
-  sessionId: 'sess', researchQuestion: 'q', evidenceStrength: 'Weak',
-  bottomLine: [{ text: 'Microfinance is the provision of small loans to people without access to banks.', sourceIds: ['a'] }], bottomLineNote: null,
-  sections: [{ questionId: 'q1', heading: 'What is microfinance?', sufficiency: 'Sufficient', claims: [{ text: 'Microfinance is the provision of small loans to people without access to banks.', sourceIds: ['a'] }] }],
-  conflicts: [{ text: 'Reported findings that disagree: income fell.', sourceIds: ['d'] }],
-  noEffect: [{ text: 'Found no effect on: What is microfinance?', sourceIds: ['c'] }],
-  gaps: [
-    { questionId: 'q2', question: 'What mechanisms link microfinance to women’s income?', reason: 'Partly answered. Needs 2 strong or moderate source(s); has 1.' },
-    { questionId: 'q3', question: 'What is the effect of microfinance on women’s income?', reason: 'No verified source answered this question.' },
-    { questionId: 'q4', question: 'What is the impact in South Africa?', reason: 'Not reached before the research stopped.' },
-  ],
-  references: [
-    { number: 1, sourceId: 'a', title: 'Defining microfinance', authors: ['A'], year: 2024, journal: 'J', doi: null },
-    { number: 2, sourceId: 'd', title: 'Microcredit lowered income', authors: ['B'], year: 2023, journal: null, doi: null },
-    { number: 3, sourceId: 'c', title: 'Loans that changed nothing', authors: ['C'], year: 2022, journal: null, doi: null },
-  ],
-  status: 'Stopped',
-}
-
-const quote: FollowUpQuote = { canContinue: true, reason: null, answeredQuestions: 1, unansweredQuestions: 3, freshCredits: 14, followUpCredits: 12, depth: 'standard' }
 const noop = async () => {}
-const render = (s: DeepResearchSession, extra: Partial<React.ComponentProps<typeof DeepResearchResults>> = {}) => renderToStaticMarkup(
-  <DeepResearchResults session={s} rows={rows} busyId={null} addedIds={new Set()} onDecide={noop} onAdd={noop} onUse={() => {}}
-    onExport={() => {}} exporting={false} onFollowUp={() => {}} onNew={() => {}} report={report} onExportReport={() => {}} {...extra} />,
-)
+const render = (s: DeepResearchSession = referenceSession(), extra: Partial<React.ComponentProps<typeof DeepResearchResults>> = {}, rows: EvidenceSource[] = referenceRows) =>
+  renderToStaticMarkup(
+    <DeepResearchResults session={s} rows={rows} busyId={null} addedIds={new Set()} onDecide={noop} onAdd={noop} onUse={() => {}}
+      onExport={() => {}} exporting={false} onFollowUp={() => {}} onNew={() => {}} report={referenceReport} onExportReport={() => {}} {...extra} />,
+  ).replace(/<!-- -->/g, '')
 const at = (html: string, needle: string) => { const i = html.indexOf(needle); expect(i, `"${needle}" should be on the page`).toBeGreaterThan(-1); return i }
+const primaryButtons = (html: string) => [...html.matchAll(/<button[^>]*data-primary="true"[^>]*>(.*?)<\/button>/gs)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
+const quote: FollowUpQuote = { canContinue: true, reason: null, answeredQuestions: 1, unansweredQuestions: 5, freshCredits: 14, followUpCredits: 12, depth: 'standard' }
 
-describe('a stopped run with partial evidence', () => {
-  const html = render(session('Stopped'), { followUpQuote: quote, onContinue: () => {} })
-
-  it('header: status badge with the reason, and the credits used', () => {
-    expect(html).toMatch(/data-testid="status-badge"[^>]*>Stopped: source limit reached</)
-    expect(html).toContain('9 credits used')
+describe('header: one status label, one filled button, no sticky bar', () => {
+  const html = render()
+  it('shows the question, a quiet meta line, and exactly one status label', () => {
+    expect(html).toContain('Does microfinance increase women’s income?')
+    expect(html).toContain('Deep · 28 Nov 2026 · 12 sources cited · 5 credits used')
+    expect(html).toMatch(/data-testid="status-label"[^>]*><span[^>]*>Partly answered<\/span>/)
+    expect(html).not.toContain('Complete: some questions need more evidence')
+    expect(html).not.toContain('data-testid="status-badge"')
   })
-
-  it('verdict card: the server’s verdict, one-sentence answer with its citation, strength, and the caveats inline', () => {
-    const card = html.slice(at(html, 'id="verdict-heading"'), at(html, '<ol aria-label="Questions"'))
-    expect(card).toContain('>Partly answered</h3>')
-    expect(card).toContain('Microfinance is the provision of small loans')
-    expect(card).toMatch(/aria-label="Source 1: Defining microfinance\./)
-    expect(card).toContain('Evidence strength: Limited evidence')
-    expect(card).toContain('Keep in mind')
-    expect(card).toContain('judged from their abstract only')
-    expect(html.match(/Keep in mind|Things to keep in mind/g)).toHaveLength(1)        // moved, not repeated at the bottom
+  it('puts the evidence strength next to the status as plain text, not a pill', () => {
+    expect(html).toMatch(/Partly answered<\/span><span class="text-slate-600"> · Evidence strength: Not enough evidence<\/span>/)
+    expect(html).not.toContain('Weak support')
   })
-
-  it('progress strip: labelled by question, in order, from the server’s verdicts', () => {
-    const strip = html.slice(at(html, '<ol aria-label="Questions"'), at(html, 'id="questions-heading"'))
-    const titles = [...strip.matchAll(/<span class="truncate">([^<]+)<\/span>/g)].map(m => m[1])
-    expect(titles).toEqual(['Definition', 'Mechanisms', 'Effect', 'South Africa'])
-    expect(strip).toContain('aria-label="Mechanisms: Partly answered. Go to this question."')
-    expect(strip).toContain('aria-label="Effect: No relevant sources. Go to this question."')
+  it('has one filled button; with unresearched questions that cannot be continued it is Export report', () => {
+    expect(primaryButtons(html)).toEqual(['Export report'])
   })
-
-  it('evidence by question: cards only for questions with evidence, the rest in one block with one action', () => {
-    expect(html.match(/<details/g)).toHaveLength(2)
-    expect(html).toContain('2 questions not researched')
-    const block = html.slice(at(html, 'id="not-researched-heading"'), at(html, 'aria-label="Next steps"'))
-    expect(block.match(/Research remaining 3 questions/g)).toHaveLength(1)
+  it('makes it "Research remaining N questions" when the run can be continued, and says what it costs', () => {
+    const stopped = render(referenceSession({ status: 'Stopped', statusReason: 'Stopped: source limit reached' }), { followUpQuote: quote, onContinue: () => {} })
+    expect(primaryButtons(stopped)).toEqual(['Research remaining 5 questions'])
+    expect(stopped).toContain('Uses 12 credits; unused credits are returned.')
   })
-
-  it('a question with no relevant sources never shows support', () => {
-    const effect = html.slice(at(html, 'id="question-q3"'), at(html, 'id="question-q3"') + 400)
-    expect(effect).toContain('No relevant sources')
-    expect(effect).not.toMatch(/Some support|Answered|Partly answered/)
+  it('has no sticky action bar and no right-hand panel with tabs', () => {
+    expect(html).not.toContain('aria-label="Next steps"')
+    expect(html).not.toContain('sticky bottom-0')
+    expect(html).not.toContain('role="tablist"')
+    expect(html).not.toContain('aria-label="Research panel"')
+    expect(html).not.toContain('Activity')
   })
-
-  it('contradicting and no-effect evidence are separate sections; a null result is never called a conflict', () => {
-    expect(html).toContain('id="report-conflicts"')
-    expect(html).toContain('Contradicting evidence')
-    expect(html).toContain('id="report-noeffect"')
-    expect(html).toContain('No effect found')
-    expect(html).not.toContain('Conflicting evidence')
-    expect(at(html, 'id="report-conflicts"')).toBeLessThan(at(html, 'id="report-noeffect"'))
+  it('keeps the other actions in More', () => {
+    expect(html).toMatch(/aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*>(?:(?!<\/button>).)*More/s)
+    expect(html).not.toContain('Find gaps')               // inside the closed menu
+    expect(html).not.toContain('Download evidence package')
   })
-
-  it('gaps: only those not already in the not-researched block', () => {
-    const gaps = html.slice(at(html, 'id="report-gaps-list"'), at(html, 'aria-label="Next steps"'))
-    expect(gaps).toContain('What mechanisms link microfinance')
-    expect(gaps).not.toContain('What is the effect of microfinance')
-    expect(gaps).not.toContain('impact in South Africa')
+  it('opens the sources drawer from "Sources (143)", the one total', () => {
+    expect(html).toContain('Sources (143)')
   })
+})
 
-  it('sticky action bar: one filled action, the cost in plain words', () => {
-    const bar = html.slice(at(html, 'aria-label="Next steps"'), at(html, 'id="report-followup"'))
-    expect(bar).toContain('Research remaining 3 questions')
-    expect(bar).toContain('Find gaps (3)')
-    expect(bar).toContain('Export report')
-    expect(bar).toMatch(/Save sources \(\d+\)/)
-    expect(bar).toContain('Uses 12 credits; unused credits are returned.')
-    expect(html.match(/data-primary="true"/g)).toHaveLength(1)
+describe('the answer', () => {
+  const html = render()
+  it('shows the bottom line once, with its citation chip, and the key findings without repeating it', () => {
+    expect(html.match(new RegExp(BOTTOM_LINE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))).toHaveLength(1)
+    expect(html).toMatch(/aria-label="Source 1: Paper c1\./)
+    expect(html).toContain('Microfinance is the provision of small loans')
   })
-
-  it('sources rail: chips are the server’s counts, citations numbered in report order', () => {
-    const chip = (label: string, n: number) => new RegExp(`>${label} <span class="tabular-nums">${n}<`)
-    expect(html).toMatch(chip('Cited', 2))
-    expect(html).toMatch(chip('Contradicts', 1))
-    expect(html).toMatch(chip('No effect', 1))
-    expect(html).toMatch(chip('Off-topic', 1))
-    expect(html).toMatch(chip('Left out', 1))
-    expect(html).toMatch(chip('All', 5))
-    expect(html).toContain('5 found · 3 accepted · 2 cited · 1 contradict · 1 found no effect · 1 off-topic · 1 left out')
+  it('puts one deduplicated line for the three identical notices, with its count, and the abstract-only note as plain text', () => {
+    const block = html.slice(at(html, 'data-testid="keep-in-mind"'), at(html, 'id="key-findings"'))
+    expect(block.match(/<li>/g)).toHaveLength(2)
+    expect(block).toContain('3 findings were discarded because they lacked evidence provenance.')
+    expect(block).toContain('judged from their abstract only')
+    expect(block).not.toContain('Weak support')
+    expect(html.match(/no evidence provenance/g)).toBeNull()
   })
-
-  it('the off-topic filter lists the off-topic source with why', () => {
-    const off = render(session('Stopped'), { initialSourceFilter: 'offTopic' })
-    expect(off).toContain('ChatGPT and academic writing')
-    expect(off).toContain('About AI writing tools, not microfinance.')
+  it('puts at most three notice lines in view and the rest behind Details', () => {
+    const many = referenceSession()
+    many.result!.limitations = ['One.', 'Two.', 'Three.', 'Four.', 'Five.']
+    const out = render(many)
+    expect(out).toContain('Details (2 more)')
+    expect(out).not.toContain('>Four.<')
   })
+  it('is in the order: header, bottom line, key findings, evidence against, evidence by question, gaps, method', () => {
+    const order = ['id="bottom-line"', 'id="key-findings"', 'id="evidence-against"', 'id="evidence-by-question"', 'id="gaps"', 'id="how-researched"'].map(n => at(html, n))
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+})
 
-  it('follow-up input is last in the centre column', () => {
-    expect(at(html, 'aria-label="Next steps"')).toBeLessThan(at(html, 'id="report-followup"'))
+describe('evidence that points the other way', () => {
+  const html = render()
+  it('is one section, collapsed, with the count and the first item as a preview', () => {
+    const section = html.slice(at(html, 'id="evidence-against"'), at(html, 'id="evidence-by-question"'))
+    expect(section).toContain('Evidence that points the other way or finds no effect')
+    expect(section).toContain('(6)')
+    expect(section).toMatch(/aria-expanded="false"/)
+    expect(section).toContain('income fell after borrowing')
+    expect(section).toContain('5 more')
+  })
+  it('is not the old orange and blue cards', () => {
+    expect(html).not.toContain('Contradicting evidence')
+    expect(html).not.toContain('No effect found')
+    expect(html).not.toContain('border-orange-200')
+    expect(html).not.toContain('border-sky-200')
+  })
+})
+
+describe('evidence by question', () => {
+  const html = render()
+  const section = html.slice(at(html, 'id="evidence-by-question"'), at(html, 'id="gaps"'))
+  it('is a collapsed accordion with a count, not a card grid', () => {
+    expect(section.match(/aria-expanded="false"/g)).toHaveLength(4)
+    expect(section).toContain('15 sources accepted')
+    expect(section).not.toContain('md:grid-cols-2')
+  })
+  it('lists the questions not researched once, as muted lines', () => {
+    expect(section).toContain('2 questions not researched')
+    expect(section.match(/Not researched yet/g)).toHaveLength(2)
+  })
+  it('has no question chip row', () => {
+    expect(html).not.toContain('<ol aria-label="Questions"')
+  })
+})
+
+describe('gaps and method', () => {
+  const html = render()
+  it('puts the gaps and the method behind collapsed headings', () => {
+    expect(html).toMatch(/aria-expanded="false"[^>]*>\s*<span>What this does not cover/)
+    expect(html).toMatch(/aria-expanded="false"[^>]*>\s*<span>How this was researched/)
+    expect(html).not.toContain('Technical details')
+    expect(html).not.toContain('EmptyUnconfirmed')
+  })
+  it('does not repeat in the gaps a question already listed as not researched', () => {
+    const open = render(referenceSession(), {})
+    expect(open).not.toContain('Not reached before the research stopped.')
+  })
+})
+
+describe('sections that are empty are not rendered', () => {
+  it('no contradicting evidence, no gaps: no such sections, no "0 items"', () => {
+    const quiet = { ...referenceReport, conflicts: [], noEffect: [], gaps: [] }
+    const html = render(referenceSession(), { report: quiet })
+    expect(html).not.toContain('Evidence that points the other way')
+    expect(html).not.toContain('What this does not cover')
+    expect(html).not.toMatch(/\(0\)/)
+  })
+})
+
+describe('status', () => {
+  it('a completed run with everything answered says Complete and has no banner', () => {
+    const done = referenceSession()
+    done.result!.questions = done.result!.questions.map(q => ({ ...q, verdict: 'Answered' as const }))
+    const html = render(done)
+    expect(html).toMatch(/data-testid="status-label"[^>]*><span[^>]*>Complete<\/span>/)
+    expect(html).not.toContain('data-testid="status-banner"')
+  })
+  it('a stopped run says so in one label and one banner line above the answer', () => {
+    const html = render(referenceSession({ status: 'Stopped', completionNote: 'The research reached its limit before every question was answered.' }))
+    expect(html).toMatch(/data-testid="status-label"[^>]*><span[^>]*>Stopped early: budget reached<\/span>/)
+    const banner = at(html, 'data-testid="status-banner"')
+    expect(banner).toBeLessThan(at(html, 'id="bottom-line"'))
+    expect(html).toContain('The research reached its limit before every question was answered.')
+  })
+  it('failed and cancelled runs get their own label and banner', () => {
+    expect(render(referenceSession({ status: 'Failed', completionNote: 'It broke.' }))).toMatch(/<span[^>]*>Failed<\/span>/)
+    expect(render(referenceSession({ status: 'Cancelled' }))).toMatch(/<span[^>]*>Cancelled<\/span>/)
   })
 })
 
 describe('a run whose results were off-topic (NeedsReview)', () => {
-  const off = session('NeedsReview', {
-    statusReason: 'Needs review: results off-topic', creditsUsed: 0,
-    completionNote: 'Most searches returned papers about a different subject, so no answer is given. This was our failure: retrying is free.',
-    result: {
-      ...session('Stopped').result!, verdict: 'NeedsReview', verdictLabel: 'Results look off-topic',
-      questions: questions.map(x => ({ ...x, verdict: 'OffTopic' as const, verdictLabel: 'Results off-topic', acceptedSources: 0, offTopicQuery: '"Generative AI tool use" definition' })),
-      counts: { found: 30, relevant: 0, accepted: 0, cited: 0, supports: 0, contradicts: 0, noEffect: 0, background: 0, offTopic: 30, leftOut: 0, relevanceUnknown: 0 },
-    },
+  const off = referenceSession({
+    status: 'NeedsReview', creditsUsed: 0, completionNote: 'Most searches returned papers about a different subject, so no answer is given.',
   })
-  const retryQuote: FollowUpQuote = { ...quote, canContinue: false, reason: 'The results were off-topic, so this run cannot be continued.', canRetryFree: true }
-  const html = render(off, { followUpQuote: retryQuote, onContinue: () => {}, onRetry: () => {}, report: { ...report, bottomLine: [], bottomLineNote: 'The searches returned papers about a different subject.', sections: [], conflicts: [], noEffect: [], references: [] } })
-
-  it('replaces the verdict with "Results look off-topic", the queries used, and a free Retry', () => {
+  off.result!.questions = off.result!.questions.map((x: EvidenceQuestion) => ({ ...x, verdict: 'OffTopic' as const, verdictLabel: 'Results off-topic', acceptedSources: 0, offTopicQuery: '"Generative AI tool use" definition' }))
+  const html = render(off, { followUpQuote: { ...quote, canContinue: false, canRetryFree: true }, onContinue: () => {}, onRetry: () => {}, report: { ...referenceReport, bottomLine: [], sections: [], conflicts: [], noEffect: [], references: [] } })
+  it('shows the failure, the queries used, and a free retry as the one filled button', () => {
     expect(html).toContain('Results look off-topic')
     expect(html).toContain('&quot;Generative AI tool use&quot; definition')
-    expect(html).toContain('Retry search · free')
+    expect(primaryButtons(html)).toEqual(['Retry search · free'])
     expect(html).toContain('Uses no credits: the search failed on our side.')
-    expect(html).toMatch(/data-testid="status-badge"[^>]*>Needs review: results off-topic</)
-    expect(html).toContain('No credits used')
   })
-
-  it('never offers the paid "Research remaining", exports or saves', () => {
+  it('never offers the paid "Research remaining", an export or a save', () => {
     expect(html).not.toContain('Research remaining')
-    expect(html).not.toContain('credits; unused credits are returned')
     expect(html).not.toContain('Export report')
-    expect(html).not.toMatch(/Save sources/)
-    expect(primaryButtonsText(html)).toEqual(['Retry search · free'])
-  })
-
-  it('opens the rail on the off-topic sources', () => {
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Off-topic <span class="tabular-nums">30</)
-  })
-
-  it('says when the free retry was already used', () => {
-    const used = render(off, { followUpQuote: { ...retryQuote, canRetryFree: false }, onRetry: () => {} })
-    expect(used).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Retry search · free/s)
-    expect(used).toContain('This run has already been retried.')
+    expect(html).not.toContain('Save accepted sources')
   })
 })
 
-describe('other states', () => {
-  it('a completed run shows "Complete" and offers no follow-up run', () => {
-    const done = render(session('Completed', { statusReason: 'Complete' }))
-    expect(done).toMatch(/data-testid="status-badge"[^>]*>Complete</)
-    expect(done).not.toContain('Start new research from this')
-    expect(done).toContain('Download evidence package')
+describe('the sources drawer, opened', () => {
+  const html = render(referenceSession(), { initialDrawerOpen: true })
+  it('is a labelled modal dialog with one total', () => {
+    expect(html).toMatch(/<aside[^>]*role="dialog"[^>]*aria-modal="true"/)
+    expect(html).toContain('Sources (143)')
   })
-  it('an empty run (no question answered) says so in the verdict, not with an invented label', () => {
-    const empty = session('Stopped', { result: { ...session('Stopped').result!, verdict: 'NoEvidence', verdictLabel: 'Not enough evidence', questions: questions.map(x => ({ ...x, verdict: 'NotResearched' as const })) } })
-    const html = render(empty, { report: { ...report, bottomLine: [], bottomLineNote: 'No verified source supports a direct answer to this question yet.', sections: [], conflicts: [], noEffect: [] } })
-    expect(html).toContain('>Not enough evidence</h3>')
-    expect(html).toContain('No verified source supports a direct answer')
-    expect(html).toContain('4 questions not researched')
-    expect(html).not.toContain('<details')
+  it('has chips that add up to the total, with an Other chip', () => {
+    const chips = [...html.matchAll(/aria-pressed="(?:true|false)"[^>]*>([A-Za-z -]+) <span class="tabular-nums">(\d+)</g)].map(m => [m[1], Number(m[2])] as const)
+    const all = chips.find(c => c[0] === 'All')![1]
+    const parts = chips.filter(c => c[0] !== 'All')
+    expect(all).toBe(143)
+    expect(parts.map(c => c[0])).toEqual(['Cited', 'Contradicts', 'No effect', 'Off-topic', 'Left out', 'Other'])
+    expect(parts.reduce((n, c) => n + c[1], 0)).toBe(143)
+  })
+  it('is full-screen on a phone and 480px wide from md up', () => {
+    expect(html).toMatch(/<aside[^>]*class="[^"]*w-full[^"]*md:w-\[480px\]/)
+  })
+})
+
+describe('colour', () => {
+  const html = render(referenceSession(), { initialDrawerOpen: true })
+  it('has no green "Supports" badge and no tinted section cards', () => {
+    expect(html).not.toContain('Supports')
+    expect(html).not.toContain('bg-emerald-50')
+    expect(html).not.toContain('bg-purple-tint/40')
+    expect(html).not.toContain('border-orange-200')
+    expect(html).not.toContain('bg-amber-50')
+  })
+})
+
+describe('what a page with no report offers', () => {
+  it('shows the key findings from the session when the report is unavailable, each with its chip', () => {
+    const s = referenceSession()
+    s.result!.keyFindings = [{ statement: 'Loans raised incomes in two studies.', evidenceQuestionId: 'q1', supportingSourceIds: ['c1'], contradictingSourceIds: [], strength: 'Moderate', scope: '', caveats: [] }]
+    const html = render(s, { report: null, reportFailed: true, onRetryReport: () => {}, onGenerateReport: () => {} })
+    expect(html).toContain('Loans raised incomes in two studies.')
+    expect(html).toMatch(/aria-label="Source 1: Paper c1\./)
+    expect(html).toContain('Generate report')
   })
 })
 
 describe('the source panel', () => {
+  const questions: EvidenceQuestion[] = referenceSession().result!.questions
+  const row = (over: Partial<EvidenceSource>): EvidenceSource => ({ ...referenceRows[0], ...over })
   const detail = (quotes: (string | null)[]) => {
-    const [source] = mergeSourceRows(quotes.map(q => row({ id: 'z', title: 'A very particular paper title', quote: q })))
+    const [source] = mergeSourceRows(quotes.map(q => row({ id: 'z', title: 'A very particular paper title', quote: q, doi: '10.1/z' })))
     return renderToStaticMarkup(<SourceDetail source={source} questions={questions} busy={false} added={false} onAdd={() => {}} onUse={() => {}} onExclude={() => {}} onRestore={() => {}} />)
   }
   it('keeps the selected source title pinned at the top of the panel', () => {
@@ -234,17 +240,9 @@ describe('the source panel', () => {
     expect(out).toContain(long)
   })
   it('says why an off-topic source is not used', () => {
-    const [off] = mergeSourceRows([rows[4]])
+    const [off] = mergeSourceRows([referenceRows.find(r => r.id === 'o1')!])
     const out = renderToStaticMarkup(<SourceDetail source={off} questions={questions} busy={false} added={false} onAdd={() => {}} onUse={() => {}} onExclude={() => {}} onRestore={() => {}} />)
     expect(out).toContain('Off-topic: not about your question')
-    expect(out).toContain('About AI writing tools, not microfinance.')
-  })
-  it('names the question a source is used for by its short title', () => {
-    const [src] = mergeSourceRows([rows[0]])
-    expect(renderToStaticMarkup(<SourceDetail source={src} questions={questions} busy={false} added={false} onAdd={() => {}} onUse={() => {}} onExclude={() => {}} onRestore={() => {}} />)).toContain('>Definition</span>')
+    expect(out).toContain('About a different subject.')
   })
 })
-
-function primaryButtonsText(html: string) {
-  return [...html.matchAll(/<button[^>]*data-primary="true"[^>]*>(.*?)<\/button>/gs)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
-}

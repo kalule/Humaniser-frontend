@@ -29,10 +29,10 @@ describe('AcademicReportView', () => {
     expect(closed).toContain('conclusions are tentative')
     expect(closed).toContain('Download Word')
     expect(closed).toContain('Read here')
-    expect(closed).not.toContain('<h2')
+    expect(closed).not.toContain('Abstract')          // the report text is not on the page until it is opened
     const open = view({ report: ready, open: true })
     expect(open).toContain('Hide report')
-    expect(open).toContain('<h2')
+    expect(open).toContain('<h2')                      // the report's own headings
     expect(open).toContain('Abstract')
   })
 
@@ -45,5 +45,16 @@ describe('AcademicReportView', () => {
   it('shows a previous report with a write-again button only to someone who can write', () => {
     expect(view({ report: ready })).toContain('Write again')
     expect(view({ report: ready, canWrite: false })).not.toContain('Write again')
+  })
+})
+
+describe('AcademicReportView: a failed write', () => {
+  it('shows one line and a collapsed technical block when the validator lists its codes', () => {
+    const html = view({ report: { ...base, status: 'Failed', error: '[BackgroundAsEffect] The background states an effect. [DuplicateSentence] A sentence repeats. (and 6 more)' } })
+    expect(html).toContain('The report didn\u2019t pass automatic checks and wasn\u2019t saved.')
+    expect(html).toContain('Try again')
+    expect(html).toContain('<details')
+    expect(html).not.toContain('<details open')
+    expect(html.indexOf('wasn\u2019t saved')).toBeLessThan(html.indexOf('[BackgroundAsEffect]'))
   })
 })
