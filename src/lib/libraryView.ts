@@ -74,14 +74,17 @@ export function originOptions(docs: ResearchDocument[]): { key: string; label: s
 
 export type ReadFilter = 'read' | 'unread'
 
-export type LibraryFilters = SavedPaperFilters & { origin?: string | null; read?: ReadFilter | null }
+export type LibraryFilters = SavedPaperFilters & { origin?: string | null; read?: ReadFilter | null; folder?: string | null; collection?: string | null }
 
 export const activeLibraryFilterCount = (f: LibraryFilters): number =>
-  activeSavedFilterCount(f) + (f.origin ? 1 : 0) + (f.read ? 1 : 0)
+  activeSavedFilterCount(f) + (f.origin ? 1 : 0) + (f.read ? 1 : 0) + (f.folder ? 1 : 0) + (f.collection ? 1 : 0)
 
-export function matchesLibraryFilters(doc: ResearchDocument, f: LibraryFilters, query: string, isRead: (doc: ResearchDocument) => boolean): boolean {
+/** `members` is the paper ids of the chosen collection (null until they have loaded). */
+export function matchesLibraryFilters(doc: ResearchDocument, f: LibraryFilters, query: string, isRead: (doc: ResearchDocument) => boolean, members: ReadonlySet<string> | null = null): boolean {
   if (f.origin && !matchesOrigin(doc, f.origin)) return false
   if (f.read && (f.read === 'read') !== isRead(doc)) return false
+  if (f.folder && doc.folderId !== f.folder) return false
+  if (f.collection && !members?.has(doc.id)) return false
   return matchesSavedSourceFilter(doc, { ...f, query })
 }
 

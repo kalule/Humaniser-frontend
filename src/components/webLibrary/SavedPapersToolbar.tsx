@@ -61,7 +61,7 @@ function Tick({ on }: { on: boolean }) {
 const toInt = (v: string) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? n : null }
 
 export function SavedPapersToolbar({
-  heading, count, libraryTotal, onOpenFolders, originOptions, density, onDensity, query, onQuery, filters, onFilters, sortKey, sortDir, onSort,
+  heading, count, libraryTotal, onOpenFolders, originOptions, folders, collections, density, onDensity, query, onQuery, filters, onFilters, sortKey, sortDir, onSort,
   viewMode, onViewMode, visibleColumns, onToggleColumn, onExport, exportLabel, onImport,
 }: {
   heading: string
@@ -72,6 +72,8 @@ export function SavedPapersToolbar({
   /** Phones: opens the folders drawer. */
   onOpenFolders: () => void
   originOptions: { key: string; label: string; n: number }[]
+  folders: { id: string; name: string }[]
+  collections: { id: string; name: string }[]
   density: LibraryDensity
   onDensity: (d: LibraryDensity) => void
   query: string
@@ -124,6 +126,20 @@ export function SavedPapersToolbar({
                 <option value="">Read and unread</option>
                 <option value="unread">Unread</option>
                 <option value="read">Read</option>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-slate-700" htmlFor="saved-folder-filter">Folder</label>
+              <Select id="saved-folder-filter" value={filters.folder ?? ''} onChange={e => onFilters({ ...filters, folder: e.target.value || null })}>
+                <option value="">Any folder</option>
+                {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-slate-700" htmlFor="saved-collection-filter">Collection</label>
+              <Select id="saved-collection-filter" value={filters.collection ?? ''} onChange={e => onFilters({ ...filters, collection: e.target.value || null })}>
+                <option value="">Any collection</option>
+                {collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
             </div>
             <button className={cn(menuItem, 'px-0 hover:bg-transparent')} onClick={() => onFilters({ ...filters, withAbstractOnly: !filters.withAbstractOnly })}>
