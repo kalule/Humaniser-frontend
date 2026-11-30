@@ -14,6 +14,8 @@ import { MoveToFolderModal } from '../../components/webLibrary/MoveToFolderModal
 import { BulkActionBar } from '../../components/webLibrary/BulkActionBar'
 import { RowActionBar } from '../../components/webLibrary/RowActionBar'
 import { CiteSelectionModal } from '../../components/webLibrary/SelectionBar'
+import { ActiveFilterChips, activeFilterChips } from '../../components/webLibrary/ActiveFilterChips'
+import { webLibraryApi } from '../../api/webLibrary'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { LibraryReferenceTable } from '../../components/webLibrary/LibraryReferenceTable'
 import { getPrimaryRowActions, getOverflowRowActions, type RowActionHandlers } from '../../components/webLibrary/libraryRowActions'
@@ -51,6 +53,9 @@ function locationHeading(activeLocation: ActiveLocation, folders: { id: string; 
 
 // Shared libraries are not built. The placeholder stays out of the page until they are.
 const GROUP_LIBRARY_ENABLED = false
+
+// Rows drawn at once. A library of hundreds draws this many, then "Show more", so scrolling and typing stay light.
+const PAGE_SIZE = 100
 
 // ── Inner Library Sidebar ──────────────────────────────────────────────────────
 
@@ -397,6 +402,8 @@ export default function WebLibraryPage() {
   const [collectionModalDocIds, setCollectionModalDocIds] = useState<string[]>([])
   const [moveFolderDocs,  setMoveFolderDocs]  = useState<ResearchDocument[]>([])
   const [citeDocs,        setCiteDocs]        = useState<ResearchDocument[]>([])
+  const [collectionMembers, setCollectionMembers] = useState<{ id: string; ids: Set<string> } | null>(null)
+  const [limit, setLimit] = useState(PAGE_SIZE)
   const { prefs, isRead, setRead, dismissDuplicate, setDensity } = useLibraryPrefs()
   const [pendingTrash,    setPendingTrash]    = useState<ResearchDocument | null>(null)
   const [pendingDeleteForever, setPendingDeleteForever] = useState<ResearchDocument | null>(null)
@@ -450,10 +457,25 @@ export default function WebLibraryPage() {
       const q = tagFilter.trim().toLowerCase()
       docs = docs.filter(d => d.tags.some(t => t.toLowerCase().includes(q)))
     }
-    docs = docs.filter(d => matchesLibraryFilters(d, savedFilters, query, isRead))
+    const members = savedFilters.collection && collectionMembers?.id === savedFilters.collection ? collectionMembers.ids : null
+    docs = docs.filter(d => matchesLibraryFilters(d, savedFilters, query, isRead, members))
 
     return sortSavedPapers(docs, sortKey, sortDir)
-  }, [documents, activeLocation, tagFilter, savedFilters, query, sortKey, sortDir, isRead])
+  }, [documents, activeLocation, tagFilter, savedFilters, query, sortKey, sortDir, isRead, collectionMembers])
+
+  // Which papers a collection holds is only known by asking for it.
+  useEffect(() => {
+    const id = savedFilters.collection
+    if (!id) return
+    let live = true
+    void webLibraryApi.getCollectionDetail(id).then(d => { if (live) setCollectionMembers({ id, ids: new Set(d.papers.map(p => p.id)) }) }).catch(() => { if (live) setCollectionMembers({ id, ids: new Set() }) })
+    return () => { live = false }
+  }, [savedFilters.collection])
+
+  // A new view of the list starts again from the first page.
+  const viewKey = `${activeLocation}|${tagFilter}|${query}|${JSON.stringify(savedFilters)}|${sortKey}|${sortDir}`
+  useEffect(() => { setLimit(PAGE_SIZE) }, [viewKey])
+  const shownDocs = filteredDocs.length > limit ? filteredDocs.slice(0, limit) : filteredDocs
 
   // Every number on the page comes from here; nothing below counts papers itself.
   const counts     = useMemo(() => libraryCounts(documents, folders), [documents, folders])
@@ -509,6 +531,8 @@ export default function WebLibraryPage() {
         e.preventDefault()
         const next = stepPaper(filteredDocs.map(d => d.id), openId ?? fromRow ?? null, e.key === 'ArrowDown' ? 1 : -1)
         if (!next) return
+        const at = filteredDocs.findIndex(d => d.id === next)
+        if (at >= limit) setLimit(at + 1)
         if (openId) openPaper(next, true)
         else focusRow(next)
       } else if (e.key === 'Escape') {
@@ -518,7 +542,7 @@ export default function WebLibraryPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [openId, filteredDocs, selectedRows.size, openPaper, focusRow, closePanel])
+  }, [openId, filteredDocs, limit, selectedRows.size, openPaper, focusRow, closePanel])
 
   const toggleRow = (id: string) =>
     setSelectedRows(prev => {
@@ -643,6 +667,8 @@ export default function WebLibraryPage() {
           libraryTotal={isNarrowed ? counts.total : undefined}
           onOpenFolders={() => setFoldersOpen(true)}
           originOptions={originOptions(libraryDocs)}
+          folders={folders}
+          collections={collections}
           density={prefs.density}
           onDensity={setDensity}
           query={query}
@@ -661,11 +687,21 @@ export default function WebLibraryPage() {
           onImport={() => setImportSourcesOpen(true)}
         />
 
+        <ActiveFilterChips
+          chips={activeFilterChips(savedFilters, {
+            origin: key => originOptions(libraryDocs).find(o => o.key === key)?.label ?? key,
+            folder: id => folders.find(f => f.id === id)?.name ?? 'Unknown',
+            collection: id => collections.find(c => c.id === id)?.name ?? 'Unknown',
+          })}
+          onRemove={clear => setSavedFilters(f => ({ ...f, ...clear }))}
+          onClearAll={() => setSavedFilters({})}
+        />
+
         {/* ── Contextual: only while papers are selected ─────────────────────── */}
         {selectedRows.size > 0 && (
           <BulkActionBar
             count={selectedRows.size}
-            allSelectedLabel={allVisibleSelected ? (isNarrowed ? `All ${filteredDocs.length} papers in this filter selected` : `All ${filteredDocs.length} papers selected`) : undefined}
+            allSelectedLabel={allVisibleSelected ? (activeLibraryFilterCount(savedFilters) > 0 || tagFilter.trim() ? `All ${filteredDocs.length} papers in this filter selected` : query.trim() ? `All ${filteredDocs.length} papers in this search selected` : `All ${filteredDocs.length} papers selected`) : undefined}
             onCite={() => setCiteDocs(selectedDocs)}
             onMove={inTrash ? undefined : () => setMoveFolderDocs(selectedDocs)}
             onAddToCollection={inTrash ? undefined : () => setCollectionModalDocIds([...selectedRows])}
@@ -673,7 +709,7 @@ export default function WebLibraryPage() {
             markReadLabel={selectedDocs.every(isRead) ? 'Mark unread' : 'Mark read'}
             onExport={() => exportPapersToCsv(selectedDocs)}
             onTrash={() => setPendingBulkTrash(true)}
-            trashLabel={inTrash ? 'Delete permanently' : 'Remove'}
+            trashLabel={inTrash ? 'Delete permanently' : 'Move to Trash'}
             onClear={() => setSelectedRows(new Set())}
           />
         )}
@@ -716,7 +752,7 @@ export default function WebLibraryPage() {
             </div>
           ) : viewMode === 'reference' ? (
             <LibraryReferenceTable
-              docs={filteredDocs}
+              docs={shownDocs}
               selectedRows={selectedRows}
               onToggleRow={toggleRow}
               onToggleAll={toggleAllRows}
@@ -769,7 +805,7 @@ export default function WebLibraryPage() {
               </thead>
 
               <tbody>
-                {filteredDocs.map(doc => (
+                {shownDocs.map(doc => (
                   <tr
                     key={doc.id}
                     {...rowProps(doc)}
@@ -808,6 +844,12 @@ export default function WebLibraryPage() {
                 ))}
               </tbody>
             </table>
+          )}
+          {hasLoaded && filteredDocs.length > shownDocs.length && (
+            <div className="flex items-center justify-center gap-3 border-t border-slate-100 py-3 text-[13px] text-slate-600">
+              <span>Showing {shownDocs.length} of {filteredDocs.length}</span>
+              <button onClick={() => setLimit(l => l + PAGE_SIZE)} className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">Show {Math.min(PAGE_SIZE, filteredDocs.length - shownDocs.length)} more</button>
+            </div>
           )}
         </div>
       </div>
@@ -873,9 +915,9 @@ export default function WebLibraryPage() {
       <AnimatePresence>
         {pendingTrash && (
           <ConfirmActionModal
-            title={`Remove "${pendingTrash.title}"?`}
+            title={`Move "${pendingTrash.title}" to Trash?`}
             message="It will be hidden from your library but not deleted — restore it from Trash at any time."
-            confirmLabel="Remove"
+            confirmLabel="Move to Trash"
             tone="reversible"
             onClose={() => setPendingTrash(null)}
             onConfirm={async () => { await trashDocument(pendingTrash.id); setPendingTrash(null) }}
@@ -898,9 +940,9 @@ export default function WebLibraryPage() {
           <ConfirmActionModal
             title={inTrash
               ? `Delete ${selectedRows.size} paper${selectedRows.size === 1 ? '' : 's'} permanently?`
-              : `Remove ${selectedRows.size} paper${selectedRows.size === 1 ? '' : 's'}?`}
+              : `Move ${selectedRows.size} paper${selectedRows.size === 1 ? '' : 's'} to Trash?`}
             message={inTrash ? 'This cannot be undone.' : "They'll be hidden from your library but not deleted — restore them from Trash at any time."}
-            confirmLabel={inTrash ? 'Delete permanently' : 'Remove'}
+            confirmLabel={inTrash ? 'Delete permanently' : 'Move to Trash'}
             tone={inTrash ? undefined : 'reversible'}
             onClose={() => setPendingBulkTrash(false)}
             onConfirm={async () => {

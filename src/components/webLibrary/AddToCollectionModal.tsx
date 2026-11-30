@@ -60,7 +60,9 @@ export function AddToCollectionModal({
 
   const handleCreate = async () => {
     if (!newName.trim()) return
-    const collection = await createCollection(newName.trim())
+    // A name already in use picks that collection instead of making a second one.
+    const same = collections.find(c => c.name.trim().toLowerCase() === newName.trim().toLowerCase())
+    const collection = same ?? await createCollection(newName.trim())
     setNewName(''); setCreating(false)
     void toggle(collection.id)
   }

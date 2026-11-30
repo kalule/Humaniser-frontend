@@ -104,7 +104,7 @@ export function getOverflowRowActions(doc: ResearchDocument, handlers: RowAction
       actions.push({ key: 'delete-forever', icon: <XCircle size={14} />, label: 'Delete permanently', disabled: false, onClick: () => handlers.onDeleteForever!(doc) })
     }
   } else {
-    actions.push({ key: 'trash', icon: <Trash2 size={14} />, label: 'Remove', disabled: false, onClick: () => handlers.onTrash(doc) })
+    actions.push({ key: 'trash', icon: <Trash2 size={14} />, label: 'Move to Trash', disabled: false, onClick: () => handlers.onTrash(doc) })
   }
 
   if (handlers.onRemoveFromCollection) {

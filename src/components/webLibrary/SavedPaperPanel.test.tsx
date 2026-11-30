@@ -38,7 +38,7 @@ describe('SavedPaperPanel', () => {
     expect(html).toContain('Through an in-depth examination')
     expect(html).toContain('Literature Search')
     expect(html).toContain('Chapter 2')
-    for (const action of ['Cite', 'Add to collection', 'Move to folder', 'Full record', 'Remove']) expect(html).toContain(action)
+    for (const action of ['Cite', 'Add to collection', 'Move to folder', 'Full record', 'Move to Trash']) expect(html).toContain(action)
     expect(html).toContain('aria-label="Previous paper"')
     expect(html).toContain('aria-label="Close paper details"')
   })
@@ -90,7 +90,7 @@ describe('BulkActionBar', () => {
     expect(html).toContain('4 selected')
     expect(html).toContain('Add to collection')
     expect(html).toContain('Export')
-    expect(html).toContain('Remove')
+    expect(html).toContain('Move to Trash')
     expect(html).toContain('aria-label="Clear selection"')
   })
 

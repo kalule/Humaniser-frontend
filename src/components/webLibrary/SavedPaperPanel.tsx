@@ -109,7 +109,7 @@ export function SavedPaperPanel({ doc, position, total, folderName, inTrash, han
               {handlers.onDeleteForever && <button onClick={() => handlers.onDeleteForever!(doc)} className={cn(actionBtn, 'text-red-600 hover:bg-red-50')}><XCircle size={13} /> Delete permanently</button>}
             </>
           ) : (
-            <button onClick={() => handlers.onTrash(doc)} className={cn(actionBtn, 'text-red-600 hover:bg-red-50')}><Trash2 size={13} /> Remove</button>
+            <button onClick={() => handlers.onTrash(doc)} className={cn(actionBtn, 'text-red-600 hover:bg-red-50')}><Trash2 size={13} /> Move to Trash</button>
           )}
         </footer>
       </aside>

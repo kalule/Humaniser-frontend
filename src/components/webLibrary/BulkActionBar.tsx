@@ -4,7 +4,7 @@ const button = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] t
 
 /** Sits above the list while papers are selected: how many, then what can be done to all of them. */
 export function BulkActionBar({
-  count, allSelectedLabel, onCite, onMove, onAddToCollection, onMarkRead, markReadLabel = 'Mark read', onExport, onTrash, onClear, trashLabel = 'Remove',
+  count, allSelectedLabel, onCite, onMove, onAddToCollection, onExport, onMarkRead, markReadLabel = 'Mark read', onTrash, onClear, trashLabel = 'Move to Trash',
 }: {
   count: number
   /** Said when the selection is the whole filtered list, e.g. "All 34 papers in this filter selected". */
@@ -28,14 +28,14 @@ export function BulkActionBar({
       </span>
       <div className="flex flex-wrap items-center gap-1">
         {onCite && <button onClick={onCite} className={button}><Quote size={13} aria-hidden /> Cite</button>}
-        {onMove && <button onClick={onMove} className={button}><FolderInput size={13} aria-hidden /> Move</button>}
+        {onMove && <button onClick={onMove} className={button}><FolderInput size={13} aria-hidden /> Move to folder</button>}
         {onAddToCollection && <button onClick={onAddToCollection} className={button}><FolderPlus size={13} aria-hidden /> Add to collection</button>}
+        <button onClick={onExport} className={button}><Download size={13} aria-hidden /> Export</button>
         {onMarkRead && (
           <button onClick={onMarkRead} className={button}>
             {markReadLabel === 'Mark unread' ? <EyeOff size={13} aria-hidden /> : <Eye size={13} aria-hidden />} {markReadLabel}
           </button>
         )}
-        <button onClick={onExport} className={button}><Download size={13} aria-hidden /> Export</button>
         <button onClick={onTrash} className={`${button} text-red-700`}><Trash2 size={13} aria-hidden /> {trashLabel}</button>
       </div>
       <div className="flex-1" />

@@ -16,13 +16,16 @@ Branch `feat/research-library-ux`. Route `/app/web-library`. Frontend only.
 
 - **One word, one count.** "Papers" everywhere. Tab is "Saved papers" with no count. List header is `Papers · 483` (`Papers · 34 of 483` while a search or filter narrows it). "All papers" carries no count; each folder and Trash do. All numbers come from `libraryCounts` in `lib/libraryView.ts`; the tab bar no longer counts anything.
 - **Rows.** Default chips gone. A chip appears only for a non-default type (Preprint, Book Chapter, ...) or "No abstract", and not when it is the same for every paper in the list. Origin is muted text on the meta line (`Deep Research · leadership styles · 30 Nov`, `Literature Search · 12 Oct`, `Imported`); clicking it sets the Origin filter. Unread papers have a dot and a medium-weight title. Text column capped at 900px.
-- **Row actions.** Open and Cite on hover/focus on desktop; the ⋮ menu is always visible. On touch, Open and Cite move into the menu. Menu: Move to folder, Add to collection, Mark as read/unread, Download, Details, Remove.
+- **Row actions.** Open and Cite on hover/focus on desktop; the ⋮ menu is always visible. On touch, Open and Cite move into the menu. Menu: Move to folder, Add to collection, Mark as read/unread, Download, Details, Move to Trash.
 - **Read state.** Opening a paper marks it read. Mark read/unread per row and in bulk. Stored per user in this browser (see gaps). Papers added before the feature's first use count as read, so a library of 483 does not open as 483 unread.
 - **View.** `Rows: Compact | With abstracts` in the View menu, remembered per user.
-- **Filters.** Origin first, then Read state, Has an abstract, Has a DOI, Year, Type. Bottom sheet on phones.
+- **Filters.** Origin, Read state, Folder, Collection, then Has an abstract, Has a DOI, Year, Type. Active filters show as removable chips under the toolbar with Clear all. Bottom sheet on phones. The Collection filter asks the server for that collection's papers when chosen.
+- **Selection.** Ticking a checkbox only selects (the drawer opens from the row body or Enter). Select-all says `All 36 papers in this search selected`, `... in this filter selected`, or `All 483 papers selected`.
+- **Performance.** The list was not virtualised: every row (each with its own cite popover) was drawn at once. It now draws 100 rows and offers "Show 100 more"; select-all still covers the whole filtered list and arrow-key navigation extends the list as needed. Covered by a 250-paper test. **No browser performance profile (long-task) was captured**, so the "no task over 100ms" target is unverified.
+- **Collections.** Creating a collection with a name already in use (Add to collection and Save dialogs) picks the existing one instead of making a second; the Collections page already checked names.
 - **Organisation.** Left tree titled "Folders" with an info button: "Folders hold papers. Collections group them across folders." The permanent blurb is gone. The Collections tab stays: it has its own view (cards and a detail page), and adding a paper to several collections already works (`AddToCollectionModal`), so many-to-many is the existing behaviour.
 - **Dead ends.** "Group library: Not available yet" is behind `GROUP_LIBRARY_ENABLED = false`. The Find Papers tab is gone (Literature Search is in the sidebar; the empty library still has a single "Find papers" button). Folders open in a drawer on phones.
-- **Bulk bar.** `N selected` with Cite, Move, Add to collection, Mark read/unread, Export, Remove. When the selection is the whole list it says `All 34 papers in this filter selected` (or `All 483 papers selected` with no filter). Bulk Cite reuses the Literature Search cite dialog (one reference list, copy, .txt, BibTeX, RIS).
+- **Bulk bar.** `N selected` with Cite, Move to folder, Add to collection, Export, Mark read/unread, Move to Trash. When the selection is the whole list it says `All 34 papers in this filter selected` (or `All 483 papers selected` with no filter). Bulk Cite reuses the Literature Search cite dialog (one reference list, copy, .txt, BibTeX, RIS).
 - **Duplicates.** A later paper that shares a DOI or normalised title with an earlier one shows "Possible duplicate" with Keep both / Remove this copy.
 - **Deep Research.** The More menu now says what it saves: `Save cited papers (12)` and `Save all accepted papers (42)` (the second only when it differs). Both numbers come from `savePlan` in `lib/deepResearchCounts.ts`, the same module as the page's other counts, and they are what the actions actually save (sources already in the references are left out). Toast: `12 saved, 3 already in your references.` It says "references" because that is where the action saves.
 
@@ -32,10 +35,10 @@ Branch `feat/research-library-ux`. Route `/app/web-library`. Frontend only.
 2. **Saving a Deep Research source into the Research Library**, with the session id/title as origin. Today there is only `add-to-project`.
 3. **Read state** is in `localStorage` under `web-library-prefs:<userId>`. It does not follow the user to another browser. Needs a per-user, per-paper read flag.
 4. **Retraction flag** on saved papers. The "Retracted" chip is not built.
-5. **Reliable full-text flag.** The "Full text" / "Abstract only" chips are not built; "No abstract" is shown instead.
-6. **Collection membership per paper** on the library list. The Collection filter is not in the Filters panel (membership is only known inside a collection). Folder is selected in the left tree, not repeated in the panel.
+5. **Reliable full-text flag.** The "Full text" chip and the Full text filter are not built; "No abstract" is shown instead.
+6. **Collection membership per paper** on the library list. The Collection filter works by fetching the chosen collection; the Collections cards cannot show origin ("from Deep Research") until origin exists.
 7. **Merge for duplicates.** Detection works client-side; there is no merge endpoint, so the actions are Keep both / Remove this copy.
-8. **Test folders.** "Testing" and "Testing 1" must be deleted from the dev database. Not done here (not a frontend change).
+8. **Test data.** Folders "Testing" / "Testing 1" and collections "test" / "unemployemnt" must be deleted from the dev database. Not done here (not a frontend change).
 
 ## Not done
 
