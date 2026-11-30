@@ -332,6 +332,30 @@ export const systematicReviewApi = {
       `/api/v1/systematicreview/${id}/extraction-variables/suggest-outcomes`,
     )),
 
+  addExtractionVariables: async (
+    id: string, variables: import('../types/systematicReview').ExtractionVariableDraft[]
+  ): Promise<import('../types/systematicReview').ExtractionVariable[]> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').ExtractionVariable[]>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/batch`, { variables },
+    )),
+
+  updateExtractionVariable: async (
+    id: string, variableId: string, patch: { name?: string; description?: string; isOutcome?: boolean }
+  ): Promise<import('../types/systematicReview').ExtractionVariable> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').ExtractionVariable>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/${variableId}`, patch,
+    )),
+
+  reorderExtractionVariables: async (id: string, variableIds: string[]): Promise<import('../types/systematicReview').ExtractionVariable[]> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').ExtractionVariable[]>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/order`, { variableIds },
+    )),
+
+  getExtractionVariableImpact: async (id: string, variableId: string): Promise<import('../types/systematicReview').ExtractionVariableImpact> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').ExtractionVariableImpact>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/${variableId}/impact`,
+    )),
+
   deleteExtractionVariable: async (id: string, variableId: string): Promise<void> => {
     await client.delete(`/api/v1/systematicreview/${id}/extraction-variables/${variableId}`)
   },
@@ -364,20 +388,29 @@ export const systematicReviewApi = {
       `/api/v1/systematicreview/${id}/extraction/run-status`,
     )),
 
-  rerunExtractionForPaper: async (id: string, paperId: string): Promise<import('../types/systematicReview').ExtractionRecord> =>
+  stopExtraction: async (id: string): Promise<void> => {
+    await client.post(`/api/v1/systematicreview/${id}/extraction/stop`)
+  },
+
+  rerunExtractionForPaper: async (id: string, paperId: string, keepEdits = true): Promise<import('../types/systematicReview').ExtractionRecord> =>
     unwrap(await client.post<Wrap<import('../types/systematicReview').ExtractionRecord>>(
-      `/api/v1/systematicreview/${id}/papers/${paperId}/extraction/rerun`,
+      `/api/v1/systematicreview/${id}/papers/${paperId}/extraction/rerun`, { keepEdits },
     )),
 
   updateExtractedValue: async (
-    id: string, valueId: string, value: string | null
+    id: string, valueId: string, update: string | null | import('../types/systematicReview').ExtractedValueUpdate
   ): Promise<import('../types/systematicReview').ExtractedValueItem> =>
     unwrap(await client.put<Wrap<import('../types/systematicReview').ExtractedValueItem>>(
-      `/api/v1/systematicreview/${id}/extraction/values/${valueId}`, { value },
+      `/api/v1/systematicreview/${id}/extraction/values/${valueId}`,
+      update !== null && typeof update === 'object' ? update : { value: update },
     )),
 
   skipExtraction: async (id: string): Promise<void> => {
     await client.post(`/api/v1/systematicreview/${id}/extraction/skip`)
+  },
+
+  setExtractionSkipped: async (id: string, skipped: boolean): Promise<void> => {
+    await client.put(`/api/v1/systematicreview/${id}/extraction/skip`, { skipped })
   },
 
   // ── Risk of Bias Assessment step ─────────────────────────────────────────────

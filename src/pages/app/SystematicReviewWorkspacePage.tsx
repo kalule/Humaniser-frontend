@@ -7,7 +7,7 @@ import { PIPELINE_STEPS, isStepId, nextBlockedReason, stepState, type StepId } f
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
 import type { SystematicReviewDetail } from '../../types/systematicReview'
 import PrismaView from '../../components/prisma/PrismaView'
-import ExtractionStep from './ExtractionStep'
+import { ExtractionStep } from '../../components/systematicReview/extraction/ExtractionStep'
 import { ChainingStep } from '../../components/systematicReview/chaining/ChainingStep'
 import { computeStepStaleness } from '../../lib/reviewStaleness'
 import RiskOfBiasStep from './RiskOfBiasStep'
@@ -236,7 +236,9 @@ export default function SystematicReviewWorkspacePage() {
                 {currentStepId === 'snowball' && (
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><ChainingStep detail={detail} onGoToStep={goToStep} /></div>
                 )}
-                {currentStepId === 'extraction' && <ExtractionStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
+                {currentStepId === 'extraction' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><ExtractionStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
                 {currentStepId === 'risk-of-bias' && <RiskOfBiasSection reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
                 {currentStepId === 'evidence-grading' && <EvidenceGradingStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
                 {currentStepId === 'write-slr' && <WriteSlrStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
@@ -264,6 +266,8 @@ export default function SystematicReviewWorkspacePage() {
                 // Next is unavailable while records are undecided, so the screening controls hold the one purple button.
                 // Records the search added are waiting at screening, so the step's own "Screen the new records" holds the one purple button.
                 || (currentStepId === 'snowball' && computeStepStaleness(detail).screeningPending > 0)
+                // Values the model could not back with a quote wait for the student: opening them is the step's one purple action.
+                || (currentStepId === 'extraction' && (detail.extractionSummary?.toCheck ?? 0) > 0)
                 || ((currentStepId === 'screening-ta' || currentStepId === 'screening-ft') && blocked !== null) ? 'secondary' : 'primary'}
               onPrimary={() => (nextStep ? goToStep(nextStep.id) : navigate('/app/systematic-review'))}
             />

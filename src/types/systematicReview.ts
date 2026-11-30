@@ -403,6 +403,8 @@ export interface ExtractionVariable {
   isOutcome:    boolean
   sortOrder:    number
   createdAt:    string
+  /** What to read and how to write it (unit, format). Sent to the model with the name. */
+  description?: string | null
 }
 
 export type ExtractionSourceType = 'Abstract' | 'FullText'
@@ -417,6 +419,14 @@ export interface ExtractedValueItem {
   attempted:        boolean
   aiModel?:         string | null
   promptVersion?:   string | null
+  /** The model read the text and the variable is not in it. */
+  notReported?:     boolean
+  /** Whether the quote was found in the text that was read. Null when there is no quote. */
+  quoteVerified?:   boolean | null
+  /** When the reviewer confirmed or edited this value. */
+  checkedAt?:       string | null
+  /** What the model first read, kept when the reviewer edits the value. */
+  aiValue?:         string | null
 }
 
 export interface ExtractionRecord {
@@ -452,6 +462,16 @@ export interface ExtractionSummary {
   // decision made yet): these have one, and it resolves to nothing readable, so no re-run can
   // ever extract them. Counted separately so the step can name the problem instead of waiting.
   noUsableText: number
+  /** Studies with readable text that still have a value the model has not tried: what a run would read. */
+  readyToRun?:   number
+  /** Values whose quote was not found in the text and that the reviewer has not checked. */
+  toCheck?:      number
+  checked?:      number
+  valuesTotal?:  number
+  edited?:       number
+  fromFullText?: number
+  fromAbstract?: number
+  aiModel?:      string | null
 }
 
 export type ExtractionFilter = 'all' | 'needsPdf' | 'abstractOnly'
@@ -464,12 +484,34 @@ export interface PaginatedExtraction {
   summary:  ExtractionSummary
 }
 
+export interface ExtractionFailure { paperId: string; title: string; reason: string }
+
+/** What the last run did. Kept until the next run writes its own. */
+export interface ExtractionRunResult {
+  attempted: number
+  extracted: number
+  failed:    ExtractionFailure[]
+  noText:    number
+  cancelled: boolean
+  ranAt:     string | null
+  truncated: number
+}
+
 export interface ExtractionRunStatus {
   isRunning: boolean
   done:      number
   total:     number
   skipped:   number
+  result?:   ExtractionRunResult | null
+  error?:    string | null
 }
+
+export interface ExtractionVariableImpact { values: number; edited: number; gradeAssessments: number; effectData: number }
+
+export interface ExtractionVariableDraft { name: string; isAiSuggested?: boolean; isOutcome?: boolean; description?: string | null }
+
+/** Edit a value (value), confirm it as read (confirm), or put back what the model read (restoreAi). */
+export interface ExtractedValueUpdate { value?: string | null; confirm?: boolean; restoreAi?: boolean }
 
 // ── Risk of Bias Assessment step ─────────────────────────────────────────────
 // One rating per (ImportedPaper × fixed RoB 2 domain) — mirrors ScreeningDecision/verdict shape,

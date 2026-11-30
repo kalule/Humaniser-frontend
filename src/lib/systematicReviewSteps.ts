@@ -1,4 +1,5 @@
 import type { SystematicReviewDetail } from '../types/systematicReview'
+import { stepCount } from './extractionAids'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
 import { validateQuery, volumeEstimate } from './searchQuery'
@@ -129,7 +130,7 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       const s = d.extractionSummary
       if (!s) return { state: 'not-started', count: '0 extracted' }
       const done = s.total > 0 && s.extracted + s.noUsableText >= s.total
-      return { state: done ? 'complete' : s.extracted > 0 ? 'in-progress' : 'not-started', count: `${s.extracted} extracted` }
+      return { state: done ? 'complete' : s.extracted > 0 ? 'in-progress' : 'not-started', count: stepCount(s) }
     }
     case 'risk-of-bias': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')

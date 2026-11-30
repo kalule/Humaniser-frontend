@@ -117,3 +117,29 @@ describe('Citation chaining (optional)', () => {
     expect(stepState('snowball', chain({ snowballSkipped: false })).state).toBe('not-started')
   })
 })
+
+describe('Data extraction', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const summary = (over: Record<string, unknown> = {}) => ({ total: 3, extracted: 3, needsPdf: 0, abstractOnly: 0, noUsableText: 0, ...over }) as never
+
+  it('is locked until full text screening has produced included studies', () => {
+    expect(stepState('extraction', makeDetail({})).state).toBe('locked')
+  })
+
+  it('says how many studies are extracted and how many values still need a look', () => {
+    expect(stepState('extraction', base({ extractionSummary: summary({ extracted: 2 }) }))).toEqual({ state: 'in-progress', count: '2 extracted' })
+    expect(stepState('extraction', base({ extractionSummary: summary({ toCheck: 4 }) }))).toEqual({ state: 'complete', count: '3 extracted · 4 to check' })
+  })
+
+  it('does not hold the step open for values to check, or for studies with no text', () => {
+    const d = base({ extractionVariables: [{ id: 'v' }], extractionSummary: summary({ extracted: 2, noUsableText: 1, toCheck: 3 }) })
+    expect(nextBlockedReason('extraction', d)).toBeNull()
+  })
+
+  it('is complete and unblocked once skipped', () => {
+    expect(stepState('extraction', base({ extractionSkipped: true }))).toEqual({ state: 'complete', count: 'Skipped' })
+    expect(nextBlockedReason('extraction', base({ extractionSkipped: true, extractionVariables: [{ id: 'v' }] }))).toBeNull()
+  })
+})
