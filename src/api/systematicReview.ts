@@ -443,6 +443,42 @@ export const systematicReviewApi = {
       `/api/v1/systematicreview/${id}/risk-of-bias/ratings/${ratingId}`, { rating },
     )),
 
+  // ── Risk of bias, both tools (one set of endpoints; the review's tool says which) ──
+
+  getAppraisalRecords: async (
+    id: string, params?: { search?: string; filter?: 'all' | 'toCheck' | 'pending'; page?: number; pageSize?: number }
+  ): Promise<import('../types/systematicReview').PaginatedAppraisal> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').PaginatedAppraisal>>(`/api/v1/systematicreview/${id}/appraisal/records`, { params })),
+
+  runAppraisal: async (id: string): Promise<{ jobId: string }> =>
+    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/appraisal/run`)),
+
+  getAppraisalStatus: async (id: string): Promise<import('../types/systematicReview').AppraisalRunStatus> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').AppraisalRunStatus>>(`/api/v1/systematicreview/${id}/appraisal/status`)),
+
+  stopAppraisal: async (id: string): Promise<void> => {
+    await client.post(`/api/v1/systematicreview/${id}/appraisal/stop`)
+  },
+
+  rerunAppraisalForPaper: async (id: string, paperId: string, keepEdits = true): Promise<import('../types/systematicReview').AppraisalRecord> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').AppraisalRecord>>(
+      `/api/v1/systematicreview/${id}/appraisal/papers/${paperId}/rerun`, { keepEdits })),
+
+  updateAppraisalRating: async (
+    id: string, ratingId: string, update: import('../types/systematicReview').AppraisalRatingUpdate
+  ): Promise<import('../types/systematicReview').AppraisalRating> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').AppraisalRating>>(`/api/v1/systematicreview/${id}/appraisal/ratings/${ratingId}`, update)),
+
+  setAppraisalSkipped: async (id: string, skipped: boolean): Promise<void> => {
+    await client.put(`/api/v1/systematicreview/${id}/appraisal/skip`, { skipped })
+  },
+
+  getAppraisalClearImpact: async (id: string): Promise<import('../types/systematicReview').AppraisalClearImpact> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').AppraisalClearImpact>>(`/api/v1/systematicreview/${id}/appraisal/clear-impact`)),
+
+  clearAppraisal: async (id: string): Promise<import('../types/systematicReview').AppraisalClearImpact> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').AppraisalClearImpact>>(`/api/v1/systematicreview/${id}/appraisal/clear`)),
+
   skipRiskOfBias: async (id: string): Promise<void> => {
     await client.post(`/api/v1/systematicreview/${id}/risk-of-bias/skip`)
   },

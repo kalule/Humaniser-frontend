@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import toast from 'react-hot-toast'
 import { GitFork, Loader2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { PIPELINE_STEPS, isStepId, nextBlockedReason, stepState, type StepId } from '../../lib/systematicReviewSteps'
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
-import type { SystematicReviewDetail } from '../../types/systematicReview'
 import PrismaView from '../../components/prisma/PrismaView'
 import { ExtractionStep } from '../../components/systematicReview/extraction/ExtractionStep'
 import { ChainingStep } from '../../components/systematicReview/chaining/ChainingStep'
 import { computeStepStaleness } from '../../lib/reviewStaleness'
-import RiskOfBiasStep from './RiskOfBiasStep'
-import RobinsIStep from './RobinsIStep'
+import { AppraisalStep } from '../../components/systematicReview/appraisal/AppraisalStep'
 import EvidenceGradingStep from './EvidenceGradingStep'
 import WriteSlrStep from './WriteSlrStep'
 import ReviewSummaryBar from './ReviewSummaryBar'
@@ -26,71 +23,6 @@ import { DedupStep } from '../../components/systematicReview/dedup/DedupStep'
 import { TitleAbstractStep } from '../../components/systematicReview/screening/TitleAbstractStep'
 import { FullTextStep } from '../../components/systematicReview/fullText/FullTextStep'
 import { SaveTrackerProvider, useSaveTrackerState } from '../../components/systematicReview/saveTracker'
-
-// ── Risk of Bias tool selector + step switch ───────────────────────────────
-// RoB 2 is the default for every review (unchanged behavior). ROBINS-I is an opt-in alternative
-// for non-randomized/observational studies — see RiskOfBiasTool's backend doc comment. Switching
-// is blocked server-side once any assessment has started, so this UI doesn't need to precompute
-// that itself; it just surfaces whatever error the API returns.
-
-function RiskOfBiasSection({ reviewId, detail, onSaved }: {
-  reviewId: string
-  detail:   SystematicReviewDetail
-  onSaved:  () => void
-}) {
-  const setRiskOfBiasTool = useSystematicReviewStore(s => s.setRiskOfBiasTool)
-  const [switching, setSwitching] = useState(false)
-
-  const handleSwitch = async (tool: 'RobTwo' | 'RobinsI') => {
-    if (tool === detail.riskOfBiasTool) return
-    setSwitching(true)
-    try {
-      await setRiskOfBiasTool(reviewId, tool)
-    } catch {
-      toast.error("Can't switch tools once assessment has started for this review.")
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0 px-6 pt-4 flex items-center gap-2">
-        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Quality appraisal tool</span>
-        <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-0.5">
-          <button
-            onClick={() => handleSwitch('RobTwo')}
-            disabled={switching}
-            className={cn(
-              'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
-              detail.riskOfBiasTool === 'RobTwo' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700',
-            )}
-          >
-            Cochrane RoB 2 (RCTs)
-          </button>
-          <button
-            onClick={() => handleSwitch('RobinsI')}
-            disabled={switching}
-            className={cn(
-              'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
-              detail.riskOfBiasTool === 'RobinsI' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700',
-            )}
-          >
-            ROBINS-I (non-randomized)
-          </button>
-        </div>
-      </div>
-      {detail.riskOfBiasToolNote && (
-        <p className="px-6 pt-2 text-[11px] text-slate-500 leading-relaxed">{detail.riskOfBiasToolNote}</p>
-      )}
-      <div className="flex-1 min-h-0">
-        {detail.riskOfBiasTool === 'RobinsI'
-          ? <RobinsIStep reviewId={reviewId} detail={detail} onSaved={onSaved} />
-          : <RiskOfBiasStep reviewId={reviewId} detail={detail} onSaved={onSaved} />}
-      </div>
-    </div>
-  )
-}
 
 // ── Main page ────────────────────────────────────────────────────────────────
 // Shell shared with Literature Review: the step list on the left (StudioStepRail, with an explicit state per step), the step in
@@ -239,7 +171,9 @@ export default function SystematicReviewWorkspacePage() {
                 {currentStepId === 'extraction' && (
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><ExtractionStep detail={detail} onGoToStep={goToStep} /></div>
                 )}
-                {currentStepId === 'risk-of-bias' && <RiskOfBiasSection reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
+                {currentStepId === 'risk-of-bias' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><AppraisalStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
                 {currentStepId === 'evidence-grading' && <EvidenceGradingStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
                 {currentStepId === 'write-slr' && <WriteSlrStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
               </div>
@@ -268,6 +202,8 @@ export default function SystematicReviewWorkspacePage() {
                 || (currentStepId === 'snowball' && computeStepStaleness(detail).screeningPending > 0)
                 // Values the model could not back with a quote wait for the student: opening them is the step's one purple action.
                 || (currentStepId === 'extraction' && (detail.extractionSummary?.toCheck ?? 0) > 0)
+                // Ratings with no supporting quote wait for the student: opening them is the step's one purple action.
+                || (currentStepId === 'risk-of-bias' && (detail.appraisalSummary?.toCheck ?? 0) > 0)
                 || ((currentStepId === 'screening-ta' || currentStepId === 'screening-ft') && blocked !== null) ? 'secondary' : 'primary'}
               onPrimary={() => (nextStep ? goToStep(nextStep.id) : navigate('/app/systematic-review'))}
             />

@@ -143,3 +143,36 @@ describe('Data extraction', () => {
     expect(nextBlockedReason('extraction', base({ extractionSkipped: true, extractionVariables: [{ id: 'v' }] }))).toBeNull()
   })
 })
+
+describe('Risk of bias (both tools)', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const rob2 = (over: Record<string, unknown> = {}) => ({ total: 3, pending: 3, low: 0, someConcerns: 0, high: 0, needsPdf: 0, abstractOnly: 0, noUsableText: 0, ...over }) as never
+  const appraisal = (over: Record<string, unknown> = {}) => ({
+    tool: 'RobinsI', total: 3, pending: 0, assessed: 3, levels: {}, needsPdf: 0, abstractOnly: 0, noUsableText: 0, readyToRun: 0, toCheck: 0, checked: 0,
+    edited: 0, ratingsTotal: 21, fromFullText: 0, fromAbstract: 3, aiModel: null, ...over,
+  }) as never
+
+  it('lets a ROBINS-I review finish: the tool in use is what counts, not the untouched RoB 2 table', () => {
+    const d = base({ riskOfBiasTool: 'RobinsI', riskOfBiasSummary: rob2(), appraisalSummary: appraisal() })
+    expect(stepState('risk-of-bias', d)).toEqual({ state: 'complete', count: '3 assessed' })
+    expect(nextBlockedReason('risk-of-bias', d)).toBeNull()
+  })
+
+  it('still blocks a review with studies left to assess, and says how many ratings need a look', () => {
+    const d = base({ appraisalSummary: appraisal({ pending: 1, assessed: 2, toCheck: 4 }) })
+    expect(stepState('risk-of-bias', d)).toEqual({ state: 'in-progress', count: '2 assessed · 4 to check' })
+    expect(nextBlockedReason('risk-of-bias', d)).toBe('Finish assessing the included studies to continue.')
+  })
+
+  it('does not hold the step open for studies with no text, and is unblocked once skipped', () => {
+    expect(nextBlockedReason('risk-of-bias', base({ appraisalSummary: appraisal({ pending: 1, assessed: 2, noUsableText: 1 }) }))).toBeNull()
+    expect(stepState('risk-of-bias', base({ riskOfBiasSkipped: true }))).toEqual({ state: 'complete', count: 'Skipped' })
+    expect(nextBlockedReason('risk-of-bias', base({ riskOfBiasSkipped: true, appraisalSummary: appraisal({ pending: 3, assessed: 0 }) }))).toBeNull()
+  })
+
+  it('falls back to the RoB 2 counts when the server has not sent the tool-aware ones', () => {
+    expect(stepState('risk-of-bias', base({ riskOfBiasSummary: rob2({ pending: 1, low: 2 }) }))).toEqual({ state: 'in-progress', count: '2 assessed' })
+  })
+})

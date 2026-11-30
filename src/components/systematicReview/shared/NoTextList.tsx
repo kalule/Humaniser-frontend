@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { systematicReviewApi } from '../../../api/systematicReview'
-import type { ExtractionRecord, ExtractionSummary } from '../../../types/systematicReview'
+import type { ExtractionRecord } from '../../../types/systematicReview'
 import { Notice } from '../../literatureReview/ui'
 import { btn } from '../../literatureReview/styles'
 
@@ -14,7 +14,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  */
 export function NoTextList({ reviewId, summary, refreshKey, onChanged }: {
   reviewId: string
-  summary: ExtractionSummary
+  /** Counts from the step's own summary; extraction and risk of bias read the same included studies. */
+  summary: { needsPdf: number; noUsableText: number }
   refreshKey: number
   onChanged: () => void
 }) {

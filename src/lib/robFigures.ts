@@ -190,6 +190,16 @@ export function buildRobinsIFigureData(records: RobinsIRecord[]): RobFigureData 
   return buildFigure(records, ROBINS_I_DOMAINS, mapRobinsIRating, 'ROBINS-I', ROBINS_I_LEVEL_LABELS)
 }
 
+/** The figure for whichever tool the review uses, from the step's records (ratings named by level and domain key). */
+export function buildAppraisalFigureData(
+  tool: 'RobTwo' | 'RobinsI',
+  records: { paperId: string; title: string; authors: string; publicationDate: string; overall: string; ratings: { domain: string; rating: string }[] }[],
+): RobFigureData {
+  return tool === 'RobinsI'
+    ? buildRobinsIFigureData(records as unknown as RobinsIRecord[])
+    : buildRob2FigureData(records as unknown as RiskOfBiasRecord[])
+}
+
 /** True when at least one record has any non-pending judgement. */
 export function hasAnyRating(records: { overall: string; ratings: { rating: string }[] }[]): boolean {
   return records.some(r => r.overall !== 'Pending' || r.ratings.some(x => x.rating !== 'Pending'))

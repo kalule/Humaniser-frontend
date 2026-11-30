@@ -1,5 +1,6 @@
 import type { SystematicReviewDetail } from '../types/systematicReview'
 import { stepCount } from './extractionAids'
+import { stepCount as appraisalStepCount } from './appraisalAids'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
 import { validateQuery, volumeEstimate } from './searchQuery'
@@ -135,10 +136,12 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
     case 'risk-of-bias': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
       if (d.riskOfBiasSkipped) return { state: 'complete', count: 'Skipped' }
-      const s = d.riskOfBiasSummary
+      // The counts for the tool the review uses. riskOfBiasSummary is the RoB 2 table only, so a ROBINS-I review never finished on it.
+      const s = d.appraisalSummary ?? d.riskOfBiasSummary
       if (!s) return { state: 'not-started', count: '0 assessed' }
       const assessed = s.total - s.pending
-      return { state: s.pending <= s.noUsableText ? 'complete' : assessed > 0 ? 'in-progress' : 'not-started', count: `${assessed} assessed` }
+      const count = d.appraisalSummary ? appraisalStepCount(d.appraisalSummary) : `${assessed} assessed`
+      return { state: s.pending <= s.noUsableText ? 'complete' : assessed > 0 ? 'in-progress' : 'not-started', count }
     }
     case 'evidence-grading': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
@@ -197,7 +200,7 @@ export function nextBlockedReason(id: StepId, d: SystematicReviewDetail): string
       return null
     }
     case 'risk-of-bias': {
-      const s = d.riskOfBiasSummary
+      const s = d.appraisalSummary ?? d.riskOfBiasSummary
       return !d.riskOfBiasSkipped && !!s && s.pending > s.noUsableText ? 'Finish assessing the included studies to continue.' : null
     }
     case 'evidence-grading': {
