@@ -137,7 +137,7 @@ export default function CollectionDetailPage() {
               <FolderOpen size={22} className="text-slate-400" />
             </div>
             <p className="text-slate-700 font-medium text-[14px]">This collection has no papers yet</p>
-            <p className="text-slate-400 text-[13px] mt-1">Save papers from Find Papers and add them here.</p>
+            <p className="text-slate-600 text-[13px] mt-1">Save papers from Find Papers and add them here. A paper can belong to many collections; removing it here keeps it in Saved papers.</p>
           </div>
         )}
         {!loading && !error && filteredPapers.length > 0 && (
@@ -186,7 +186,7 @@ export default function CollectionDetailPage() {
       {pendingBulkRemove && (
         <ConfirmActionModal
           title={`Remove ${selectedRows.size} paper${selectedRows.size === 1 ? '' : 's'} from "${detail?.name ?? 'this collection'}"?`}
-          message="The papers stay in your library — only their membership in this collection is removed."
+          message="A paper can belong to many collections; removing it here keeps it in Saved papers."
           confirmLabel="Remove"
           tone="reversible"
           onClose={() => setPendingBulkRemove(false)}
