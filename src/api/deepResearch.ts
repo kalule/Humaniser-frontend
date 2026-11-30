@@ -248,7 +248,7 @@ export interface AcademicReport {
   sessionId: string
   status: 'NotStarted' | 'Writing' | 'Ready' | 'Failed'
   markdown: string | null
-  tier: 'Full' | 'Partial' | 'Minimal' | null
+  tier: 'Full' | 'Partial' | 'Minimal' | 'Draft' | null
   keptSources: number
   wordCount: number
   /** Why the report is limited: failed stages, unverified sentences, a thin evidence base. */
