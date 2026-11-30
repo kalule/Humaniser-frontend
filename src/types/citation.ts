@@ -16,6 +16,7 @@ export interface ResolvedCitation {
   doi: string | null
   url: string | null
   publisher: string | null
+  edition?: string | null
   apa7: string
   harvard: string
   ieee: string
@@ -42,6 +43,7 @@ export interface CitationDto {
   doi: string | null
   url: string | null
   publisher: string | null
+  edition?: string | null
   cachedApa7: string | null
   cachedHarvard: string | null
   cachedIeee: string | null
@@ -78,6 +80,7 @@ export interface SaveCitationRequest {
   doi: string | null
   url: string | null
   publisher: string | null
+  edition?: string | null
   cachedApa7: string | null
   cachedHarvard: string | null
   cachedIeee: string | null

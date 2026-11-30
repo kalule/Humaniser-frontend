@@ -206,6 +206,7 @@ export interface EssayReferenceMeta {
   issue?:   string | null
   pages?:   string | null
   publisher?: string | null
+  edition?: string | null
   // "2020a"/"2020b" when two works share author and year (see orderEssayReferences).
   yearLabel?: string | null
 }
