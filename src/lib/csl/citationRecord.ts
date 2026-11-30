@@ -2,13 +2,13 @@ import type { CitationDto, FormatStyle, ResolvedCitation, SaveCitationRequest } 
 import { renderCslDocument, type CslSource } from './render'
 
 export type CitationMetadata = Pick<CitationDto, 'title' | 'authors' | 'itemType' | 'publicationYear' |
-  'journalName' | 'publisher' | 'doi' | 'url' | 'volume' | 'issue' | 'pages'>
+  'journalName' | 'publisher' | 'edition' | 'doi' | 'url' | 'volume' | 'issue' | 'pages'>
 
 export function citationRecordSource(c: CitationMetadata, id: string): CslSource {
   return { id, title: c.title,
     authors: c.authors.map(a => [a.firstName, a.middleInitial, a.lastName].filter(Boolean).join(' ')).join('; '),
     authorDetails: c.authors.map(a => ({ family: a.lastName, given: [a.firstName, a.middleInitial].filter(Boolean).join(' ') })),
-    year: c.publicationYear, venue: c.journalName, publisher: c.publisher, doi: c.doi, url: c.url,
+    year: c.publicationYear, venue: c.journalName, publisher: c.publisher, edition: c.edition, doi: c.doi, url: c.url,
     volume: c.volume, issue: c.issue, pages: c.pages, itemType: c.itemType }
 }
 
@@ -17,6 +17,16 @@ export function citationRecordReference(record: CitationMetadata, style: FormatS
   try {
     return renderCslDocument([citationRecordSource(record, 'record')], [], style, ['record'])
       .bibliography[0]?.text || null
+  } catch { return null }
+}
+
+/** The same reference as HTML (journal and book titles in italics), for the preview and rich copy. */
+export function citationRecordReferenceHtml(record: CitationMetadata, style: FormatStyle): string | null {
+  try {
+    const html = renderCslDocument([citationRecordSource(record, 'record')], [], style, ['record'], 'html').bibliography[0]?.text
+    // Numbered styles lay the label out in separate blocks; their plain text is already right, so skip rich output.
+    if (!html || /csl-left-margin/.test(html)) return null
+    return html.replace(/^<div[^>]*>/i, '').replace(/<\/div>\s*$/i, '').trim().replace(/<(?!\/?(?:i|b|em|strong|sup|sub)\b)[^>]*>/gi, '').replace(/<(i|b|em|strong|sup|sub)\s[^>]*>/gi, '<$1>')
   } catch { return null }
 }
 
@@ -41,7 +51,7 @@ export function cslCitationSaveRequest(record: ResolvedCitation): SaveCitationRe
   const cachedChicago = citationRecordReference(record, 'chicago')
   const cachedVancouver = citationRecordReference(record, 'vancouver')
   if (!cachedApa7 || !cachedHarvard || !cachedIeee || !cachedMla || !cachedChicago || !cachedVancouver) return null
-  const { title, authors, itemType, publicationYear, journalName, publisher, doi, url, volume, issue, pages } = record
-  return { title, authors, itemType, publicationYear, journalName, publisher, doi, url, volume, issue, pages,
+  const { title, authors, itemType, publicationYear, journalName, publisher, edition, doi, url, volume, issue, pages } = record
+  return { title, authors, itemType, publicationYear, journalName, publisher, edition, doi, url, volume, issue, pages,
     cachedApa7, cachedHarvard, cachedIeee, cachedMla, cachedChicago, cachedVancouver }
 }

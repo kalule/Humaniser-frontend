@@ -20,3 +20,10 @@ describe('Harvard [Preprint] label', () => {
     expect(citationRecordReference({ ...base, itemType: 'journal' }, 'harvard')).not.toContain('[Preprint]')
   })
 })
+
+describe('HTML reference', () => {
+  it('italicises the journal title', async () => {
+    const { citationRecordReferenceHtml } = await import('./citationRecord')
+    expect(citationRecordReferenceHtml(base, 'harvard')).toContain('<i>Southern African Business Review</i>')
+  })
+})

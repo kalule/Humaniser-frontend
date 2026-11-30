@@ -76,7 +76,7 @@ function locatorItem(sourceId: string, raw?: string) {
 /** A new processor per document: numbers, suffixes and grouped citations share one registry.
  * Validate the entire input before rendering; never drop an unknown source from a cluster. */
 export function renderCslDocument(sources: readonly CslSource[], clusters: readonly CslCitation[], style: FormatStyle,
-  uncitedIds: readonly string[] = []): CslDocument {
+  uncitedIds: readonly string[] = [], format: 'text' | 'html' = 'text'): CslDocument {
   if (!Object.hasOwn(styles, style)) throw new Error('Unsupported citation style')
   const registry = new Map<string, ReturnType<typeof toCslItem>>()
   for (const source of sources) {
@@ -100,7 +100,7 @@ export function renderCslDocument(sources: readonly CslSource[], clusters: reado
       properties: { noteIndex: 0, ...(narrative ? { mode: 'composite' as const } : {}) } }))
   })
   if (uncitedIds.some(id => !registry.has(id))) throw new Error('Unverified bibliography source')
-  const cacheKey = JSON.stringify([style, [...registry.values()], prepared, uncitedIds])
+  const cacheKey = JSON.stringify([style, format, [...registry.values()], prepared, uncitedIds])
   const hit = cache.get(cacheKey)
   if (hit) { cache.delete(cacheKey); cache.set(cacheKey, hit); return remap(hit, plan) }
   const processor = new CSL.Engine({
@@ -111,7 +111,7 @@ export function renderCslDocument(sources: readonly CslSource[], clusters: reado
       return structuredClone(item)
     },
   }, styles[style], 'en-US')
-  processor.setOutputFormat('text')
+  processor.setOutputFormat(format)
   const citedIds = new Set(prepared.flatMap(c => c.citationItems.map(item => item.id)))
   processor.updateItems([...citedIds])
   const citations = new Map<string, string>()

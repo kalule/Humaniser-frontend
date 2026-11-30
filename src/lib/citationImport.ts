@@ -1,17 +1,25 @@
 import type { CitationAuthor, SaveCitationRequest } from '../types/citation'
 import type { ResearchDocument } from '../types/webLibrary'
 
-export type ImportedReference = Pick<SaveCitationRequest, 'itemType' | 'authors' | 'title' | 'publicationYear' | 'journalName' | 'volume' | 'issue' | 'pages' | 'doi' | 'url' | 'publisher'>
+export type ImportedReference = Pick<SaveCitationRequest, 'itemType' | 'authors' | 'title' | 'publicationYear' | 'journalName' | 'volume' | 'issue' | 'pages' | 'doi' | 'url' | 'publisher' | 'edition'>
 
-const blank = (): ImportedReference => ({ itemType: 'journal', authors: [], title: '', publicationYear: null, journalName: null, volume: null, issue: null, pages: null, doi: null, url: null, publisher: null })
+const blank = (): ImportedReference => ({ itemType: 'journal', authors: [], title: '', publicationYear: null, journalName: null, volume: null, issue: null, pages: null, doi: null, url: null, publisher: null, edition: null })
 
 /** "Smith, Jane A." or "Jane A. Smith". Nothing is guessed beyond the comma convention. */
+const NAME_PARTICLES = new Set(['van', 'von', 'der', 'den', 'de', 'del', 'della', 'di', 'da', 'du', 'la', 'le', 'ter', 'ten', 'bin', 'al', 'el', 'dos', 'das'])
+
 export function parseAuthorName(raw: string): CitationAuthor | null {
   const name = raw.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim()
   if (!name) return null
   let family: string, given: string
   if (name.includes(',')) { const i = name.indexOf(','); family = name.slice(0, i).trim(); given = name.slice(i + 1).trim() }
-  else { const parts = name.split(' '); family = parts.pop() ?? ''; given = parts.join(' ') }
+  else {
+    // Without a comma the surname is the last word plus any lower-case particles before it (van der Berg, de la Cruz).
+    const parts = name.split(' ')
+    let at = parts.length - 1
+    while (at > 1 && NAME_PARTICLES.has(parts[at - 1].toLowerCase())) at--
+    family = parts.slice(at).join(' '); given = parts.slice(0, at).join(' ')
+  }
   const [firstName = '', ...rest] = given.split(' ').filter(Boolean)
   return { firstName, middleInitial: rest.join(' '), lastName: family }
 }
@@ -46,6 +54,7 @@ export function parseBibTex(text: string): ImportedReference[] {
     ref.journalName = fields.journal || fields.booktitle || null
     ref.volume = fields.volume || null; ref.issue = fields.number || null; ref.pages = cleanPages(fields.pages)
     ref.doi = fields.doi || null; ref.url = fields.url || null; ref.publisher = fields.publisher || null
+    ref.edition = fields.edition || null
     out.push(ref)
   }
   return out
@@ -73,6 +82,7 @@ export function parseRis(text: string): ImportedReference[] {
     else if (tag === 'SP') sp = v
     else if (tag === 'EP') ep = v
     else if (tag === 'PB') cur.publisher = v
+    else if (tag === 'ET') cur.edition = v
     else if (tag === 'DO') cur.doi = v
     else if (tag === 'UR') cur.url = v
   }

@@ -17,6 +17,15 @@ export function normaliseDoi(raw: string): string | null {
  * Decides how one pasted item should be resolved. A bare DOI, "doi:" form or doi.org link is a DOI;
  * any other http(s) address with no spaces is an article URL; everything else is reference text.
  */
+/** Drops utm_* and common click-tracking parameters; anything else in the address is kept. */
+export function stripTracking(url: string): string {
+  try {
+    const u = new URL(url)
+    for (const k of [...u.searchParams.keys()]) if (/^utm_/i.test(k) || /^(fbclid|gclid|mc_cid|mc_eid)$/i.test(k)) u.searchParams.delete(k)
+    return u.toString()
+  } catch { return url }
+}
+
 export function detectInput(raw: string): DetectedInput | null {
   const text = raw.trim()
   if (!text) return null
@@ -26,7 +35,7 @@ export function detectInput(raw: string): DetectedInput | null {
   if (doiOnly) return { type: 'doi', value: doi, label: 'DOI detected' }
   if (singleToken && /^https?:\/\/\S+$/i.test(text)) {
     const embedded = /^https?:\/\/(?:dx\.)?doi\.org\//i.test(text) ? doi : null
-    return embedded ? { type: 'doi', value: embedded, label: 'DOI detected' } : { type: 'url', value: text, label: 'Web address detected' }
+    return embedded ? { type: 'doi', value: embedded, label: 'DOI detected' } : { type: 'url', value: stripTracking(text), label: 'Web address detected' }
   }
   return { type: 'text', value: text, label: 'Reference text detected' }
 }
