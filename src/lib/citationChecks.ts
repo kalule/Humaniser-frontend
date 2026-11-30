@@ -68,6 +68,7 @@ export function mergeDraft(existing: CitationDto, incoming: Draft): Draft {
     journalName: pick(existing.journalName, incoming.journalName), volume: pick(existing.volume, incoming.volume),
     issue: pick(existing.issue, incoming.issue), pages: pick(existing.pages, incoming.pages),
     doi: pick(existing.doi, incoming.doi), url: pick(existing.url, incoming.url), publisher: pick(existing.publisher, incoming.publisher),
+    edition: pick(existing.edition, incoming.edition),
   }
 }
 

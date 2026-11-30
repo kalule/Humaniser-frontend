@@ -46,7 +46,7 @@ export function toBibTex(records: readonly CitationMetadata[]): string {
       ['title', r.title], ['year', r.publicationYear],
       [type === 'article' ? 'journal' : 'booktitle', r.journalName],
       ['volume', r.volume], ['number', r.issue], ['pages', r.pages?.replace(/[–—-]+/g, '--')],
-      ['publisher', r.publisher], ['doi', r.doi], ['url', r.url],
+      ['publisher', r.publisher], ['edition', r.edition], ['doi', r.doi], ['url', r.url],
     ]
     const body = fields.filter(([, v]) => present(v)).map(([k, v]) => `  ${k} = {${bibEscape(String(v))}}`).join(',\n')
     return `@${type}{${key},\n${body}\n}`
@@ -71,7 +71,7 @@ export function toRis(records: readonly CitationMetadata[]): string {
       ['TY', risType(r.itemType)],
       ...r.authors.map(a => ['AU', `${a.lastName}, ${fullName(a)}`.replace(/, $/, '')] as [string, string]),
       ['TI', r.title], ['PY', r.publicationYear], ['JO', r.journalName], ['VL', r.volume], ['IS', r.issue],
-      ['SP', sp], ['EP', ep], ['PB', r.publisher], ['DO', r.doi], ['UR', r.url],
+      ['SP', sp], ['EP', ep], ['PB', r.publisher], ['ET', r.edition], ['DO', r.doi], ['UR', r.url],
     ]
     return lines.filter(([, v]) => present(v)).map(([k, v]) => `${k}  - ${String(v).replace(/\s+/g, ' ').trim()}`)
       .concat('ER  - ').join('\r\n')

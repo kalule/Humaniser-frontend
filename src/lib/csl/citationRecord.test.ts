@@ -47,3 +47,14 @@ describe('Citation Generator CSL records', () => {
     expect(text).not.toContain('2024')
   })
 })
+
+describe('edition', () => {
+  const book = { title: 'Performance management', authors: [{ firstName: 'H', middleInitial: '', lastName: 'Aguinis' }], itemType: 'book',
+    publicationYear: 2019, journalName: null, publisher: 'Chicago Business Press', doi: null, url: null, volume: null, issue: null, pages: null }
+  it.each(['4th ed.', '4th', '4'])('prints "4th ed." for %s in APA', edition => {
+    expect(citationRecordReference({ ...book, edition }, 'apa7')).toContain('(4th ed.)')
+  })
+  it('leaves the reference unchanged without an edition', () => {
+    expect(citationRecordReference(book, 'apa7')).not.toMatch(/ed\./)
+  })
+})
