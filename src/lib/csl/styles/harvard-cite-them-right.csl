@@ -239,12 +239,8 @@
           <group delimiter=" ">
             <text variable="container-title" font-style="italic"/>
             <choose>
-              <if type="article article-journal" match="any">
-                <choose>
-                  <if match="none" variable="page volume">
-                    <text value="Preprint" prefix="[" suffix="]"/>
-                  </if>
-                </choose>
+              <if type="article">
+                <text value="Preprint" prefix="[" suffix="]"/>
               </if>
             </choose>
           </group>

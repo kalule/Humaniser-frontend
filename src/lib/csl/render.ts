@@ -32,7 +32,14 @@ const itemTypes: Record<string, string> = {
   journal: 'article-journal', journalarticle: 'article-journal', articlejournal: 'article-journal', article: 'article-journal',
   book: 'book', bookchapter: 'chapter', chapter: 'chapter', thesis: 'thesis', dissertation: 'thesis',
   conference: 'paper-conference', conferencepaper: 'paper-conference', paperconference: 'paper-conference', report: 'report',
-  webpage: 'webpage', website: 'webpage',
+  webpage: 'webpage', website: 'webpage', preprint: 'article',
+}
+
+/** CSL prints "4th ed." from the number itself, so "4th ed.", "4th" and "4" all become "4"; words ("Revised") pass through. */
+export function cslEdition(raw?: string | null): string | null {
+  const v = raw?.trim()
+  if (!v) return null
+  return v.replace(/^(d+)(?:st|nd|rd|th)?.?(?:s*(?:ed.?|edition))?$/i, '$1')
 }
 
 /** Never infer page locators, access dates, publishers, missing authors or publication years. */
@@ -46,6 +53,7 @@ export function toCslItem(source: CslSource) {
     ...(Number.isInteger(source.year) && source.year! > 0 ? { issued: { 'date-parts': [[source.year!]] } } : {}),
     ...(source.venue?.trim() ? { 'container-title': source.venue.trim() } : {}),
     ...(source.publisher?.trim() ? { publisher: source.publisher.trim() } : {}),
+    ...(cslEdition(source.edition) ? { edition: cslEdition(source.edition)! } : {}),
     ...(source.volume?.trim() ? { volume: source.volume.trim() } : {}),
     ...(source.issue?.trim() ? { issue: source.issue.trim() } : {}),
     ...(source.pages?.trim() ? { page: source.pages.trim() } : {}),

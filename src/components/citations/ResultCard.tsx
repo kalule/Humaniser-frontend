@@ -7,7 +7,7 @@ import { fieldIssues, type Draft, type DuplicateMatch } from '../../lib/citation
 import { parseAuthorName } from '../../lib/citationImport'
 import { cls, SOURCE_LABEL } from './ui'
 
-const ITEM_TYPES = [['journal', 'Journal article'], ['book', 'Book'], ['chapter', 'Book chapter'], ['conference', 'Conference paper'],
+const ITEM_TYPES = [['journal', 'Journal article'], ['preprint', 'Preprint'], ['book', 'Book'], ['chapter', 'Book chapter'], ['conference', 'Conference paper'],
   ['thesis', 'Thesis'], ['report', 'Report'], ['website', 'Web page']] as const
 
 const authorsToText = (a: CitationAuthor[]) => a.map(x => `${x.lastName}${[x.firstName, x.middleInitial].filter(Boolean).length ? ', ' + [x.firstName, x.middleInitial].filter(Boolean).join(' ') : ''}`).join('; ')
@@ -159,6 +159,7 @@ export function ResultCard(p: ResultCardProps) {
             <Field id="f-issue" label="Issue">{text('f-issue', draft.issue, v => set({ issue: opt(v) }))}</Field>
             <Field id="f-pages" label="Pages">{text('f-pages', draft.pages, v => set({ pages: opt(v) }))}</Field>
             <Field id="f-publisher" label="Publisher">{text('f-publisher', draft.publisher, v => set({ publisher: opt(v) }))}</Field>
+            <Field id="f-edition" label="Edition">{text('f-edition', draft.edition, v => set({ edition: opt(v) }))}</Field>
             <Field id="f-doi" label="DOI">{text('f-doi', draft.doi, v => set({ doi: opt(v) }))}</Field>
             <Field id="f-url" label="URL">{text('f-url', draft.url, v => set({ url: opt(v) }))}</Field>
           </div>
