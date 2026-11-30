@@ -15,10 +15,12 @@ interface PaperSearchResultCardProps {
    *  Already saved: reopens the same picker, pre-checked, to edit collection membership. */
   onSave: () => void
   onDetails: () => void
+  /** The paper open in the details panel: highlighted, and marked as the current item. */
+  selected?: boolean
 }
 
 /** One search result as a list row: what it is, who wrote it, where it came from, then the actions. */
-export function PaperSearchResultCard({ result, alreadyInLibrary = false, onSave, onDetails }: PaperSearchResultCardProps) {
+export function PaperSearchResultCard({ result, alreadyInLibrary = false, onSave, onDetails, selected = false }: PaperSearchResultCardProps) {
   const [expanded, setExpanded] = useState(false)
   const authorLine = result.authors.slice(0, 6).join(', ') + (result.authors.length > 6 ? ', et al.' : '')
   const isSaved = result.isSaved || alreadyInLibrary
@@ -27,7 +29,7 @@ export function PaperSearchResultCard({ result, alreadyInLibrary = false, onSave
   const caution = cautionText(result.caution)
 
   return (
-    <article className="py-4">
+    <article aria-current={selected || undefined} className={cn('py-4', selected && 'rounded-lg bg-purple-tint/30 -mx-2 px-2')}>
       <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-[11px] text-slate-500 mb-1">
         {type && <span className="font-medium text-slate-600">{type}</span>}
         {type && <span aria-hidden className="text-slate-300">·</span>}
@@ -40,7 +42,7 @@ export function PaperSearchResultCard({ result, alreadyInLibrary = false, onSave
       </div>
 
       <h3 className="text-[15px] font-semibold leading-snug">
-        <button onClick={onDetails} className="text-left text-slate-900 hover:text-purple-deep hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 rounded">
+        <button onClick={onDetails} data-paper-title={result.canonicalId} className="text-left text-slate-900 hover:text-purple-deep hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 rounded">
           {result.title}
         </button>
       </h3>

@@ -11,6 +11,7 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import type { PaperSearchMode, PaperSearchResult, PaperSearchSort } from '../../types/webLibrary'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PaperDetailsDrawer } from '../../components/webLibrary/PaperDetailsDrawer'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { PaperDetails } from '../../types/researchLibrary'
 
 const RECENT_SEARCHES_KEY = 'research_library_recent_searches'
@@ -135,7 +136,26 @@ export default function FindPapersPage() {
   // The drawer can also open from a shared ?paper= link with no search loaded; then there is no
   // result to save from, so it shows details only.
   const openResult = openPaperId ? searchResults.find(r => r.canonicalId === openPaperId) ?? null : null
-  const closeDetails = () => { const next = new URLSearchParams(params); next.delete('paper'); setParams(next, { replace: true }) }
+  // From 1280px the details sit beside the list so the list stays usable; narrower, they cover it.
+  const wide = useMediaQuery('(min-width: 1280px)')
+  const titleButton = (id: string) => Array.from(document.querySelectorAll<HTMLElement>('[data-paper-title]')).find(el => el.dataset.paperTitle === id)
+  const closeDetails = (restoreFocus = true) => {
+    const id = openPaperId
+    const next = new URLSearchParams(params); next.delete('paper'); setParams(next, { replace: true })
+    // Esc or Close puts the reader back on the title they opened, after the panel has gone.
+    if (id && restoreFocus) requestAnimationFrame(() => titleButton(id)?.focus())
+  }
+  const openDetails = (id: string) => { const next = new URLSearchParams(params); next.set('paper', id); setParams(next, { replace: true }) }
+  // ← → move through the results without closing the panel; the ?paper= link follows, and the list keeps its scroll position.
+  const openIndex = openPaperId ? searchResults.findIndex(r => r.canonicalId === openPaperId) : -1
+  const navigation = openIndex >= 0 && searchResults.length > 1 ? {
+    index: openIndex, total: searchResults.length,
+    onPrev: () => openDetails(searchResults[(openIndex - 1 + searchResults.length) % searchResults.length].canonicalId),
+    onNext: () => openDetails(searchResults[(openIndex + 1) % searchResults.length].canonicalId),
+  } : undefined
+  useEffect(() => {
+    if (openPaperId) titleButton(openPaperId)?.closest('article')?.scrollIntoView?.({ block: 'nearest' })
+  }, [openPaperId])
 
   const selectedResults = searchResults.filter(r => selectedIds.has(r.canonicalId))
   const unsavedShown = searchResults.filter(r => !r.isSaved && !isDuplicate(r))
@@ -245,7 +265,8 @@ export default function FindPapersPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4">
         {isSearching && (
           <div className={cn(COLUMN, 'space-y-3')} aria-label="Loading results">
             {[0, 1, 2, 3].map(i => (
@@ -336,7 +357,8 @@ export default function FindPapersPage() {
                         result={result}
                         alreadyInLibrary={isDuplicate(result)}
                         onSave={() => setSaveModalFor(result)}
-                        onDetails={() => { const next = new URLSearchParams(params); next.set('paper', result.canonicalId); setParams(next, { replace: true }) }}
+                        selected={result.canonicalId === openPaperId}
+                        onDetails={() => openDetails(result.canonicalId)}
                       />
                     </div>
                   </div>
@@ -359,6 +381,32 @@ export default function FindPapersPage() {
             </div>
           </div>
         )}
+      </div>
+      <PaperDetailsDrawer
+        workId={openPaperId}
+        onClose={closeDetails}
+        variant={wide ? 'inline' : 'overlay'}
+        navigation={navigation}
+        keysEnabled={saveModalFor === null && !bulkOpen}
+        inLibrary={openResult ? openResult.isSaved || isDuplicate(openResult) : undefined}
+        onOpenPdf={(paper: PaperDetails) => navigate(`/app/web-library/papers/${paper.id}/pdf`)}
+        caution={openResult ? cautionText(openResult.caution) : null}
+        actions={openResult && (
+          // Overlay: closes the panel first, as the save modal and the panel would both claim Escape and focus.
+          // Side panel: it stays open beside the modal, which holds the keyboard while it is up.
+          <button
+            onClick={() => { if (!wide) closeDetails(false); setSaveModalFor(openResult) }}
+            className={cn(
+              'flex min-h-[36px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
+              openResult.isSaved || isDuplicate(openResult)
+                ? 'bg-green-tint text-green-text hover:opacity-80'
+                : 'border border-purple-accent text-purple-accent hover:bg-purple-tint',
+            )}
+          >
+            {openResult.isSaved || isDuplicate(openResult) ? <><BookMarked size={15} />Saved · manage collections</> : <><Bookmark size={15} />Save to library</>}
+          </button>
+        )}
+      />
       </div>
 
       {selectedResults.length > 0 && (
@@ -391,26 +439,6 @@ export default function FindPapersPage() {
         results={selectedResults}
         onClose={() => setBulkOpen(false)}
         onSaved={() => setSelectedIds(new Set())}
-      />
-      <PaperDetailsDrawer
-        workId={openPaperId}
-        onClose={closeDetails}
-        onOpenPdf={(paper: PaperDetails) => navigate(`/app/web-library/papers/${paper.id}/pdf`)}
-        caution={openResult ? cautionText(openResult.caution) : null}
-        actions={openResult && (
-          // Closes the drawer first: the save modal and the drawer would both claim Escape and focus.
-          <button
-            onClick={() => { closeDetails(); setSaveModalFor(openResult) }}
-            className={cn(
-              'flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
-              openResult.isSaved || isDuplicate(openResult)
-                ? 'bg-green-tint text-green-text hover:opacity-80'
-                : 'border border-purple-accent text-purple-accent hover:bg-purple-tint',
-            )}
-          >
-            {openResult.isSaved || isDuplicate(openResult) ? <><BookMarked size={15} />Saved · manage collections</> : <><Bookmark size={15} />Save to library</>}
-          </button>
-        )}
       />
     </div>
   )

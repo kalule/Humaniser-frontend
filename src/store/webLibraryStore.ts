@@ -60,6 +60,8 @@ interface WebLibraryStore {
   /** Patches a search result's collectionIds locally after batch add/remove calls elsewhere have
    *  already updated the server — keeps the Find Papers list in sync without a re-search. */
   setSearchResultCollections: (canonicalId: string, collectionIds: string[]) => void
+  /** Deletes the saved copy of a search result and marks the result as not saved. Irreversible, so callers confirm first. */
+  removeSavedFromSearch: (canonicalId: string, documentId: string) => Promise<void>
 
   // ── Research Collections ────────────────────────────────────────────────────
   collections:         Collection[]
@@ -301,6 +303,14 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
           searchResults: s.searchResults.map(r =>
             r.canonicalId === canonicalId ? { ...r, collectionIds } : r),
         })),
+
+      removeSavedFromSearch: async (canonicalId, documentId) => {
+        await get().deleteDocument(documentId)
+        set(s => ({
+          searchResults: s.searchResults.map(r =>
+            r.canonicalId === canonicalId ? { ...r, isSaved: false, savedDocumentId: undefined, collectionIds: [] } : r),
+        }))
+      },
 
       saveFromSearch: async (result) => {
         set(s => ({

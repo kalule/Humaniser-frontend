@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Search, Plus, Check } from 'lucide-react'
+import { Search, Plus, Check, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Modal } from '../ui/Modal'
 import { cn } from '../../lib/utils'
@@ -22,7 +22,7 @@ interface SaveToLibraryModalProps {
 export function SaveToLibraryModal({ open, result, results, onClose, onSaved }: SaveToLibraryModalProps) {
   const {
     collections, collectionsLoaded, loadCollections, createCollection,
-    saveFromSearch, addToCollection, removeFromCollection, setSearchResultCollections,
+    saveFromSearch, addToCollection, removeFromCollection, setSearchResultCollections, removeSavedFromSearch,
   } = useWebLibraryStore()
 
   const [query, setQuery]     = useState('')
@@ -30,6 +30,7 @@ export function SaveToLibraryModal({ open, result, results, onClose, onSaved }: 
   const [creating, setCreating] = useState(false)
   const [newName, setNewName]   = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
 
   useEffect(() => {
     if (open && !collectionsLoaded) void loadCollections()
@@ -38,7 +39,7 @@ export function SaveToLibraryModal({ open, result, results, onClose, onSaved }: 
   const isBulk = results !== undefined
 
   useEffect(() => {
-    if (open) { setSelected(new Set(isBulk ? [] : result?.collectionIds ?? [])); setQuery(''); setCreating(false); setNewName('') }
+    if (open) { setSelected(new Set(isBulk ? [] : result?.collectionIds ?? [])); setQuery(''); setCreating(false); setNewName(''); setConfirmingRemove(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, result?.canonicalId, isBulk])
 
@@ -82,6 +83,24 @@ export function SaveToLibraryModal({ open, result, results, onClose, onSaved }: 
       }
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  // Only a paper saved from this search has a saved document to remove; a title-match "looks saved" has none.
+  const canRemove = !isBulk && !!result?.isSaved && !!result.savedDocumentId
+
+  const handleRemove = async () => {
+    if (!result?.savedDocumentId) return
+    setSubmitting(true)
+    try {
+      await removeSavedFromSearch(result.canonicalId, result.savedDocumentId)
+      toast.success('Removed from your library')
+      onSaved?.()
+      onClose()
+    } catch {
+      // deleteDocument already showed its own error toast.
+    } finally {
+      setSubmitting(false); setConfirmingRemove(false)
     }
   }
 
@@ -179,6 +198,24 @@ export function SaveToLibraryModal({ open, result, results, onClose, onSaved }: 
             </button>
           )}
         </div>
+
+        {canRemove && (
+          <div className="border-t border-slate-100 pt-3">
+            {confirmingRemove ? (
+              <div role="alert" className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-2.5">
+                <p className="text-[12.5px] text-red-800">Remove this paper from your library? Its saved copy and any notes on it are deleted. You can save it again from search.</p>
+                <div className="flex gap-2">
+                  <button onClick={() => void handleRemove()} disabled={submitting} className="rounded-lg bg-red-600 px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-red-700 disabled:opacity-50">Remove</button>
+                  <button onClick={() => setConfirmingRemove(false)} className="rounded-lg px-3 py-1.5 text-[12.5px] text-slate-700 hover:bg-white">Keep it</button>
+                </div>
+              </div>
+            ) : (
+              <button onClick={() => setConfirmingRemove(true)} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] text-red-700 hover:bg-red-50">
+                <Trash2 size={14} aria-hidden /> Remove from library
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 pt-1">
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-[13px] text-slate-600 hover:bg-slate-50 transition-colors">
