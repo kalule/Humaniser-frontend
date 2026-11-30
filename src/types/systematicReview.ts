@@ -72,6 +72,10 @@ export interface SystematicReviewDetail extends SystematicReview {
   riskOfBiasTool:           RiskOfBiasTool
   /** Why the appraisal tool is what it is, from the included studies' designs; null when they say nothing either way. */
   riskOfBiasToolNote?:      string | null
+  /** The student chose not to do citation chaining (it is optional). Reversible. */
+  snowballSkipped?:         boolean
+  /** Where citation chaining stands; null until there are included studies or found records. */
+  snowball?:                SnowballSummary | null
 }
 
 export interface SuggestedCriterion {
@@ -738,15 +742,15 @@ export interface PrismaFlow {
 }
 
 // ── Citation Chaining (Snowballing) step ────────────────────────────────────────
-// Backward (reference list) and forward (citing works) search over OpenAlex, seeded from every
-// Full-Text-Included paper with a DOI. Runs synchronously — bounded to a fixed number of source
-// papers per call — rather than as a polled background job, since it's a handful of fast HTTP
-// lookups rather than per-paper LLM calls. New candidates land as ImportedPaper rows with
-// source "Snowball"; re-run Deduplication & filters afterward to pull them into screening.
+// Backward (reference list) and forward (citing works) search over OpenAlex, seeded from the included studies that have a DOI.
+// Runs as a background job the step polls. Each run searches a bounded number of studies and marks them, so running again takes
+// the next ones. New candidates land as records with source "Snowball", are de-duplicated by the run itself, and are then
+// screened in the normal title and abstract step.
 
 export interface SnowballResult {
   sourcePapersProcessed:   number
   sourcePapersSkippedNoDoi: number
+  /** Distinct papers found, by direction (a paper reached from several studies counts once). Backward + forward = uniqueFound. */
   backwardReferencesFound: number
   forwardCitationsFound:   number
   newPapersAdded:          number
@@ -765,6 +769,78 @@ export interface SnowballResult {
   excludedWithoutAbstract:    number
   excludedByPublicationDate:  number
   excludedByCitationThreshold: number
+  /** Distinct papers found across every study searched, and how many of them were already in the review. */
+  uniqueFound?:     number
+  alreadyInReview?: number
+  /** Studies whose lookup failed (tried again next run) and studies OpenAlex has no record of. */
+  failedSeeds?:     number
+  notFoundSeeds?:   number
+  /** Searchable included studies still not searched after this run. */
+  seedsRemaining?:  number
+  backward?:        boolean
+  forward?:         boolean
+  /** Stop was pressed: what was found is kept, the remaining studies were not searched. */
+  cancelled?:       boolean
+  ranAt?:           string | null
+}
+
+export interface SnowballSummary {
+  /** Included studies that can be searched (they have a DOI). */
+  seeds:        number
+  chained:      number
+  recordsAdded: number
+}
+
+export interface SnowballRunRequest {
+  /** Studies to search. Omitted or empty: every searchable study not yet searched. */
+  seedIds?:  string[]
+  backward?: boolean
+  forward?:  boolean
+}
+
+export interface SnowballSeed {
+  paperId:         string
+  title:           string
+  doi:             string | null
+  publicationDate: string
+  /** Has a DOI, which is what the lookup uses. */
+  searchable:      boolean
+  chainedAt:       string | null
+}
+
+export type SnowballRecordStatus = 'Ready' | 'Removed' | 'Duplicate'
+
+export interface SnowballRecord {
+  paperId:         string
+  title:           string
+  authors:         string
+  publicationDate: string
+  journal:         string
+  direction:       'Backward' | 'Forward'
+  foundViaPaperId: string | null
+  foundViaTitle:   string | null
+  status:          SnowballRecordStatus
+  /** For a removed record: the protocol rule that removed it ("No abstract", "Abstract fetch failed", "Publication date", "Citation threshold"). */
+  reason:          string | null
+}
+
+export interface SnowballRecordsPage {
+  items:     SnowballRecord[]
+  total:     number
+  ready:     number
+  removed:   number
+  duplicate: number
+}
+
+export interface SnowballRun {
+  ranAt:         string
+  query:         string
+  hitsReturned:  number
+  recordsAdded:  number
+  cap:           number | null
+  wasCapped:     boolean
+  failed:        boolean
+  error:         string | null
 }
 
 export interface RecoverAbstractsResult {
@@ -776,5 +852,10 @@ export interface RecoverAbstractsResult {
 
 export interface SnowballStatus {
   isRunning: boolean
+  /** The last completed run; kept while a new one is in flight. */
   result:    SnowballResult | null
+  seedsDone?:  number
+  seedsTotal?: number
+  /** Why the last run produced nothing, when it did not. */
+  error?:    string | null
 }

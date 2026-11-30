@@ -141,7 +141,7 @@ interface SystematicReviewStore {
   getPrismaFlow:            (id: string) => Promise<import('../types/systematicReview').PrismaFlow>
 
   // ── Citation Chaining (Snowballing) step ──────────────────────────────────
-  runSnowballSearch: (id: string) => Promise<import('../types/systematicReview').SnowballStatus>
+  runSnowballSearch: (id: string, request?: import('../types/systematicReview').SnowballRunRequest) => Promise<import('../types/systematicReview').SnowballStatus>
   getSnowballStatus: (id: string) => Promise<import('../types/systematicReview').SnowballStatus>
 }
 
@@ -546,7 +546,7 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
       getPrismaFlow: async (id) => systematicReviewApi.getPrismaFlow(id),
 
       // ── Citation Chaining (Snowballing) step ───────────────────────────
-      runSnowballSearch: async (id) => systematicReviewApi.runSnowballSearch(id),
+      runSnowballSearch: async (id, request) => systematicReviewApi.runSnowballSearch(id, request),
 
       // No optimistic paperCount update here, unlike the old synchronous version. That call fired
       // exactly once, so adding newPapersAdded to the cached count was safe; a polled status can be

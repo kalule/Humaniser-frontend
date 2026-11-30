@@ -557,13 +557,33 @@ export const systematicReviewApi = {
   // Runs as a background job (2026-09-05): start it, then poll status. It used to run inline on
   // the request, which is the only reason its per-paper reference caps were low enough to sample
   // rather than cover a reference list.
-  runSnowballSearch: async (id: string): Promise<import('../types/systematicReview').SnowballStatus> =>
+  // No request: every searchable study not yet searched, in both directions.
+  runSnowballSearch: async (id: string, request?: import('../types/systematicReview').SnowballRunRequest): Promise<import('../types/systematicReview').SnowballStatus> =>
     unwrap(await client.post<Wrap<import('../types/systematicReview').SnowballStatus>>(
-      `/api/v1/systematicreview/${id}/snowball/run`, null,
+      `/api/v1/systematicreview/${id}/snowball/run`, request ?? null,
     )),
 
   getSnowballStatus: async (id: string): Promise<import('../types/systematicReview').SnowballStatus> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').SnowballStatus>>(
       `/api/v1/systematicreview/${id}/snowball/status`,
     )),
+
+  /** Asks a run in flight to stop after the studies it is on. What it found is kept. */
+  stopSnowballSearch: async (id: string): Promise<import('../types/systematicReview').SnowballStatus> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').SnowballStatus>>(`/api/v1/systematicreview/${id}/snowball/stop`, null)),
+
+  setSnowballSkipped: async (id: string, skipped: boolean): Promise<void> => {
+    await client.put(`/api/v1/systematicreview/${id}/snowball/skip`, { skipped })
+  },
+
+  getSnowballSeeds: async (id: string): Promise<import('../types/systematicReview').SnowballSeed[]> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').SnowballSeed[]>>(`/api/v1/systematicreview/${id}/snowball/seeds`)),
+
+  getSnowballRecords: async (
+    id: string, params: { direction?: 'backward' | 'forward'; status?: 'ready' | 'removed' | 'duplicate'; skip?: number; take?: number } = {},
+  ): Promise<import('../types/systematicReview').SnowballRecordsPage> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').SnowballRecordsPage>>(`/api/v1/systematicreview/${id}/snowball/records`, { params })),
+
+  getSnowballRuns: async (id: string): Promise<import('../types/systematicReview').SnowballRun[]> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').SnowballRun[]>>(`/api/v1/systematicreview/${id}/snowball/runs`)),
 }

@@ -84,3 +84,36 @@ describe('Title and abstract screening: a recorded stop', () => {
     expect(stepState('screening-ta', detail({ stopped: true, needsManualReview: 2 })).state).toBe('in-progress')
   })
 })
+
+describe('Citation chaining (optional)', () => {
+  const ft = { total: 5, included: 3, excluded: 2, needsManualReview: 0, pending: 0 } as never
+  const chain = (over: object = {}) => makeDetail({ fullTextScreeningSummary: ft, ...over })
+
+  it('is locked until full text screening has a result', () => {
+    expect(stepState('snowball', makeDetail({})).state).toBe('locked')
+  })
+  it('is optional and never blocks Next', () => {
+    expect(stepState('snowball', chain())).toEqual({ state: 'not-started', count: 'Optional · 3 papers to seed' })
+    expect(nextBlockedReason('snowball', chain())).toBeNull()
+  })
+  it('counts only the studies that can be searched, once some have been', () => {
+    expect(stepState('snowball', chain({ snowball: { seeds: 3, chained: 0, recordsAdded: 0 } })).count).toBe('Optional · 3 papers to seed')
+  })
+  it('is in progress until every searchable study has been searched, then complete', () => {
+    expect(stepState('snowball', chain({ snowball: { seeds: 4, chained: 2, recordsAdded: 7 } })))
+      .toEqual({ state: 'in-progress', count: '2 of 4 studies searched · 7 added' })
+    expect(stepState('snowball', chain({ snowball: { seeds: 4, chained: 4, recordsAdded: 9 } })).state).toBe('complete')
+  })
+  it('says how many added records are waiting at screening', () => {
+    const waiting = {
+      snowball: { seeds: 2, chained: 2, recordsAdded: 6 },
+      latestDedupeRun: { readyForScreeningCount: 8, fetchedRecordCount: 8 } as never,
+      screeningSummary: { total: 2, included: 1, excluded: 1, needsManualReview: 0, pending: 0 } as never,
+    }
+    expect(stepState('snowball', chain(waiting)).count).toBe('2 of 2 studies searched · 6 added · 6 new to screen')
+  })
+  it('is complete when the student skipped it, and can be undone', () => {
+    expect(stepState('snowball', chain({ snowballSkipped: true }))).toEqual({ state: 'complete', count: 'Skipped' })
+    expect(stepState('snowball', chain({ snowballSkipped: false })).state).toBe('not-started')
+  })
+})

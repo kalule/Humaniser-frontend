@@ -114,7 +114,14 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
     case 'snowball': {
       const s = d.fullTextScreeningSummary
       if (!s) return lock('Needs full text screening')
-      return { state: 'not-started', count: `Optional · ${plural(s.included, 'paper')} to seed` }
+      // Optional: "Skipped" is a real answer, and a search that has begun is finished once every study that can be searched has been.
+      if (d.snowballSkipped) return { state: 'complete', count: 'Skipped' }
+      const sn = d.snowball
+      if (!sn || sn.chained === 0) return { state: 'not-started', count: `Optional · ${plural(sn?.seeds ?? s.included, 'paper')} to seed` }
+      // Records chaining added wait in title and abstract screening; the footer says so, so moving on is a choice, not an oversight.
+      const waiting = staleness.screeningPending > 0 ? ` · ${staleness.screeningPending} new to screen` : ''
+      const count = `${sn.chained} of ${plural(sn.seeds, 'study', 'studies')} searched · ${sn.recordsAdded} added${waiting}`
+      return { state: sn.chained < sn.seeds ? 'in-progress' : 'complete', count }
     }
     case 'extraction': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
