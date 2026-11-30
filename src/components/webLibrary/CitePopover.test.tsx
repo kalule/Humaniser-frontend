@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 
-const api = vi.hoisted(() => ({ resolve: vi.fn(), getLibrary: vi.fn(), save: vi.fn(), getPaper: vi.fn() }))
+const api = vi.hoisted(() => ({ resolve: vi.fn(), getLibrary: vi.fn(), save: vi.fn(), getPaper: vi.fn(), download: vi.fn() }))
+vi.mock('../../lib/citationExport', async orig => ({ ...(await orig<typeof import('../../lib/citationExport')>()), downloadText: api.download }))
 vi.mock('../../api/citation', () => ({ citationApi: { resolve: api.resolve, getLibrary: api.getLibrary, save: api.save } }))
 vi.mock('../../api/researchLibrary', () => ({ researchLibraryApi: { getPaper: api.getPaper } }))
 
@@ -88,5 +89,16 @@ describe('CitePopover', { timeout: 60000 }, () => {
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
     expect(api.save.mock.calls[0][0]).toMatchObject({ title: crossref.title, volume: '78', issue: '4', itemType: 'journal' })
     expect(await screen.findByRole('button', { name: 'In your references' })).toBeTruthy()
+  })
+
+  it('exports this one paper as BibTeX or RIS with the details the lookup found', async () => {
+    setup(); await openIt()
+    await waitFor(() => expect(screen.getByTestId('cite-reference').textContent).toContain('78(4)'))
+    fireEvent.click(screen.getByRole('button', { name: 'BibTeX' }))
+    expect(api.download.mock.calls[0][1]).toBe('references.bib')
+    expect(api.download.mock.calls[0][0]).toMatch(/volume\s*=\s*\{78\}/)
+    fireEvent.click(screen.getByRole('button', { name: 'RIS' }))
+    expect(api.download.mock.calls[1][1]).toBe('references.ris')
+    expect(api.download.mock.calls[1][0]).toContain('VL  - 78')
   })
 })

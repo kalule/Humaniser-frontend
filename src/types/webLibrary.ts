@@ -94,7 +94,7 @@ export interface PaperSearchResult {
   contentLevel?:   'pdf' | 'abstract' | 'metadata'
   /** Set when the record is probably not the work its title suggests. */
   caution?:        'book-review' | 'erratum' | 'paratext'
-  /** Open-access flag, when the provider gives one. The search API does not send it yet, so it is usually absent. */
+  /** True when the provider says the work is open access. False or absent means not known to be. */
   isOpenAccess?:   boolean
 }
 
@@ -103,7 +103,7 @@ export type PaperTypeFilter = 'article' | 'review' | 'book' | 'conference' | 'pr
 /** Find Papers filters. They narrow the server's fetched pool (the ~100 most relevant matches). */
 /** What the query is matched against. A pasted DOI is always looked up exactly, whichever mode is chosen. */
 export type PaperSearchMode = 'topic' | 'title' | 'author'
-export type PaperSearchSort = 'relevance' | 'cited' | 'newest' | 'oldest'
+export type PaperSearchSort = 'relevance' | 'cited' | 'newest' | 'oldest' | 'open-access'
 
 export interface PaperSearchFilters {
   yearFrom?:     number

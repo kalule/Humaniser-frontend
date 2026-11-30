@@ -33,6 +33,7 @@ const SORTS: { value: PaperSearchSort; label: string }[] = [
   { value: 'cited',     label: 'Most cited' },
   { value: 'newest',    label: 'Newest' },
   { value: 'oldest',    label: 'Oldest' },
+  { value: 'open-access', label: 'Open access first' },
 ]
 
 const MODE_LABEL: Record<PaperSearchMode | 'doi', string> = { topic: '', title: 'in titles ', author: 'by author ', doi: 'by DOI ' }

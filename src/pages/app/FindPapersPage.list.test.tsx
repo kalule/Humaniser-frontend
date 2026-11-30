@@ -69,3 +69,18 @@ describe('Find Papers results list', () => {
     expect(box.className).toContain('disabled:opacity-60')
   })
 })
+
+describe('open access from the API', () => {
+  it('marks only the results the API says are open access, and offers Open access first as a sort', async () => {
+    api.searchPapers.mockImplementation(async (query: string) => ({ query, results: [result('a', { isOpenAccess: true }), result('b', { isOpenAccess: false })], page: 1, pageSize: 20, totalReturned: 2 }))
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/app/literature-search']}><FindPapersPage /></MemoryRouter>)
+    await user.type(screen.getByRole('textbox', { name: 'Search scholarly literature' }), 'tablets{Enter}')
+    await screen.findByRole('link', { name: 'Paper a' })
+    const cards = Array.from(document.querySelectorAll('article'))
+    expect(cards[0].textContent).toContain('Open access')
+    expect(cards[1].textContent).not.toContain('Open access')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'open-access')
+    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, {}, 'topic', 'open-access'))
+  })
+})

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, BookPlus, Check, Copy, Quote, X } from 'lucide-react'
+import { AlertTriangle, BookPlus, Check, Copy, Download, Quote, X } from 'lucide-react'
 import { Select } from '../ui/Select'
 import { citationApi } from '../../api/citation'
 import { useCitationStyle } from '../../hooks/useCitationStyle'
@@ -9,6 +9,8 @@ import { useEnrichedPaper, type CitablePaper } from '../../hooks/useEnrichedPape
 import { FORMAT_LABELS, FORMAT_STYLES, type FormatStyle } from '../../types/citation'
 import { copyFormatted } from '../../lib/citationClipboard'
 import { findDuplicate } from '../../lib/citationChecks'
+import { downloadText } from '../../lib/citationExport'
+import { papersToBibTex, papersToRis } from '../../lib/paper/bulk'
 import { formatInText, formatReference, getCompleteness, missingLabel, paperSaveRequest, paperToDraft, type InTextVariant } from '../../lib/paper/formatPaper'
 import type { Paper } from '../../lib/paper/canonicalPaper'
 export type { CitablePaper } from '../../hooks/useEnrichedPaper'
@@ -195,6 +197,14 @@ export function CitePopover({ paper: citable, workId, warning, triggerClassName 
               className="inline-flex min-h-[28px] items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 disabled:opacity-60">
               {adding === 'done' ? <Check size={13} aria-hidden /> : <BookPlus size={13} aria-hidden />}{adding === 'done' ? 'In your references' : adding === 'busy' ? 'Adding…' : 'Add to references'}
             </button>
+            <span className="ml-auto flex items-center gap-1" role="group" aria-label="Export this paper">
+              {([['BibTeX', 'references.bib', papersToBibTex, 'text/plain;charset=utf-8'], ['RIS', 'references.ris', papersToRis, 'application/x-research-info-systems']] as const).map(([label, file, write, mime]) => (
+                <button key={label} type="button" disabled={!paper.title.trim()} onClick={() => downloadText(write([paper]), file, mime)}
+                  className="inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 disabled:opacity-40">
+                  <Download size={12} aria-hidden />{label}
+                </button>
+              ))}
+            </span>
           </div>
           <div role="status" aria-live="polite" className="sr-only">{announcement}</div>
         </div>, document.body)}
