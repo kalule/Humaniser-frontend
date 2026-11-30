@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useCitation, toErrorMessage } from '../../hooks/useCitation'
 import { useCitationStyle } from '../../hooks/useCitationStyle'
 import { useAuthStore } from '../../store/authStore'
 import { citationApi } from '../../api/citation'
 import type { CitationDto, CitationSource, FormatStyle, ResolvedCitation } from '../../types/citation'
 import { FORMAT_LABELS, FORMAT_STYLES } from '../../types/citation'
-import { citationRecordReference } from '../../lib/csl/citationRecord'
+import { formatRecord } from '../../lib/paper/formatPaper'
 import { findDuplicate, mergeDraft, type Draft } from '../../lib/citationChecks'
 import { fillEmptyFields } from '../../lib/citationMissing'
 import { copyFormatted } from '../../lib/citationClipboard'
@@ -54,6 +55,17 @@ export default function CitationPage() {
   const [lookingUp, setLookingUp] = useState(false)
   const addRef = useRef<AddReferenceHandle>(null)
   const pending = useRef(new Map<number, { rows: CitationDto[]; timer: ReturnType<typeof setTimeout> }>())
+
+  // "Edit details" on a search result's Cite popover opens the generator with that paper already filled in.
+  const location = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    const prefill = (location.state as { prefill?: Draft } | null)?.prefill
+    if (!prefill) return
+    setFresh({ draft: toDraft(prefill), source: null }); setSelectedId(null)
+    navigate(location.pathname, { replace: true, state: null })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state])
 
   const announce = useCallback((m: string) => { setLive(''); setTimeout(() => setLive(m), 20) }, [])
   const fail = useCallback((m: string) => { toast.error(m); announce(m) }, [announce])
@@ -169,7 +181,7 @@ export default function CitationPage() {
     setKeepBoth(false); setSelectedId(null); setJustSaved(null); announce('Empty form opened. Enter the details by hand.')
   }
 
-  const example = useMemo(() => citationRecordReference(EXAMPLE_DRAFT, style), [style])
+  const example = useMemo(() => formatRecord(EXAMPLE_DRAFT, style)?.text ?? null, [style])
   const dirty = !!selected && !!edit && !same(selected, edit)
   // Unsaved work: a new result that is not in the library yet, or edits to a saved reference.
   const unsaved = !!fresh || dirty

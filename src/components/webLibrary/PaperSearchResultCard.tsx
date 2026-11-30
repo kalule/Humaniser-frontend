@@ -83,7 +83,7 @@ export function PaperSearchResultCard({ result, alreadyInLibrary = false, onSave
             <ExternalLink size={12} /> View source
           </a>
         )}
-        <CitePopover paper={result} warning={caution} />
+        <CitePopover paper={result} workId={result.canonicalId} warning={caution} />
         {isSaved ? (
           <button
             onClick={onSave}

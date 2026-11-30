@@ -68,7 +68,7 @@ export function SavedPaperPanel({ doc, position, total, folderName, inTrash, han
             <button onClick={open.onClick} disabled={open.disabled} title={open.disabledReason} className="flex items-center gap-1.5 rounded-lg bg-purple-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-purple-deep disabled:opacity-50">
               {open.icon} {open.label}
             </button>
-            <CitePopover paper={doc} />
+            <CitePopover paper={doc} workId={doc.canonicalWorkId} />
             <button onClick={() => handlers.onAddToCollection(doc)} className={actionBtn}><FolderPlus size={13} /> Add to collection</button>
             <button onClick={() => handlers.onMoveToFolder(doc)} className={actionBtn}><FolderInput size={13} /> Move to folder</button>
             {doc.canonicalWorkId && (
