@@ -58,7 +58,7 @@ export function ExportMenu({ records, style, scope = 'all', onCopyText, onError,
       <button type="button" className={cls.secondary} aria-haspopup="menu" aria-expanded={open}
         aria-disabled={empty} title={empty ? 'Save a reference to export' : undefined}
         onClick={() => { if (!empty) setOpen(o => !o) }}>
-        <Download size={13} aria-hidden /> Export <ChevronDown size={12} aria-hidden />
+        <Download size={13} aria-hidden /> {empty ? 'Export' : scope === 'selected' ? 'Export ' + records.length + ' selected' : 'Export all ' + records.length} <ChevronDown size={12} aria-hidden />
         {empty && <span className="sr-only"> (disabled: add a reference to export)</span>}
       </button>
       {open && (

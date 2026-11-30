@@ -8,8 +8,10 @@ import type { CitationDto, CitationSource, FormatStyle, ResolvedCitation } from 
 import { FORMAT_LABELS, FORMAT_STYLES } from '../../types/citation'
 import { citationRecordReference } from '../../lib/csl/citationRecord'
 import { findDuplicate, mergeDraft, type Draft } from '../../lib/citationChecks'
+import { fillEmptyFields } from '../../lib/citationMissing'
+import { copyFormatted } from '../../lib/citationClipboard'
+import { useConfirmDiscard, useUnsavedGuard } from '../../hooks/useUnsavedGuard'
 import { AddReference, type AddReferenceHandle } from '../../components/citations/AddReference'
-import { ExportMenu } from '../../components/citations/ExportMenu'
 import { LibraryPanel } from '../../components/citations/LibraryPanel'
 import { ResearchLibraryPicker } from '../../components/citations/ResearchLibraryPicker'
 import { ResultCard } from '../../components/citations/ResultCard'
@@ -17,8 +19,10 @@ import { cls } from '../../components/citations/ui'
 import { EXAMPLE_DRAFT } from '../../lib/citationExample'
 
 const UNDO_MS = 8000
+const FLASH_MS = 2500
+const EMPTY_DRAFT: Draft = { itemType: 'journal', title: '', authors: [], publicationYear: null, journalName: null, volume: null, issue: null, pages: null, doi: null, url: null, publisher: null }
 const toDraft = (r: Draft): Draft => ({ itemType: r.itemType, title: r.title, authors: r.authors, publicationYear: r.publicationYear,
-  journalName: r.journalName, volume: r.volume, issue: r.issue, pages: r.pages, doi: r.doi, url: r.url, publisher: r.publisher })
+  journalName: r.journalName, volume: r.volume, issue: r.issue, pages: r.pages, doi: r.doi, url: r.url, publisher: r.publisher, edition: r.edition ?? null })
 const same = (a: Draft, b: Draft) => JSON.stringify(toDraft(a)) === JSON.stringify(toDraft(b))
 
 function useSources(userId: string | null | undefined) {
@@ -46,6 +50,8 @@ export default function CitationPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [undo, setUndo] = useState<{ id: number; rows: CitationDto[] } | null>(null)
   const [live, setLive] = useState('')
+  const [flashId, setFlashId] = useState<string | null>(null)
+  const [lookingUp, setLookingUp] = useState(false)
   const addRef = useRef<AddReferenceHandle>(null)
   const pending = useRef(new Map<number, { rows: CitationDto[]; timer: ReturnType<typeof setTimeout> }>())
 
@@ -58,8 +64,8 @@ export default function CitationPage() {
 
   const duplicate = useMemo(() => (fresh && !keepBoth ? findDuplicate(fresh.draft, citations) : null), [fresh, keepBoth, citations])
 
-  const copy = useCallback(async (text: string, what: string) => {
-    try { await navigator.clipboard.writeText(text); announce(`Copied ${what}.`) }
+  const copy = useCallback(async (text: string, what: string, html?: string | null) => {
+    try { await copyFormatted(text, html); announce(`Copied ${what}.`); toast.success('Copied') }
     catch { fail('Copying was blocked by your browser. Select the text and copy it manually.') }
   }, [announce, fail])
 
@@ -98,13 +104,30 @@ export default function CitationPage() {
     return saved
   }, [c, rememberSource])
 
-  const onSaveFresh = async () => {
+  const flash = (id: string) => { setFlashId(id); setTimeout(() => setFlashId(cur => (cur === id ? null : cur)), FLASH_MS) }
+  const onSaveFresh = async (another = false) => {
     if (!fresh) return
     setSaving(true)
     try {
       const saved = await saveOne(fresh.draft, fresh.source)
-      setFresh(null); setKeepBoth(false); setSelectedId(saved.id); setJustSaved(saved.id); announce('Saved to your library.')
+      setFresh(null); setKeepBoth(false); flash(saved.id); addRef.current?.clear()
+      if (another) { setSelectedId(null); setJustSaved(null); announce('Saved to your library. Ready for the next reference.'); addRef.current?.focus() }
+      else { setSelectedId(saved.id); setJustSaved(saved.id); announce('Saved to your library.') }
     } catch (err) { fail(toErrorMessage(err)) } finally { setSaving(false) }
+  }
+  /** Re-query for missing fields and fill only the empty ones; user edits are never overwritten. */
+  const onLookupMissing = async () => {
+    const draft = fresh?.draft ?? edit
+    if (!draft) return
+    setLookingUp(true)
+    try {
+      const r = draft.doi?.trim() ? await c.resolveQuiet('doi', draft.doi) : await c.resolveQuiet('text', draft.title)
+      if (!r.ok) { fail((r as { message: string }).message); return }
+      const { draft: merged, filled } = fillEmptyFields(draft, toDraft(r.result))
+      if (!filled.length) { announce('No further details were found.'); return }
+      if (fresh) setFresh({ ...fresh, draft: merged }); else setEdit(merged)
+      announce(`Filled ${filled.length} missing field${filled.length === 1 ? '' : 's'}.`)
+    } finally { setLookingUp(false) }
   }
   const onUndoSave = async () => {
     if (!justSaved) return
@@ -132,11 +155,26 @@ export default function CitationPage() {
   }
 
   const showFresh = (r: ResolvedCitation) => { setFresh({ draft: toDraft(r), source: r.source }); setKeepBoth(false); setSelectedId(null); setJustSaved(null) }
-  const select = (id: string) => { setSelectedId(id); setFresh(null); setJustSaved(null) }
-  const closeCard = () => { setFresh(null); setSelectedId(null); setJustSaved(null); addRef.current?.focus() }
+  const select = (id: string) => {
+    if (fresh && !confirmDiscard('Open another reference?')) return
+    setSelectedId(id); setFresh(null); setJustSaved(null)
+  }
+  const openExisting = (id: string) => { setSelectedId(id); setFresh(null); setJustSaved(null); flash(id) }
+  const closeCard = () => {
+    if (!confirmDiscard('Close this reference?')) return
+    setFresh(null); setSelectedId(null); setJustSaved(null); addRef.current?.focus()
+  }
+  const onManual = (d: { type: string; value: string } | null) => {
+    setFresh({ draft: { ...EMPTY_DRAFT, doi: d?.type === 'doi' ? d.value : null, url: d?.type === 'url' ? d.value : null }, source: null })
+    setKeepBoth(false); setSelectedId(null); setJustSaved(null); announce('Empty form opened. Enter the details by hand.')
+  }
 
   const example = useMemo(() => citationRecordReference(EXAMPLE_DRAFT, style), [style])
   const dirty = !!selected && !!edit && !same(selected, edit)
+  // Unsaved work: a new result that is not in the library yet, or edits to a saved reference.
+  const unsaved = !!fresh || dirty
+  useUnsavedGuard(unsaved)
+  const confirmDiscard = useConfirmDiscard(unsaved)
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-white">
@@ -150,27 +188,29 @@ export default function CitationPage() {
             {FORMAT_STYLES.map(s => <option key={s} value={s}>{FORMAT_LABELS[s]}</option>)}
           </select>
         </label>
-        <ExportMenu records={citations} style={style} onCopyText={copy} onError={fail} announce={announce} />
+        <p className="basis-full text-[12px] text-slate-600 sm:basis-auto">Changing the style reformats every reference shown here and in exports. Your saved details are not changed.</p>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <main className="order-1 min-w-0 flex-1 space-y-5 p-5 md:order-2 md:overflow-y-auto">
-          <AddReference ref={addRef} library={citations} resolve={c.resolveQuiet} onResolved={showFresh} onReview={showFresh} onSaveMany={onSaveMany} announce={announce} />
+          <AddReference ref={addRef} library={citations} resolve={c.resolveQuiet} onResolved={showFresh} onReview={showFresh} onSaveMany={onSaveMany} announce={announce}
+            onOpenLibrary={() => setPickerOpen(true)} onManual={onManual} />
 
           {fresh && (
             <ResultCard draft={fresh.draft} onDraft={d => setFresh({ ...fresh, draft: d })} style={style} mode="new" source={fresh.source}
-              duplicate={duplicate} saving={saving} onSave={() => void onSaveFresh()} onClose={closeCard} onCopy={copy}
-              onOpenExisting={x => select(x.id)} onKeepBoth={() => setKeepBoth(true)} onMerge={x => void onMerge(x)} />
+              duplicate={duplicate} saving={saving} onSave={() => void onSaveFresh()} onSaveAndAddAnother={() => void onSaveFresh(true)}
+              onLookupMissing={() => void onLookupMissing()} lookingUp={lookingUp} onClose={closeCard} onCopy={copy}
+              onOpenExisting={x => openExisting(x.id)} onKeepBoth={() => setKeepBoth(true)} onMerge={x => void onMerge(x)} />
           )}
 
           {!fresh && selected && edit && (
             <ResultCard key={selected.id} draft={edit} onDraft={d => { setEdit(d); setJustSaved(null) }} style={style} mode="saved" dirty={dirty} justSaved={justSaved === selected.id}
-              saving={saving} onSave={() => void onSaveEdit()} onClose={closeCard} onCopy={copy} onUndoSave={() => void onUndoSave()} />
+              saving={saving} onSave={() => void onSaveEdit()} onLookupMissing={() => void onLookupMissing()} lookingUp={lookingUp} onClose={closeCard} onCopy={copy} onUndoSave={() => void onUndoSave()} />
           )}
 
           {!fresh && !selected && (
             <section aria-label="Example" className="rounded-xl border border-dashed border-slate-300 p-4">
-              <p className="text-[13px] text-slate-700">Paste a DOI, URL or reference above, then choose Get citation. Select a saved reference to see it here.</p>
+              <p className="text-[13px] text-slate-700">Paste a DOI, URL or reference above, then choose Generate reference. Select a saved reference to see it here.</p>
               <div className="mt-3">
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-700">Example · {FORMAT_LABELS[style]}</span>
                 <p className="mt-2 border-l-[3px] border-slate-300 pl-3 font-serif text-[14px] leading-relaxed text-slate-800">{example}</p>
@@ -180,9 +220,8 @@ export default function CitationPage() {
         </main>
 
         <div className="order-2 flex max-h-[34rem] min-h-0 shrink-0 flex-col border-t border-border-h md:order-1 md:max-h-none md:w-80 md:border-r md:border-t-0">
-          <LibraryPanel citations={citations} isLoading={isLoading} style={style} selectedId={selectedId} sources={sources}
-            onSelect={select} onDelete={onDelete} onCopy={copy} onError={fail} announce={announce}
-            onAddFromResearchLibrary={() => setPickerOpen(true)} />
+          <LibraryPanel citations={citations} isLoading={isLoading} style={style} selectedId={selectedId} sources={sources} flashId={flashId}
+            onSelect={select} onDelete={onDelete} onCopy={copy} onError={fail} announce={announce} />
         </div>
       </div>
 

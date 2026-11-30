@@ -1,7 +1,7 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Upload } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Library, Loader2, PencilLine, RotateCcw, Upload } from 'lucide-react'
 import type { CitationDto, ResolvedCitation } from '../../types/citation'
-import { describeResolveError, detectInput, splitBulk } from '../../lib/citationInput'
+import { describeResolveError, detectInput, splitBulk, type DetectedInput } from '../../lib/citationInput'
 import { parseReferenceFile, type ImportedReference } from '../../lib/citationImport'
 import { authorYearLabel, draftKeys, findDuplicate, type Draft } from '../../lib/citationChecks'
 import { EXAMPLE_DOI } from '../../lib/citationExample'
@@ -9,7 +9,7 @@ import { cls } from './ui'
 
 type Resolve = (type: string, value: string) => Promise<{ ok: true; result: ResolvedCitation } | { ok: false; status?: number; message: string }>
 
-export interface AddReferenceHandle { focus: () => void }
+export interface AddReferenceHandle { focus: () => void; clear: () => void }
 
 interface Props {
   library: readonly CitationDto[]
@@ -20,16 +20,26 @@ interface Props {
   onSaveMany: (items: { draft: Draft; source?: ResolvedCitation['source'] }[]) => Promise<number>
   onReview: (r: ResolvedCitation) => void
   announce: (msg: string) => void
+  /** The From library tab: open the Research Library picker. */
+  onOpenLibrary: () => void
+  /** Lookup failed: open an empty form (pre-filled with the DOI or URL that was typed). */
+  onManual: (detected: DetectedInput | null) => void
 }
+
+type Mode = 'one' | 'several' | 'import' | 'library'
+const TABS: [Mode, string][] = [['one', 'Single'], ['several', 'Several'], ['import', 'Import file'], ['library', 'From library']]
 
 type Item = { id: number; raw: string; label: string; state: 'queued' | 'working' | 'ok' | 'failed' | 'saved' | 'duplicate'; result?: ResolvedCitation; error?: string }
 type Preview = { draft: ImportedReference; dup: boolean }
 
 export const AddReference = forwardRef<AddReferenceHandle, Props>(function AddReference(p, ref) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }))
-  const [mode, setMode] = useState<'one' | 'several'>('one')
+  const [mode, setMode] = useState<Mode>('one')
   const [text, setText] = useState('')
+  useImperativeHandle(ref, () => ({
+    focus: () => { setMode(m => (m === 'one' || m === 'several' ? m : 'one')); setTimeout(() => inputRef.current?.focus(), 0) },
+    clear: () => { setText(''); setError(null); setItems([]) },
+  }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [items, setItems] = useState<Item[]>([])
@@ -45,7 +55,7 @@ export const AddReference = forwardRef<AddReferenceHandle, Props>(function AddRe
     setBusy(true); setError(null)
     const r = await p.resolve(detected.type, detected.value)
     setBusy(false)
-    if ('result' in r) { p.onResolved(r.result); p.announce('Citation found. Review it below.'); return }
+    if ('result' in r) { p.onResolved(r.result); p.announce('Reference generated. Review it below.'); return }
     const msg = describeResolveError(detected.type, r.status, r.message)
     setError(msg); p.announce(msg) // the pasted text stays in the box
   }
@@ -125,50 +135,77 @@ export const AddReference = forwardRef<AddReferenceHandle, Props>(function AddRe
 
   const reason = mode === 'one' ? 'Paste a DOI, URL or reference to continue.' : 'Paste one reference per line to continue.'
   const submit = mode === 'one' ? getOne : getMany
+  const typing = mode === 'one' || mode === 'several'
+  const tabKey = (e: React.KeyboardEvent) => {
+    const at = TABS.findIndex(t => t[0] === mode)
+    const to = e.key === 'ArrowRight' ? (at + 1) % TABS.length : e.key === 'ArrowLeft' ? (at + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
+    if (to < 0) return
+    e.preventDefault(); selectMode(TABS[to][0])
+    setTimeout(() => document.getElementById('addtab-' + TABS[to][0])?.focus(), 0)
+  }
+  const selectMode = (m: Mode) => { setMode(m); setError(null); setItems([]); setPreview(null) }
 
   return (
     <section aria-labelledby="add-ref-h" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="add-ref-h" className={cls.section}>Add a reference</h2>
+      <h2 id="add-ref-h" className={cls.section}>Add reference</h2>
+
+      <div role="tablist" aria-label="How to add a reference" className="flex flex-wrap gap-1 border-b border-border-h" onKeyDown={tabKey}>
+        {TABS.map(([m, label]) => (
+          <button key={m} id={'addtab-' + m} type="button" role="tab" aria-selected={mode === m} aria-controls="addpanel" tabIndex={mode === m ? 0 : -1}
+            className={`-mb-px h-9 rounded-t-md border-b-2 px-3 text-[13px] font-medium ${mode === m ? 'border-purple-accent text-purple-deep' : 'border-transparent text-slate-700 hover:bg-slate-50'} ${cls.focus}`}
+            onClick={() => selectMode(m)}>{label}</button>
+        ))}
       </div>
 
-      <div className="rounded-xl border border-border-h bg-white p-4">
-        <label htmlFor="ref-input" className={`${cls.label} mb-1.5 block`}>
-          {mode === 'one' ? 'Paste a DOI, URL or reference' : 'Paste several references, one per line'}
-        </label>
-        <textarea id="ref-input" ref={inputRef} className={`${cls.input} resize-y`} rows={mode === 'one' ? 2 : 6}
-          value={text} aria-invalid={!!error} aria-describedby="ref-hint ref-error"
-          // Password managers and autofill extensions otherwise attach their own icon to the field.
-          autoComplete="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
-          placeholder={mode === 'one' ? EXAMPLE_DOI : `${EXAMPLE_DOI}\nhttps://www.nature.com/articles/...\nSmith, J. A. (2023). Title. Journal, 12(3), 45–67.`}
-          onChange={e => { setText(e.target.value); if (error) setError(null) }}
-          onKeyDown={e => { if (mode === 'one' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit() } }} />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p id="ref-hint" className="text-[12px] text-slate-600">
-            {mode === 'one'
-              ? (detected ? <span className="font-medium text-purple-deep">{detected.label}</span> : reason)
-              : (bulkCount ? `${bulkCount} reference${bulkCount === 1 ? '' : 's'} found` : reason)}
-          </p>
-          {/* aria-disabled (not disabled) keeps the button in the Tab order, so keyboard users still reach it and read why. */}
-          <button type="button" className={busy ? cls.primaryLoading : empty ? cls.primaryDisabled : cls.primary}
-            aria-disabled={empty || busy} aria-describedby={empty ? 'ref-hint' : undefined}
-            onClick={() => { if (!empty && !busy) void submit() }}>
-            {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
-            {busy ? (mode === 'one' ? 'Getting citation…' : 'Getting citations…') : mode === 'one' ? 'Get citation' : `Get citations${bulkCount ? ` (${bulkCount})` : ''}`}
-          </button>
-        </div>
-        <p id="ref-error" role="alert" className={error ? 'mt-2 flex items-start gap-1.5 text-[13px] text-red-text' : 'sr-only'}>
-          {error && <><AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden /> {error}</>}
-        </p>
-      </div>
+      <div id="addpanel" role="tabpanel" aria-labelledby={'addtab-' + mode} className="rounded-xl border border-border-h bg-white p-4">
+        {typing && (<>
+          <label htmlFor="ref-input" className={`${cls.label} mb-1.5 block`}>
+            {mode === 'one' ? 'Paste a DOI, URL or reference' : 'Paste several references, one per line'}
+          </label>
+          <textarea id="ref-input" ref={inputRef} className={`${cls.input} resize-y`} rows={mode === 'one' ? 2 : 6}
+            value={text} aria-invalid={!!error} aria-describedby="ref-hint ref-error"
+            // Password managers and autofill extensions otherwise attach their own icon to the field.
+            autoComplete="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
+            placeholder={mode === 'one' ? EXAMPLE_DOI : EXAMPLE_DOI + '\nhttps://www.nature.com/articles/...\nSmith, J. A. (2023). Title. Journal, 12(3), 45–67.'}
+            onChange={e => { setText(e.target.value); if (error) setError(null) }}
+            onKeyDown={e => { if (mode === 'one' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit() } }} />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p id="ref-hint" className="text-[12px] text-slate-600">
+              {mode === 'one'
+                ? (detected ? <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-tint px-2.5 py-1 text-[13px] font-semibold text-purple-deep"><CheckCircle2 size={14} aria-hidden /> {detected.label}</span> : reason)
+                : (bulkCount ? bulkCount + ' reference' + (bulkCount === 1 ? '' : 's') + ' found' : reason)}
+            </p>
+            {/* aria-disabled (not disabled) keeps the button in the Tab order, so keyboard users still reach it and read why. */}
+            <button type="button" className={busy ? cls.primaryLoading : empty ? cls.primaryDisabled : cls.primary}
+              aria-disabled={empty || busy} aria-describedby={empty ? 'ref-hint' : undefined}
+              onClick={() => { if (!empty && !busy) void submit() }}>
+              {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
+              {busy ? (mode === 'one' ? 'Generating reference…' : 'Generating references…') : mode === 'one' ? 'Generate reference' : 'Generate references' + (bulkCount ? ' (' + bulkCount + ')' : '')}
+            </button>
+          </div>
+          <div id="ref-error" role="alert" className={error ? 'mt-2 flex flex-wrap items-start gap-x-3 gap-y-1.5 text-[13px] text-red-text' : 'sr-only'}>
+            {error && <>
+              <span className="flex items-start gap-1.5"><AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden /> {error}</span>
+              {mode === 'one' && <button type="button" className={cls.secondary} onClick={() => p.onManual(detected)}><PencilLine size={12} aria-hidden /> Enter manually</button>}
+            </>}
+          </div>
+        </>)}
 
-      <div className="flex items-center gap-1.5">
-          <button type="button" className={cls.ghost} aria-pressed={mode === 'several'}
-          onClick={() => { setMode(m => (m === 'one' ? 'several' : 'one')); setError(null); setItems([]) }}>
-          {mode === 'one' ? 'Add several' : 'Add one'}
-        </button>
-        <button type="button" className={cls.ghost} onClick={() => fileRef.current?.click()}><Upload size={13} aria-hidden /> Import file</button>
-        <input ref={fileRef} type="file" accept=".bib,.ris,.txt" className="sr-only" tabIndex={-1} aria-label="Import a .bib or .ris file" onChange={e => void onFile(e.target.files?.[0])} />
+        {mode === 'import' && (
+          <div className="space-y-2">
+            <p className="text-[13px] text-slate-700">Import references from a .bib (BibTeX) or .ris file. You can review them before they are added.</p>
+            <button type="button" className={cls.secondary} onClick={() => fileRef.current?.click()}><Upload size={13} aria-hidden /> Choose a file</button>
+            <input ref={fileRef} type="file" accept=".bib,.ris,.txt" className="sr-only" tabIndex={-1} aria-label="Import a .bib or .ris file" onChange={e => void onFile(e.target.files?.[0])} />
+            {error && <p role="alert" className="flex items-start gap-1.5 text-[13px] text-red-text"><AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden /> {error}</p>}
+          </div>
+        )}
+
+        {mode === 'library' && (
+          <div className="space-y-2">
+            <p className="text-[13px] text-slate-700">Add papers you saved in your Research Library.</p>
+            <button type="button" className={cls.secondary} onClick={p.onOpenLibrary}><Library size={13} aria-hidden /> Choose from Research Library</button>
+          </div>
+        )}
       </div>
 
       {items.length > 0 && (

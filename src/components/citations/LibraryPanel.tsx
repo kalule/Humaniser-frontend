@@ -1,10 +1,18 @@
 import { useMemo, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { Copy, Loader2, Trash2 } from 'lucide-react'
 import type { CitationDto, CitationSource, FormatStyle } from '../../types/citation'
-import { citationRecordReference } from '../../lib/csl/citationRecord'
+import { citationRecordReference, citationRecordReferenceHtml } from '../../lib/csl/citationRecord'
 import { authorYearLabel } from '../../lib/citationChecks'
 import { ExportMenu } from './ExportMenu'
-import { cls, SOURCE_LABEL } from './ui'
+import { referenceStatus, type RefStatus } from '../../lib/citationMissing'
+import { cls } from './ui'
+
+const STATUS: Record<RefStatus, { label: string; cls: string }> = {
+  verified: { label: 'Verified', cls: 'bg-green-tint text-green-text' },
+  incomplete: { label: 'Incomplete', cls: 'bg-amber-tint text-amber-text' },
+  review: { label: 'Needs review', cls: 'bg-amber-tint text-amber-text' },
+}
 
 type Sort = 'recent' | 'author' | 'year' | 'title'
 const SORTS: [Sort, string][] = [['recent', 'Recently added'], ['author', 'Author'], ['year', 'Year (newest)'], ['title', 'Title']]
@@ -15,12 +23,13 @@ interface Props {
   style: FormatStyle
   selectedId: string | null
   sources: Record<string, CitationSource>
+  /** A row to scroll to and briefly highlight (just saved). */
+  flashId?: string | null
   onSelect: (id: string) => void
   onDelete: (ids: string[]) => void
-  onCopy: (text: string, what: string) => void
+  onCopy: (text: string, what: string, html?: string | null) => void
   onError: (msg: string) => void
   announce: (msg: string) => void
-  onAddFromResearchLibrary: () => void
 }
 
 const lastName = (c: CitationDto) => c.authors[0]?.lastName.toLowerCase() ?? '￿'
@@ -45,6 +54,11 @@ export function LibraryPanel(p: Props) {
     return [...filtered].sort(by[sort])
   }, [p.citations, search, sort])
 
+  useEffect(() => {
+    if (!p.flashId) return
+    list.current?.querySelector('[data-id="' + p.flashId + '"]')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [p.flashId])
+
   const hasAny = p.citations.length > 0
   const selected = useMemo(() => p.citations.filter(c => checked.has(c.id)), [p.citations, checked])
   const allShown = rows.length > 0 && rows.every(r => checked.has(r.id))
@@ -61,7 +75,7 @@ export function LibraryPanel(p: Props) {
 
   const copyOne = (c: CitationDto) => {
     const t = citationRecordReference(c, p.style)
-    if (t) p.onCopy(t, 'reference'); else p.onError('That reference needs a title before it can be formatted.')
+    if (t) p.onCopy(t, 'reference', citationRecordReferenceHtml(c, p.style)); else p.onError('That reference needs a title before it can be formatted.')
   }
   const copySelected = () => {
     const t = selected.map(c => citationRecordReference(c, p.style)).filter(Boolean).join('\n\n')
@@ -72,7 +86,11 @@ export function LibraryPanel(p: Props) {
   return (
     <aside aria-label="Reference library" className="flex min-h-0 flex-col bg-white">
       <div className="space-y-2.5 border-b border-border-h px-4 py-3.5">
-        <h2 className={cls.section}>Your references</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className={cls.section}>Your references</h2>
+          <ExportMenu records={selected.length ? selected : p.citations} style={p.style} scope={selected.length ? 'selected' : 'all'}
+            onCopyText={p.onCopy} onError={p.onError} announce={p.announce} />
+        </div>
         {hasAny && (
           <>
             <p className="text-[13px] text-slate-700" aria-live="polite">
@@ -80,21 +98,19 @@ export function LibraryPanel(p: Props) {
               {search && rows.length !== p.citations.length ? `, ${rows.length} shown` : ''}
             </p>
             <div className="flex gap-2">
-              <input className={cls.input} type="search" aria-label="Search your references" placeholder="Search your references" value={search} onChange={e => setSearch(e.target.value)} />
+              <input className={cls.input} type="search" aria-label="Search your references" placeholder="Search" value={search} onChange={e => setSearch(e.target.value)} />
               <select className={`${cls.input} w-auto`} aria-label="Sort references" value={sort} onChange={e => setSort(e.target.value as Sort)}>
                 {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </div>
           </>
         )}
-        <button type="button" className={`${cls.ghost} -ml-2`} onClick={p.onAddFromResearchLibrary}>Add from Research Library</button>
       </div>
 
       {selected.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border-h bg-purple-tint px-4 py-2" role="toolbar" aria-label="Actions for selected references">
           <span className="text-[12px] font-medium text-purple-deep">{selected.length} selected</span>
           <button type="button" className={cls.secondary} onClick={copySelected}><Copy size={12} aria-hidden /> Copy</button>
-          <ExportMenu records={selected} style={p.style} scope="selected" onCopyText={p.onCopy} onError={p.onError} announce={p.announce} />
           {confirming ? (
             <span className="flex items-center gap-1.5 text-[12px] text-slate-800">Delete {selected.length}?
               <button type="button" className={`${cls.secondary} border-red-accent text-red-text`} onClick={doDelete}>Delete</button>
@@ -121,15 +137,18 @@ export function LibraryPanel(p: Props) {
               {rows.map(c => {
                 const src = p.sources[c.id]
                 const active = p.selectedId === c.id
+                const status = referenceStatus(c, src)
                 return (
-                  <li key={c.id} className={`flex items-start gap-2 px-4 py-2.5 ${active ? 'bg-purple-tint' : 'hover:bg-slate-50'}`}>
-                    <input type="checkbox" className={`mt-1 h-4 w-4 shrink-0 accent-purple-accent ${cls.focus}`} checked={checked.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Select ${authorYearLabel(c)}`} />
+                  <li key={c.id} data-id={c.id} className={`flex items-start gap-1 px-3 py-2.5 transition-colors duration-700 ${p.flashId === c.id ? 'bg-green-tint ring-1 ring-inset ring-green-accent/40' : active ? 'bg-purple-tint' : 'hover:bg-slate-50'}`}>
+                    <label className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center">
+                      <input type="checkbox" className={`h-4 w-4 accent-purple-accent ${cls.focus}`} checked={checked.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Select ${authorYearLabel(c)}`} />
+                    </label>
                     <button type="button" data-row className={`min-w-0 flex-1 rounded text-left ${cls.focus}`} aria-current={active ? 'true' : undefined} onClick={() => p.onSelect(c.id)}>
                       <span className="block truncate text-[13px] font-medium text-purple-deep">{authorYearLabel(c)}</span>
                       <span className="line-clamp-2 block text-[13px] leading-snug text-slate-900">{c.title}</span>
-                      {src && <span className="mt-0.5 inline-block text-[11px] text-slate-600">{SOURCE_LABEL[src]}</span>}
+                      <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS[status].cls}`}>{STATUS[status].label}</span>
                     </button>
-                    <button type="button" className={`${cls.secondary} h-7 shrink-0 px-2`} onClick={() => copyOne(c)} aria-label={`Copy reference: ${authorYearLabel(c)}`}><Copy size={12} aria-hidden /></button>
+                    <button type="button" className={`${cls.secondary} h-7 shrink-0 px-2`} onClick={() => copyOne(c)} aria-label={`Copy reference: ${authorYearLabel(c)}`} title="Copy this reference"><Copy size={12} aria-hidden /></button>
                   </li>
                 )
               })}
