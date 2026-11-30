@@ -119,6 +119,8 @@ export function citationCheckChip(status: string): Chip {
   switch (status) {
     case 'Verified':
       return { label: 'DOI matched', tone: 'neutral', hint: 'The DOI resolves to a record with the same title and year, and it is not flagged as retracted. This shows the paper exists, not that it answers your question.' }
+    case 'VerifiedByIndex':
+      return { label: 'Index record matched', tone: 'neutral', hint: 'This work has no DOI. It was confirmed by its record in the scholarly index (a persistent id, the title, an author, the year and the journal). It shows the paper exists; it was not checked against a DOI, and it does not show that it answers your question.' }
     case 'Retracted':
       return { label: 'Retracted', tone: 'danger', hint: 'The record is flagged as retracted, so it cannot be used as evidence.' }
     case 'MetadataMismatch':
@@ -319,6 +321,12 @@ export function verificationChecks(verification: string, hasQuote: boolean, cove
         { state: 'ok', label: 'DOI resolves', detail: 'The DOI leads to a record in the scholarly index.' },
         { state: 'ok', label: 'Metadata matches', detail: 'Title and year agree with the DOI record.' },
         { state: 'ok', label: 'Not retracted', detail: 'No retraction notice on the record.' },
+      )
+      break
+    case 'VerifiedByIndex':
+      checks.push(
+        { state: 'ok', label: 'Index record found', detail: 'The scholarly index holds a record of this work with a persistent id, the title, an author, the year and the journal.' },
+        { state: 'warn', label: 'No DOI to check', detail: 'The work has no DOI, so it was confirmed by its index record and not by a DOI.' },
       )
       break
     case 'Retracted': checks.push({ state: 'fail', label: 'Retracted', detail: 'The record is flagged as retracted, so it cannot count as evidence.' }); break

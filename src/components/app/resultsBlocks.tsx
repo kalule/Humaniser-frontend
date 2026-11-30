@@ -166,7 +166,10 @@ export function SourceDetail({ source, questions, busy, added, onAdd, onUse, onE
             {busy && <Loader2 size={13} className="animate-spin" />} Add to references
           </button>
         ))}
-        {used && source.verification !== 'Verified' && (
+        {used && source.verification === 'VerifiedByIndex' && (
+          <p className="text-[12px] text-slate-600">This source has no DOI. It was confirmed by its index record, so it can be read and cited in the report here, but it is not added to your references automatically.</p>
+        )}
+        {used && source.verification !== 'Verified' && source.verification !== 'VerifiedByIndex' && (
           <p className="text-[12px] text-slate-600">This source's record could not be matched, so it can be read here but not added to your references.</p>
         )}
         {!used && (
