@@ -117,7 +117,7 @@ export function AcademicReportView({ report, canWrite, busy, exporting, open, on
       {status === 'Ready' && report?.markdown && (
         <>
           <p className="mt-1 text-[13px] text-slate-700">
-            {report.wordCount.toLocaleString('en-US')} words from {report.keptSources} verified sources ({(report.tier ?? 'Full').toLowerCase()} evidence).
+            {report.wordCount.toLocaleString('en-US')} words from {report.keptSources} verified sources ({report.tier === 'Draft' ? 'draft: check the points below before relying on it' : `${(report.tier ?? 'Full').toLowerCase()} evidence`}).
           </p>
           {report.notes.length > 0 && (
             <ul className="mt-2 space-y-1 text-[12px] text-slate-600" aria-label="Limits of this report">
