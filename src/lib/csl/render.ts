@@ -2,14 +2,14 @@ import CSL from 'citeproc'
 import type { FormatStyle } from '../../types/citation'
 import { referenceAuthorNames, type EssayReferenceMeta } from '../citationFormat'
 import apa from './styles/apa.csl?raw'
-import harvard from './styles/harvard-cite-them-right.csl?raw'
+import { harvardCsl, type HarvardVariant } from './variants'
 import ieee from './styles/ieee.csl?raw'
 import mla from './styles/modern-language-association.csl?raw'
 import chicago from './styles/chicago-author-date.csl?raw'
 import vancouver from './styles/nlm-citation-sequence.csl?raw'
 import locale from './locales-en-US.xml?raw'
 
-const styles: Record<FormatStyle, string> = { apa7: apa, harvard, ieee, mla, chicago, vancouver }
+const styles: Record<FormatStyle, string> = { apa7: apa, harvard: harvardCsl('cite-them-right'), ieee, mla, chicago, vancouver }
 // Prose edits do not change citation input. Reuse only completed renders, never a mutable processor.
 const cache = new Map<string, CslDocument>()
 const copy = (doc: CslDocument): CslDocument => ({ citations: new Map(doc.citations), bibliography: doc.bibliography.map(entry => ({ ...entry })) })
@@ -76,7 +76,7 @@ function locatorItem(sourceId: string, raw?: string) {
 /** A new processor per document: numbers, suffixes and grouped citations share one registry.
  * Validate the entire input before rendering; never drop an unknown source from a cluster. */
 export function renderCslDocument(sources: readonly CslSource[], clusters: readonly CslCitation[], style: FormatStyle,
-  uncitedIds: readonly string[] = [], format: 'text' | 'html' = 'text'): CslDocument {
+  uncitedIds: readonly string[] = [], format: 'text' | 'html' = 'text', variant?: HarvardVariant): CslDocument {
   if (!Object.hasOwn(styles, style)) throw new Error('Unsupported citation style')
   const registry = new Map<string, ReturnType<typeof toCslItem>>()
   for (const source of sources) {
@@ -100,7 +100,7 @@ export function renderCslDocument(sources: readonly CslSource[], clusters: reado
       properties: { noteIndex: 0, ...(narrative ? { mode: 'composite' as const } : {}) } }))
   })
   if (uncitedIds.some(id => !registry.has(id))) throw new Error('Unverified bibliography source')
-  const cacheKey = JSON.stringify([style, format, [...registry.values()], prepared, uncitedIds])
+  const cacheKey = JSON.stringify([style, format, style === 'harvard' ? variant ?? '' : '', [...registry.values()], prepared, uncitedIds])
   const hit = cache.get(cacheKey)
   if (hit) { cache.delete(cacheKey); cache.set(cacheKey, hit); return remap(hit, plan) }
   const processor = new CSL.Engine({
@@ -110,7 +110,7 @@ export function renderCslDocument(sources: readonly CslSource[], clusters: reado
       if (!item) throw new Error(`Unverified citation source: ${id}`)
       return structuredClone(item)
     },
-  }, styles[style], 'en-US')
+  }, style === 'harvard' && variant ? harvardCsl(variant) : styles[style], 'en-US')
   processor.setOutputFormat(format)
   const citedIds = new Set(prepared.flatMap(c => c.citationItems.map(item => item.id)))
   processor.updateItems([...citedIds])

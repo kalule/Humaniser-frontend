@@ -30,6 +30,8 @@ describe('referenceStatus', () => {
     expect(referenceStatus(d({ volume: '1', issue: '1', pages: '1' }), 'crossref')).toBe('verified')
     expect(referenceStatus(d(), 'crossref')).toBe('incomplete')
     expect(referenceStatus(d({ volume: '1', issue: '1', pages: '1' }), 'parsed-text')).toBe('review')
+    expect(referenceStatus(d({ volume: '1', issue: '1', pages: '1' }))).toBeNull()
+    expect(referenceStatus(d())).toBe('incomplete')
   })
 })
 

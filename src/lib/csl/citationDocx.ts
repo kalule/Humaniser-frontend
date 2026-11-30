@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import type { CitationDto, FormatStyle } from '../../types/citation'
 import { citationRecordSource } from './citationRecord'
 import { renderCslDocument } from './render'
+import type { HarvardVariant } from './variants'
 
 const xml = (text: string) => text.replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
@@ -12,11 +13,11 @@ const xml = (text: string) => text.replace(/[&<>"']/g, character => ({
 
 /** A bibliography has no citation order. Numeric styles follow the supplied library order;
  * author/date styles sort and disambiguate the entire bibliography in one CSL registry. */
-export async function buildCitationDocx(records: readonly CitationDto[], style: FormatStyle): Promise<ArrayBuffer> {
+export async function buildCitationDocx(records: readonly CitationDto[], style: FormatStyle, variant?: HarvardVariant): Promise<ArrayBuffer> {
   if (!records.length) throw new Error('Your library is empty.')
   if (records.some(record => !record.id?.trim())) throw new Error('Reference identity needs review.')
   const sources = records.map(record => citationRecordSource(record, `library:${record.id}`))
-  const rendered = renderCslDocument(sources, [], style, sources.map(source => source.id))
+  const rendered = renderCslDocument(sources, [], style, sources.map(source => source.id), 'text', variant)
   if (rendered.bibliography.length !== records.length) throw new Error('Reference formatting needs review.')
   const paragraphs = rendered.bibliography.map(entry =>
     `<w:p><w:pPr><w:spacing w:after="240"/><w:ind w:left="720" w:hanging="720"/></w:pPr><w:r><w:t xml:space="preserve">${xml(entry.text)}</w:t></w:r></w:p>`).join('')
@@ -30,8 +31,8 @@ export async function buildCitationDocx(records: readonly CitationDto[], style: 
   return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })
 }
 
-export async function downloadCitationDocx(records: readonly CitationDto[], style: FormatStyle): Promise<void> {
-  const data = await buildCitationDocx(records, style)
+export async function downloadCitationDocx(records: readonly CitationDto[], style: FormatStyle, variant?: HarvardVariant): Promise<void> {
+  const data = await buildCitationDocx(records, style, variant)
   const url = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
   try {
     const anchor = document.createElement('a')

@@ -3,6 +3,8 @@ import toast from 'react-hot-toast'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useCitation, toErrorMessage } from '../../hooks/useCitation'
 import { useCitationStyle } from '../../hooks/useCitationStyle'
+import { useHarvardVariant } from '../../hooks/useHarvardVariant'
+import { HARVARD_VARIANTS, isHarvardVariant } from '../../lib/csl/variants'
 import { useAuthStore } from '../../store/authStore'
 import { citationApi } from '../../api/citation'
 import type { CitationDto, CitationSource, FormatStyle, ResolvedCitation } from '../../types/citation'
@@ -41,6 +43,8 @@ export default function CitationPage() {
   const c = useCitation()
   const { citations, isLoading, selectedId, setSelectedId } = c
   const [style, setStyle] = useCitationStyle()
+  const [harvardVariant, setHarvardVariant] = useHarvardVariant()
+  const variant = style === 'harvard' ? harvardVariant : undefined
   const [sources, rememberSource] = useSources(userId)
 
   const [fresh, setFresh] = useState<{ draft: Draft; source?: CitationSource | null } | null>(null)
@@ -181,7 +185,7 @@ export default function CitationPage() {
     setKeepBoth(false); setSelectedId(null); setJustSaved(null); announce('Empty form opened. Enter the details by hand.')
   }
 
-  const example = useMemo(() => formatRecord(EXAMPLE_DRAFT, style)?.text ?? null, [style])
+  const example = useMemo(() => formatRecord(EXAMPLE_DRAFT, style, variant)?.text ?? null, [style, variant])
   const dirty = !!selected && !!edit && !same(selected, edit)
   // Unsaved work: a new result that is not in the library yet, or edits to a saved reference.
   const unsaved = !!fresh || dirty
@@ -200,6 +204,14 @@ export default function CitationPage() {
             {FORMAT_STYLES.map(s => <option key={s} value={s}>{FORMAT_LABELS[s]}</option>)}
           </select>
         </label>
+        {style === 'harvard' && (
+          <label className="flex items-center gap-2 whitespace-nowrap text-[12px] font-medium text-slate-700">
+            Harvard version
+            <select className={`${cls.input} h-8 w-auto py-0`} value={harvardVariant} onChange={e => { if (isHarvardVariant(e.target.value)) { setHarvardVariant(e.target.value); announce('Harvard version changed.') } }}>
+              {HARVARD_VARIANTS.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+            </select>
+          </label>
+        )}
         <p className="basis-full text-[12px] text-slate-600 sm:basis-auto">Changing the style reformats every reference shown here and in exports. Your saved details are not changed.</p>
       </header>
 
@@ -209,14 +221,14 @@ export default function CitationPage() {
             onOpenLibrary={() => setPickerOpen(true)} onManual={onManual} />
 
           {fresh && (
-            <ResultCard draft={fresh.draft} onDraft={d => setFresh({ ...fresh, draft: d })} style={style} mode="new" source={fresh.source}
+            <ResultCard draft={fresh.draft} onDraft={d => setFresh({ ...fresh, draft: d })} style={style} variant={variant} mode="new" source={fresh.source}
               duplicate={duplicate} saving={saving} onSave={() => void onSaveFresh()} onSaveAndAddAnother={() => void onSaveFresh(true)}
               onLookupMissing={() => void onLookupMissing()} lookingUp={lookingUp} onClose={closeCard} onCopy={copy}
               onOpenExisting={x => openExisting(x.id)} onKeepBoth={() => setKeepBoth(true)} onMerge={x => void onMerge(x)} />
           )}
 
           {!fresh && selected && edit && (
-            <ResultCard key={selected.id} draft={edit} onDraft={d => { setEdit(d); setJustSaved(null) }} style={style} mode="saved" dirty={dirty} justSaved={justSaved === selected.id}
+            <ResultCard key={selected.id} draft={edit} onDraft={d => { setEdit(d); setJustSaved(null) }} style={style} variant={variant} mode="saved" dirty={dirty} justSaved={justSaved === selected.id}
               saving={saving} onSave={() => void onSaveEdit()} onLookupMissing={() => void onLookupMissing()} lookingUp={lookingUp} onClose={closeCard} onCopy={copy} onUndoSave={() => void onUndoSave()} />
           )}
 
@@ -232,7 +244,7 @@ export default function CitationPage() {
         </main>
 
         <div className="order-2 flex max-h-[34rem] min-h-0 shrink-0 flex-col border-t border-border-h md:order-1 md:max-h-none md:w-80 md:border-r md:border-t-0">
-          <LibraryPanel citations={citations} isLoading={isLoading} style={style} selectedId={selectedId} sources={sources} flashId={flashId}
+          <LibraryPanel citations={citations} isLoading={isLoading} style={style} variant={variant} selectedId={selectedId} sources={sources} flashId={flashId}
             onSelect={select} onDelete={onDelete} onCopy={copy} onError={fail} announce={announce} />
         </div>
       </div>

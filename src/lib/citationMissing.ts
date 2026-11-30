@@ -45,12 +45,16 @@ export function fillEmptyFields(current: Draft, found: Draft): { draft: Draft; f
   return { draft: next, filled }
 }
 
-/** Verified (Crossref, complete), Incomplete (fields missing) or Needs review (parsed text or page). */
+/**
+ * Verified (Crossref, complete), Incomplete (fields missing) or Needs review (parsed text or page).
+ * Where a reference was found is remembered in this browser only, so a complete reference with an unknown origin
+ * (saved elsewhere, or before this was tracked) gets no badge rather than a misleading one.
+ */
 export type RefStatus = 'verified' | 'incomplete' | 'review'
-export function referenceStatus(d: Fields, source?: string | null): RefStatus {
+export function referenceStatus(d: Fields, source?: string | null): RefStatus | null {
   if (source === 'parsed-text' || source === 'page-metadata') return 'review'
   if (missingFields(d).length) return 'incomplete'
-  return source === 'crossref' ? 'verified' : 'incomplete'
+  return source === 'crossref' ? 'verified' : null
 }
 
 /** A doi.org link and the DOI field describe the same thing: keep them in step. */

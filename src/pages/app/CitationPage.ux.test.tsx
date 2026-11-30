@@ -65,6 +65,21 @@ describe('Citation Generator UX review', () => {
     expect(screen.getByText(/Incomplete: missing issue, pages/)).toBeTruthy()
   })
 
+  it('offers Harvard versions only for Harvard, applies the choice and remembers it', async () => {
+    mount(); await screen.findByText(/No references yet/)
+    expect(screen.queryByLabelText('Harvard version')).toBeNull()
+    fireEvent.change(screen.getByLabelText(/Citation style/i), { target: { value: 'harvard' } })
+    api.resolve.mockResolvedValue(resolved({ volume: '1', issue: '2', pages: '3-4' }))
+    await lookup('10.25159/1998-8125/13795')
+    await screen.findByLabelText('Title')
+    const before = screen.getByTestId('reference-output').textContent
+    fireEvent.change(screen.getByLabelText('Harvard version'), { target: { value: 'unisa' } })
+    await waitFor(() => expect(screen.getByTestId('reference-output').textContent).not.toBe(before))
+    expect(localStorage.getItem('citation-harvard-variant:anon')).toBe('unisa')
+    fireEvent.change(screen.getByLabelText(/Citation style/i), { target: { value: 'apa7' } })
+    expect(screen.queryByLabelText('Harvard version')).toBeNull()
+  })
+
   it('keeps the save bar sticky and updates the preview live', async () => {
     mount(); await screen.findByText(/No references yet/)
     api.resolve.mockResolvedValue(resolved())

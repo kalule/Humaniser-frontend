@@ -3,11 +3,13 @@ import { ChevronDown, Download } from 'lucide-react'
 import type { CitationDto, FormatStyle } from '../../types/citation'
 import { FORMAT_LABELS } from '../../types/citation'
 import { bibliographyText, downloadText, toBibTex, toRis } from '../../lib/citationExport'
+import type { HarvardVariant } from '../../lib/csl/variants'
 import { cls } from './ui'
 
 interface Props {
   records: readonly CitationDto[]
   style: FormatStyle
+  variant?: HarvardVariant
   /** "all" in the header, "selected" for the bulk bar. Only changes wording. */
   scope?: 'all' | 'selected'
   onCopyText: (text: string, what: string) => void
@@ -15,7 +17,7 @@ interface Props {
   announce: (msg: string) => void
 }
 
-export function ExportMenu({ records, style, scope = 'all', onCopyText, onError, announce }: Props) {
+export function ExportMenu({ records, style, variant, scope = 'all', onCopyText, onError, announce }: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const empty = records.length === 0
@@ -31,12 +33,12 @@ export function ExportMenu({ records, style, scope = 'all', onCopyText, onError,
   const run = async (kind: 'copy' | 'docx' | 'ris' | 'bib') => {
     setOpen(false)
     try {
-      if (kind === 'copy') onCopyText(bibliographyText(records, style), `${records.length} references (${FORMAT_LABELS[style]})`)
+      if (kind === 'copy') onCopyText(bibliographyText(records, style, variant), `${records.length} references (${FORMAT_LABELS[style]})`)
       else if (kind === 'ris') { downloadText(toRis(records), 'references.ris', 'application/x-research-info-systems'); announce('Downloaded references.ris') }
       else if (kind === 'bib') { downloadText(toBibTex(records), 'references.bib', 'application/x-bibtex'); announce('Downloaded references.bib') }
       else {
         const { downloadCitationDocx } = await import('../../lib/csl/citationDocx')
-        await downloadCitationDocx(records, style); announce('Downloaded references.docx')
+        await downloadCitationDocx(records, style, variant); announce('Downloaded references.docx')
       }
     } catch (err) { onError(err instanceof Error ? err.message : 'Export failed.') }
   }

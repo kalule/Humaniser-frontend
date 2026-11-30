@@ -1,21 +1,22 @@
 import type { CitationDto, FormatStyle } from '../types/citation'
 import { citationRecordSource, type CitationMetadata } from './csl/citationRecord'
 import { renderCslDocument } from './csl/render'
+import type { HarvardVariant } from './csl/variants'
 
 const fullName = (a: CitationMetadata['authors'][number]) => [a.firstName, a.middleInitial].filter(Boolean).join(' ')
 const typeOf = (itemType: string) => itemType.trim().toLowerCase().replace(/[\s_-]/g, '')
 
 /** The bibliography text for saved records, via the one shared CSL formatter. */
-export function bibliographyEntries(records: readonly CitationDto[], style: FormatStyle): string[] {
+export function bibliographyEntries(records: readonly CitationDto[], style: FormatStyle, variant?: HarvardVariant): string[] {
   if (!records.length) return []
   const sources = records.map(r => citationRecordSource(r, `library:${r.id}`))
-  const rendered = renderCslDocument(sources, [], style, sources.map(s => s.id))
+  const rendered = renderCslDocument(sources, [], style, sources.map(s => s.id), 'text', variant)
   const byId = new Map(rendered.bibliography.map(e => [e.sourceId, e.text]))
   return sources.map(s => byId.get(s.id) ?? '')
 }
 
-export function bibliographyText(records: readonly CitationDto[], style: FormatStyle): string {
-  return bibliographyEntries(records, style).join('\n\n')
+export function bibliographyText(records: readonly CitationDto[], style: FormatStyle, variant?: HarvardVariant): string {
+  return bibliographyEntries(records, style, variant).join('\n\n')
 }
 
 const bibType = (t: string) => {

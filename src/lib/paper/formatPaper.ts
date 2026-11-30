@@ -1,4 +1,5 @@
 import type { FormatStyle, SaveCitationRequest } from '../../types/citation'
+import type { HarvardVariant } from '../csl/variants'
 import { citationRecordInText, citationRecordReference, citationRecordReferenceHtml, type CitationMetadata } from '../csl/citationRecord'
 import { CITATION_ITEM_TYPE, normalisePaper, paperFromCitation, type Paper, type PaperType } from './canonicalPaper'
 import { displayTitle } from './titleCase'
@@ -24,12 +25,12 @@ export function paperToCitationMetadata(paper: Paper, options: { rawTitle?: bool
 export interface FormattedReference { html: string; text: string }
 
 /** The reference in a style, as HTML (journal and book titles italic) and plain text. Null when the paper cannot be rendered. */
-export function formatReference(paper: Paper, styleId: FormatStyle): FormattedReference | null {
+export function formatReference(paper: Paper, styleId: FormatStyle, variant?: HarvardVariant): FormattedReference | null {
   const meta = paperToCitationMetadata(paper)
-  const text = citationRecordReference(meta, styleId)
+  const text = citationRecordReference(meta, styleId, variant)
   if (!text) return null
   // Numbered styles (IEEE, Vancouver) have no rich form in the CSL layer, so their HTML is the plain text, escaped.
-  const html = citationRecordReferenceHtml(meta, styleId) ?? escapeHtml(text)
+  const html = citationRecordReferenceHtml(meta, styleId, variant) ?? escapeHtml(text)
   return { html: linkDoi(html), text }
 }
 
@@ -44,8 +45,8 @@ function linkDoi(html: string): string {
 export const paperFromRecord = (record: Parameters<typeof paperFromCitation>[0]): Paper => normalisePaper(paperFromCitation(record))
 
 /** The reference for a Citation Generator record, through the same path as every other surface. */
-export function formatRecord(record: Parameters<typeof paperFromCitation>[0], styleId: FormatStyle): FormattedReference | null {
-  return formatReference(paperFromRecord(record), styleId)
+export function formatRecord(record: Parameters<typeof paperFromCitation>[0], styleId: FormatStyle, variant?: HarvardVariant): FormattedReference | null {
+  return formatReference(paperFromRecord(record), styleId, variant)
 }
 
 /** Form values for the Citation Generator, with the title exactly as stored. */
@@ -65,8 +66,8 @@ export function paperSaveRequest(paper: Paper): SaveCitationRequest | null {
 export type InTextVariant ='parenthetical' | 'narrative'
 
 /** The in-text citation. Numeric styles (IEEE, Vancouver) have no narrative form, so that variant is null. */
-export function formatInText(paper: Paper, styleId: FormatStyle, variant: InTextVariant = 'parenthetical'): string | null {
-  return citationRecordInText(paperToCitationMetadata(paper), styleId)[variant]
+export function formatInText(paper: Paper, styleId: FormatStyle, variant: InTextVariant = 'parenthetical', harvard?: HarvardVariant): string | null {
+  return citationRecordInText(paperToCitationMetadata(paper), styleId, harvard)[variant]
 }
 
 // ── Completeness ────────────────────────────────────────────────────────────────────────────────────────

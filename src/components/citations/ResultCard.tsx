@@ -3,6 +3,7 @@ import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Search, X } from 'lu
 import type { CitationDto, CitationSource, FormatStyle } from '../../types/citation'
 import { FORMAT_LABELS } from '../../types/citation'
 import { formatInText, formatReference, paperFromRecord } from '../../lib/paper/formatPaper'
+import type { HarvardVariant } from '../../lib/csl/variants'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { doiFromUrl, FIELD_LABEL, missingFields, TYPE_NOUN, type FieldKey } from '../../lib/citationMissing'
 import { AuthorsInput } from './AuthorsInput'
@@ -16,6 +17,7 @@ export interface ResultCardProps {
   draft: Draft
   onDraft: (d: Draft) => void
   style: FormatStyle
+  variant?: HarvardVariant
   mode: 'new' | 'saved'
   source?: CitationSource | null
   /** Saved rows: true when edits are not yet saved. */
@@ -71,15 +73,15 @@ function Field({ label, children, wide, id, hint }: { label: string; children: R
 }
 
 export function ResultCard(p: ResultCardProps) {
-  const { draft, style } = p
+  const { draft, style, variant } = p
   const set = (patch: Partial<Draft>) => p.onDraft({ ...draft, ...patch })
   // The preview is a pure function of the form values, recomputed ~150 ms after typing stops.
   const shown = useDebouncedValue(draft, 150)
   const paper = useMemo(() => paperFromRecord(shown), [shown])
-  const formatted = useMemo(() => formatReference(paper, style), [paper, style])
+  const formatted = useMemo(() => formatReference(paper, style, variant), [paper, style, variant])
   const reference = formatted?.text ?? null
   const referenceHtml = formatted?.html ?? null
-  const inText = useMemo(() => ({ parenthetical: formatInText(paper, style, 'parenthetical'), narrative: formatInText(paper, style, 'narrative') }), [paper, style])
+  const inText = useMemo(() => ({ parenthetical: formatInText(paper, style, 'parenthetical', variant), narrative: formatInText(paper, style, 'narrative', variant) }), [paper, style, variant])
   const issues = useMemo(() => fieldIssues(draft), [draft])
   const missing = useMemo(() => missingFields(draft), [draft])
   const missingSet = new Set<FieldKey>(missing)
@@ -88,7 +90,7 @@ export function ResultCard(p: ResultCardProps) {
   const hintFor = (k: FieldKey) => missingSet.has(k) ? `Recommended for ${noun}` : undefined
   const text = (id: string, value: string | null, onChange: (v: string) => void, extra?: { inputMode?: 'numeric'; field?: FieldKey }) => {
     const warn = extra?.field && missingSet.has(extra.field)
-    return <input id={id} className={`${cls.input} ${warn ? '!border-amber-accent' : ''}`} value={value ?? ''} inputMode={extra?.inputMode}
+    return <input id={id} className={`${cls.input} ${warn ? '!border-amber-text' : ''}`} value={value ?? ''} inputMode={extra?.inputMode}
       aria-describedby={warn ? `hint-${id}` : undefined} onChange={e => onChange(e.target.value)} />
   }
   const opt = (v: string) => v.trim() === '' ? null : v

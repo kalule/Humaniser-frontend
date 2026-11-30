@@ -5,6 +5,7 @@ import type { CitationDto, CitationSource, FormatStyle } from '../../types/citat
 import { formatRecord } from '../../lib/paper/formatPaper'
 import { authorYearLabel } from '../../lib/citationChecks'
 import { ExportMenu } from './ExportMenu'
+import type { HarvardVariant } from '../../lib/csl/variants'
 import { referenceStatus, type RefStatus } from '../../lib/citationMissing'
 import { cls } from './ui'
 
@@ -21,6 +22,7 @@ interface Props {
   citations: CitationDto[]
   isLoading: boolean
   style: FormatStyle
+  variant?: HarvardVariant
   selectedId: string | null
   sources: Record<string, CitationSource>
   /** A row to scroll to and briefly highlight (just saved). */
@@ -74,11 +76,11 @@ export function LibraryPanel(p: Props) {
   }
 
   const copyOne = (c: CitationDto) => {
-    const f = formatRecord(c, p.style)
+    const f = formatRecord(c, p.style, p.variant)
     if (f) p.onCopy(f.text, 'reference', f.html); else p.onError('That reference needs a title before it can be formatted.')
   }
   const copySelected = () => {
-    const t = selected.map(c => formatRecord(c, p.style)?.text).filter(Boolean).join('\n\n')
+    const t = selected.map(c => formatRecord(c, p.style, p.variant)?.text).filter(Boolean).join('\n\n')
     p.onCopy(t, `${selected.length} reference${selected.length === 1 ? '' : 's'}`)
   }
   const doDelete = () => { p.onDelete(selected.map(c => c.id)); setChecked(new Set()); setConfirming(false) }
@@ -88,7 +90,7 @@ export function LibraryPanel(p: Props) {
       <div className="space-y-2.5 border-b border-border-h px-4 py-3.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className={cls.section}>Your references</h2>
-          <ExportMenu records={selected.length ? selected : p.citations} style={p.style} scope={selected.length ? 'selected' : 'all'}
+          <ExportMenu records={selected.length ? selected : p.citations} style={p.style} variant={p.variant} scope={selected.length ? 'selected' : 'all'}
             onCopyText={p.onCopy} onError={p.onError} announce={p.announce} />
         </div>
         {hasAny && (
@@ -146,7 +148,7 @@ export function LibraryPanel(p: Props) {
                     <button type="button" data-row className={`min-w-0 flex-1 rounded text-left ${cls.focus}`} aria-current={active ? 'true' : undefined} onClick={() => p.onSelect(c.id)}>
                       <span className="block truncate text-[13px] font-medium text-purple-deep">{authorYearLabel(c)}</span>
                       <span className="line-clamp-2 block text-[13px] leading-snug text-slate-900">{c.title}</span>
-                      <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS[status].cls}`}>{STATUS[status].label}</span>
+                      {status && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS[status].cls}`}>{STATUS[status].label}</span>}
                     </button>
                     <button type="button" className={`${cls.secondary} h-7 shrink-0 px-2`} onClick={() => copyOne(c)} aria-label={`Copy reference: ${authorYearLabel(c)}`} title="Copy this reference"><Copy size={12} aria-hidden /></button>
                   </li>
