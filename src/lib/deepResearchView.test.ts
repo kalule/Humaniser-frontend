@@ -110,6 +110,19 @@ describe('labels say only what was checked', () => {
     expect(citationCheckChip('Unverified').label).toBe('Not checked')
   })
 
+  it('says an index-verified work has no DOI and was not checked against one', () => {
+    const chip = citationCheckChip('VerifiedByIndex')
+    expect(chip.label).toBe('Index record matched')
+    expect(chip.label).not.toMatch(/doi matched|relevant|supports/i)
+    expect(chip.hint).toMatch(/no DOI/i)
+    expect(chip.hint).toMatch(/not checked against a DOI/i)
+    expect(chip.tone).toBe('neutral')
+    const checks = verificationChecks('VerifiedByIndex', true, 'Abstract')
+    expect(checks.map(c => c.label)).toEqual(expect.arrayContaining(['Index record found', 'No DOI to check']))
+    expect(checks.find(c => c.label === 'No DOI to check')?.state).toBe('warn')
+    expect(checks.some(c => c.label === 'DOI resolves')).toBe(false)     // nothing is ticked that was not checked
+  })
+
   it('names the question a source relates to, or says Background', () => {
     expect(relationshipLabel({ polarity: 'Supports', questionId: Q1 }, questions).label).toMatch(/^Supports: How is usability/)
     expect(relationshipLabel({ polarity: 'Background', questionId: Q2 }, questions).label).toMatch(/^Background for:/)
