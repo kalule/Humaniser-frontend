@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import type { CitationDto, ResolvedCitation } from '../../types/citation'
 import { useCitationStore } from '../../store/citationStore'
 import { citationRecordInText, citationRecordReference } from '../../lib/csl/citationRecord'
+import { EXAMPLE_DOI } from '../../lib/citationExample'
 
 const api = vi.hoisted(() => ({ getLibrary: vi.fn(), resolve: vi.fn(), save: vi.fn(), update: vi.fn(), delete: vi.fn() }))
 vi.mock('../../api/citation', () => ({ citationApi: api }))
@@ -39,36 +40,111 @@ vi.setConfig({ testTimeout: 30000 })
 
 describe('Citation Generator layout', () => {
   it('has one smart input, one primary add button, no tabs, no Resolve, and a visible style selector', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     expect(screen.queryByRole('button', { name: /^(DOI|URL|Paste Text)$/ })).toBeNull()
     expect(screen.queryByText(/^Resolve$/)).toBeNull()
     expect(screen.queryByText(/\+ Add/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^\+?\s*Add$/ })).toBeNull()
     expect(screen.getAllByRole('button', { name: /^Get citation$/ })).toHaveLength(1)
     expect(screen.getByLabelText(/Citation style/i)).toBeTruthy()
     expect(screen.queryAllByRole('heading', { name: /^Citations?$/ })).toHaveLength(0)
   })
 
   it('shows one instruction line and a labelled example in the selected style, and gives the disabled button a reason', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     expect(screen.getAllByText(/Paste a DOI, URL or reference/i).length).toBeGreaterThan(0)
     expect(screen.getByText(/Example · APA 7/)).toBeTruthy()
     expect(screen.queryByText(/Resolve a citation/)).toBeNull()
-    expect((getCitation() as HTMLButtonElement).disabled).toBe(true)
+    expect(getCitation().getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByText('Paste a DOI, URL or reference to continue.')).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/Citation style/i), { target: { value: 'ieee' } })
     expect(screen.getByText(/Example · IEEE/)).toBeTruthy()
   })
 
   it('disables Export with a reason on an empty library, and offers Copy, Word, RIS and BibTeX once there is a reference', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     const exportBtn = screen.getByRole('button', { name: /Export/ })
     expect(exportBtn.getAttribute('aria-disabled')).toBe('true')
-    expect(exportBtn.getAttribute('title')).toBe('Add a reference to export')
+    expect(exportBtn.getAttribute('title')).toBe('Save a reference to export')
     cleanup(); useCitationStore.setState({ citations: [] })
     mount([saved('1')]); await screen.findByText(/1 reference/)
     fireEvent.click(screen.getByRole('button', { name: /Export/ }))
     const menu = screen.getByRole('menu')
     expect(within(menu).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['Copy all (APA 7)', 'Word (.docx, APA 7)', 'RIS (.ris)', 'BibTeX (.bib)'])
+  })
+})
+
+describe('polish pass', () => {
+  it('Get citation is a muted tint when empty and solid purple with text, with matching aria-disabled', async () => {
+    mount(); await screen.findByText(/No references yet/)
+    const tokens = (el: HTMLElement) => el.className.split(/\s+/)
+    const empty = getCitation()
+    const emptyClass = empty.className // React reuses the element, so keep the string
+    expect(empty.getAttribute('aria-disabled')).toBe('true')
+    expect(tokens(empty)).toContain('bg-purple-tint')
+    expect(tokens(empty)).toContain('cursor-not-allowed')
+    expect(tokens(empty)).not.toContain('bg-purple-accent')
+    type('10.1016/j.x.2023.001')
+    const ready = getCitation()
+    expect(ready.getAttribute('aria-disabled')).toBe('false')
+    expect(tokens(ready)).toContain('bg-purple-accent')
+    expect(tokens(ready)).toContain('hover:bg-purple-deep')
+    expect(tokens(ready)).not.toContain('bg-purple-tint')
+    expect(ready.className).not.toBe(emptyClass)
+  })
+
+  it('does nothing when clicked while empty, and stays purple with "Getting citation…" while loading', async () => {
+    mount(); await screen.findByText(/No references yet/)
+    fireEvent.click(getCitation())
+    expect(api.resolve).not.toHaveBeenCalled()
+    let release: (r: ResolvedCitation) => void = () => {}
+    api.resolve.mockReturnValue(new Promise<ResolvedCitation>(r => { release = r }))
+    type('10.1016/j.x.2023.001')
+    await act(async () => { fireEvent.click(getCitation()) })
+    const busy = screen.getByRole('button', { name: /Getting citation…/ })
+    expect(busy.getAttribute('aria-disabled')).toBe('true')
+    expect(busy.className.split(/\s+/)).toContain('bg-purple-accent')
+    await act(async () => { release(resolved()) })
+  })
+
+  it('has no search box, sort or count at zero references, and shows them once there is one', async () => {
+    mount(); await screen.findByText(/No references yet\. Saved references appear here\./)
+    expect(screen.queryByLabelText('Search your references')).toBeNull()
+    expect(screen.queryByLabelText('Sort references')).toBeNull()
+    expect(screen.queryByText(/0 references/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add from Research Library' })).toBeTruthy()
+    cleanup(); useCitationStore.setState({ citations: [] })
+    mount([saved('1')]); await screen.findByText(/1 reference/)
+    expect(screen.getByLabelText('Search your references')).toBeTruthy()
+    expect(screen.getByLabelText('Sort references')).toBeTruthy()
+  })
+
+  it('uses one DOI constant for the placeholder and the example, and the example follows the style', async () => {
+    mount(); await screen.findByText(/No references yet/)
+    expect(input().placeholder).toBe(EXAMPLE_DOI)
+    expect(screen.getByText(new RegExp(EXAMPLE_DOI.replace(/\./g, '\\.')))).toBeTruthy()
+    expect(screen.getByText(/Example · APA 7/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/Citation style/i), { target: { value: 'vancouver' } })
+    expect(screen.getByText(/Example · Vancouver/)).toBeTruthy()
+  })
+
+  it('stops password managers decorating the field, and uses the new header copy', async () => {
+    mount(); await screen.findByText(/No references yet/)
+    expect(input().getAttribute('autocomplete')).toBe('off')
+    expect(input().getAttribute('data-lpignore')).toBe('true')
+    expect(screen.getByText('Turn a DOI, URL or text into a formatted reference.')).toBeTruthy()
+    expect(screen.getByText('Citation style').closest('label')!.className).toContain('whitespace-nowrap')
+  })
+
+  it('keeps Get citation in the Tab order, in the order style, input, Get citation, Add several, Import file', async () => {
+    mount(); await screen.findByText(/No references yet/)
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('select, textarea, button, input'))
+    const at = (el: Element) => nodes.indexOf(el as HTMLElement)
+    const style = screen.getByLabelText(/Citation style/i), get = getCitation()
+    const several = screen.getByRole('button', { name: 'Add several' }), imp = screen.getByRole('button', { name: /Import file/ })
+    expect([style, input(), get, several, imp].map(at)).toEqual([...[style, input(), get, several, imp].map(at)].sort((a, b) => a - b))
+    expect(get.hasAttribute('disabled')).toBe(false) // focusable, so keyboard users can reach it and read the reason
+    expect(get.className).toContain('focus-visible:ring-2')
   })
 })
 
@@ -80,7 +156,7 @@ describe('smart input', () => {
     ['https://www.nature.com/articles/abc', 'url', 'https://www.nature.com/articles/abc', 'Web address detected'],
     ['Smith, J. (2023). A title. Journal, 1(2), 3-4.', 'text', 'Smith, J. (2023). A title. Journal, 1(2), 3-4.', 'Reference text detected'],
   ])('%s routes as %s', async (raw, kind, value, label) => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     api.resolve.mockResolvedValue(resolved())
     type(raw)
     expect(screen.getByText(label)).toBeTruthy()
@@ -89,7 +165,7 @@ describe('smart input', () => {
   })
 
   it('keeps what was typed and says exactly what went wrong', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     api.resolve.mockRejectedValue({ response: { status: 404 }, message: 'not found' })
     await lookup('10.1016/missing.2023.1')
     expect((await screen.findByRole('alert')).textContent).toContain("This DOI wasn't found. Check it or paste the reference text instead.")
@@ -97,7 +173,7 @@ describe('smart input', () => {
   })
 
   it('adds several references with per-item results and a retryable failure', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     fireEvent.click(screen.getByRole('button', { name: 'Add several' }))
     api.resolve.mockImplementation(async (_t: string, v: string) => {
       if (v.includes('bad')) throw { response: { status: 404 }, message: 'nope' }
@@ -116,7 +192,7 @@ describe('smart input', () => {
 
 describe('result card', () => {
   it('shows the source badge, the formatted reference and in-text forms from the shared formatter, and reformats on style change', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     api.resolve.mockResolvedValue(resolved())
     await lookup('10.1016/j.x.2023.001')
     expect(await screen.findByText('Resolved via Crossref')).toBeTruthy()
@@ -130,7 +206,7 @@ describe('result card', () => {
   })
 
   it('updates the output live while editing, and copies the right text', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     api.resolve.mockResolvedValue(resolved())
     await lookup('10.1016/j.x.2023.001')
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'A different title' } })
@@ -141,7 +217,7 @@ describe('result card', () => {
   })
 
   it('warns on parsed records and missing fields, leaves them empty, and never applies suggestions silently', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     api.resolve.mockResolvedValue(resolved({ source: 'parsed-text', confidence: 'low', publicationYear: null, title: 'ALL CAPS TITLE HERE' }))
     await lookup('Smith 2023 something')
     expect(await screen.findByText('Parsed from text. Please verify')).toBeTruthy()
@@ -163,7 +239,7 @@ describe('result card', () => {
   })
 
   it('saves to the library and shows the saved state with Undo', async () => {
-    mount(); await screen.findByText(/0 references/)
+    mount(); await screen.findByText(/No references yet/)
     api.resolve.mockResolvedValue(resolved())
     api.save.mockImplementation(async (d: object) => saved('9', d as Partial<CitationDto>))
     await lookup('10.1016/j.x.2023.001')
@@ -191,7 +267,7 @@ describe('library', () => {
     expect(order()).toEqual(['Adams', 'Moyo', 'Young'])
     fireEvent.change(screen.getByLabelText('Sort references'), { target: { value: 'year' } })
     expect(order()).toEqual(['Adams', 'Moyo', 'Young'])
-    fireEvent.change(screen.getByLabelText('Search references'), { target: { value: 'mango' } })
+    fireEvent.change(screen.getByLabelText('Search your references'), { target: { value: 'mango' } })
     expect(order()).toEqual(['Moyo'])
   })
 

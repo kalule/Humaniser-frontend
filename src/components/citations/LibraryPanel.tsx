@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Copy, Loader2, Plus, Trash2 } from 'lucide-react'
+import { Copy, Loader2, Trash2 } from 'lucide-react'
 import type { CitationDto, CitationSource, FormatStyle } from '../../types/citation'
 import { citationRecordReference } from '../../lib/csl/citationRecord'
 import { authorYearLabel } from '../../lib/citationChecks'
@@ -21,7 +21,6 @@ interface Props {
   onError: (msg: string) => void
   announce: (msg: string) => void
   onAddFromResearchLibrary: () => void
-  onAddNew: () => void
 }
 
 const lastName = (c: CitationDto) => c.authors[0]?.lastName.toLowerCase() ?? '￿'
@@ -46,6 +45,7 @@ export function LibraryPanel(p: Props) {
     return [...filtered].sort(by[sort])
   }, [p.citations, search, sort])
 
+  const hasAny = p.citations.length > 0
   const selected = useMemo(() => p.citations.filter(c => checked.has(c.id)), [p.citations, checked])
   const allShown = rows.length > 0 && rows.every(r => checked.has(r.id))
   const toggle = (id: string) => setChecked(cur => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -72,20 +72,21 @@ export function LibraryPanel(p: Props) {
   return (
     <aside aria-label="Reference library" className="flex min-h-0 flex-col bg-white">
       <div className="space-y-2.5 border-b border-border-h px-4 py-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className={cls.section}>Your references</h2>
-          <button type="button" className={cls.ghost} onClick={p.onAddNew}><Plus size={13} aria-hidden /> Add</button>
-        </div>
-        <p className="text-[13px] text-slate-700" aria-live="polite">
-          <strong className="font-semibold text-slate-900">{p.citations.length} reference{p.citations.length === 1 ? '' : 's'}</strong>
-          {search && rows.length !== p.citations.length ? `, ${rows.length} shown` : ''}
-        </p>
-        <div className="flex gap-2">
-          <input className={cls.input} type="search" aria-label="Search references" placeholder="Search by author, title, year" value={search} onChange={e => setSearch(e.target.value)} />
-          <select className={`${cls.input} w-auto`} aria-label="Sort references" value={sort} onChange={e => setSort(e.target.value as Sort)}>
-            {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </div>
+        <h2 className={cls.section}>Your references</h2>
+        {hasAny && (
+          <>
+            <p className="text-[13px] text-slate-700" aria-live="polite">
+              <strong className="font-semibold text-slate-900">{p.citations.length} reference{p.citations.length === 1 ? '' : 's'}</strong>
+              {search && rows.length !== p.citations.length ? `, ${rows.length} shown` : ''}
+            </p>
+            <div className="flex gap-2">
+              <input className={cls.input} type="search" aria-label="Search your references" placeholder="Search your references" value={search} onChange={e => setSearch(e.target.value)} />
+              <select className={`${cls.input} w-auto`} aria-label="Sort references" value={sort} onChange={e => setSort(e.target.value as Sort)}>
+                {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+          </>
+        )}
         <button type="button" className={`${cls.ghost} -ml-2`} onClick={p.onAddFromResearchLibrary}>Add from Research Library</button>
       </div>
 
@@ -107,7 +108,7 @@ export function LibraryPanel(p: Props) {
         {p.isLoading ? (
           <div className="flex justify-center py-8"><Loader2 size={18} className="animate-spin text-purple-accent" aria-label="Loading references" /></div>
         ) : p.citations.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-slate-600">No references yet. They appear here once you save them.</p>
+          <p className="px-4 py-6 text-center text-[13px] text-slate-600">No references yet. Saved references appear here.</p>
         ) : rows.length === 0 ? (
           <p className="px-4 py-6 text-center text-[13px] text-slate-600">No references match your search.</p>
         ) : (

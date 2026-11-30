@@ -14,12 +14,9 @@ import { LibraryPanel } from '../../components/citations/LibraryPanel'
 import { ResearchLibraryPicker } from '../../components/citations/ResearchLibraryPicker'
 import { ResultCard } from '../../components/citations/ResultCard'
 import { cls } from '../../components/citations/ui'
+import { EXAMPLE_DRAFT } from '../../lib/citationExample'
 
 const UNDO_MS = 8000
-const EXAMPLE: Draft = { itemType: 'journal', title: 'Learning analytics and student engagement in higher education', publicationYear: 2023,
-  authors: [{ firstName: 'Jane', middleInitial: 'A.', lastName: 'Smith' }, { firstName: 'Thabo', middleInitial: '', lastName: 'Nkosi' }],
-  journalName: 'Journal of Educational Research', volume: '12', issue: '3', pages: '45–67', doi: '10.1000/example.2023.001', url: null, publisher: null }
-
 const toDraft = (r: Draft): Draft => ({ itemType: r.itemType, title: r.title, authors: r.authors, publicationYear: r.publicationYear,
   journalName: r.journalName, volume: r.volume, issue: r.issue, pages: r.pages, doi: r.doi, url: r.url, publisher: r.publisher })
 const same = (a: Draft, b: Draft) => JSON.stringify(toDraft(a)) === JSON.stringify(toDraft(b))
@@ -138,7 +135,7 @@ export default function CitationPage() {
   const select = (id: string) => { setSelectedId(id); setFresh(null); setJustSaved(null) }
   const closeCard = () => { setFresh(null); setSelectedId(null); setJustSaved(null); addRef.current?.focus() }
 
-  const example = useMemo(() => citationRecordReference(EXAMPLE, style), [style])
+  const example = useMemo(() => citationRecordReference(EXAMPLE_DRAFT, style), [style])
   const dirty = !!selected && !!edit && !same(selected, edit)
 
   return (
@@ -146,8 +143,8 @@ export default function CitationPage() {
       <div role="status" aria-live="polite" className="sr-only">{live}</div>
 
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-h bg-white px-5 py-2.5">
-        <p className="min-w-[12rem] flex-1 text-[13px] text-slate-700">Format references in APA, Harvard, IEEE, MLA, Chicago or Vancouver.</p>
-        <label className="flex items-center gap-2 text-[12px] font-medium text-slate-700">
+        <p className="min-w-[12rem] flex-1 text-[13px] text-slate-700">Turn a DOI, URL or text into a formatted reference.</p>
+        <label className="flex items-center gap-2 whitespace-nowrap text-[12px] font-medium text-slate-700">
           Citation style
           <select className={`${cls.input} h-8 w-auto py-0`} value={style} onChange={e => { setStyle(e.target.value as FormatStyle); announce(`Style changed to ${FORMAT_LABELS[e.target.value as FormatStyle]}.`) }}>
             {FORMAT_STYLES.map(s => <option key={s} value={s}>{FORMAT_LABELS[s]}</option>)}
@@ -185,7 +182,7 @@ export default function CitationPage() {
         <div className="order-2 flex max-h-[34rem] min-h-0 shrink-0 flex-col border-t border-border-h md:order-1 md:max-h-none md:w-80 md:border-r md:border-t-0">
           <LibraryPanel citations={citations} isLoading={isLoading} style={style} selectedId={selectedId} sources={sources}
             onSelect={select} onDelete={onDelete} onCopy={copy} onError={fail} announce={announce}
-            onAddFromResearchLibrary={() => setPickerOpen(true)} onAddNew={closeCard} />
+            onAddFromResearchLibrary={() => setPickerOpen(true)} />
         </div>
       </div>
 

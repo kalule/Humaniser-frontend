@@ -4,6 +4,7 @@ import type { CitationDto, ResolvedCitation } from '../../types/citation'
 import { describeResolveError, detectInput, splitBulk } from '../../lib/citationInput'
 import { parseReferenceFile, type ImportedReference } from '../../lib/citationImport'
 import { authorYearLabel, draftKeys, findDuplicate, type Draft } from '../../lib/citationChecks'
+import { EXAMPLE_DOI } from '../../lib/citationExample'
 import { cls } from './ui'
 
 type Resolve = (type: string, value: string) => Promise<{ ok: true; result: ResolvedCitation } | { ok: false; status?: number; message: string }>
@@ -129,14 +130,6 @@ export const AddReference = forwardRef<AddReferenceHandle, Props>(function AddRe
     <section aria-labelledby="add-ref-h" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="add-ref-h" className={cls.section}>Add a reference</h2>
-        <div className="flex items-center gap-1.5">
-          <button type="button" className={cls.ghost} aria-pressed={mode === 'several'}
-            onClick={() => { setMode(m => (m === 'one' ? 'several' : 'one')); setError(null); setItems([]) }}>
-            {mode === 'one' ? 'Add several' : 'Add one'}
-          </button>
-          <button type="button" className={cls.ghost} onClick={() => fileRef.current?.click()}><Upload size={13} aria-hidden /> Import file</button>
-          <input ref={fileRef} type="file" accept=".bib,.ris,.txt" className="sr-only" tabIndex={-1} aria-label="Import a .bib or .ris file" onChange={e => void onFile(e.target.files?.[0])} />
-        </div>
       </div>
 
       <div className="rounded-xl border border-border-h bg-white p-4">
@@ -145,7 +138,9 @@ export const AddReference = forwardRef<AddReferenceHandle, Props>(function AddRe
         </label>
         <textarea id="ref-input" ref={inputRef} className={`${cls.input} resize-y`} rows={mode === 'one' ? 2 : 6}
           value={text} aria-invalid={!!error} aria-describedby="ref-hint ref-error"
-          placeholder={mode === 'one' ? '10.1016/j.example.2023.001' : '10.1016/j.example.2023.001\nhttps://www.nature.com/articles/...\nSmith, J. A. (2023). Title. Journal, 12(3), 45–67.'}
+          // Password managers and autofill extensions otherwise attach their own icon to the field.
+          autoComplete="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
+          placeholder={mode === 'one' ? EXAMPLE_DOI : `${EXAMPLE_DOI}\nhttps://www.nature.com/articles/...\nSmith, J. A. (2023). Title. Journal, 12(3), 45–67.`}
           onChange={e => { setText(e.target.value); if (error) setError(null) }}
           onKeyDown={e => { if (mode === 'one' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit() } }} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -154,14 +149,26 @@ export const AddReference = forwardRef<AddReferenceHandle, Props>(function AddRe
               ? (detected ? <span className="font-medium text-purple-deep">{detected.label}</span> : reason)
               : (bulkCount ? `${bulkCount} reference${bulkCount === 1 ? '' : 's'} found` : reason)}
           </p>
-          <button type="button" className={cls.primary} disabled={empty || busy} onClick={() => void submit()}>
+          {/* aria-disabled (not disabled) keeps the button in the Tab order, so keyboard users still reach it and read why. */}
+          <button type="button" className={busy ? cls.primaryLoading : empty ? cls.primaryDisabled : cls.primary}
+            aria-disabled={empty || busy} aria-describedby={empty ? 'ref-hint' : undefined}
+            onClick={() => { if (!empty && !busy) void submit() }}>
             {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
-            {busy ? 'Looking up…' : mode === 'one' ? 'Get citation' : `Get citations${bulkCount ? ` (${bulkCount})` : ''}`}
+            {busy ? (mode === 'one' ? 'Getting citation…' : 'Getting citations…') : mode === 'one' ? 'Get citation' : `Get citations${bulkCount ? ` (${bulkCount})` : ''}`}
           </button>
         </div>
         <p id="ref-error" role="alert" className={error ? 'mt-2 flex items-start gap-1.5 text-[13px] text-red-text' : 'sr-only'}>
           {error && <><AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden /> {error}</>}
         </p>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+          <button type="button" className={cls.ghost} aria-pressed={mode === 'several'}
+          onClick={() => { setMode(m => (m === 'one' ? 'several' : 'one')); setError(null); setItems([]) }}>
+          {mode === 'one' ? 'Add several' : 'Add one'}
+        </button>
+        <button type="button" className={cls.ghost} onClick={() => fileRef.current?.click()}><Upload size={13} aria-hidden /> Import file</button>
+        <input ref={fileRef} type="file" accept=".bib,.ris,.txt" className="sr-only" tabIndex={-1} aria-label="Import a .bib or .ris file" onChange={e => void onFile(e.target.files?.[0])} />
       </div>
 
       {items.length > 0 && (
