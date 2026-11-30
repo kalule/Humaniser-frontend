@@ -3,13 +3,13 @@ import { AlertTriangle, Loader2, RotateCcw, Telescope, FileText } from 'lucide-r
 import toast from 'react-hot-toast'
 import type { DeepResearchReport, FollowUpQuote, DeepResearchSession, EvidenceSource } from '../../api/deepResearch'
 import { strengthLabel } from '../../lib/deepResearch'
-import { useDeepResearchCounts } from '../../lib/deepResearchCounts'
+import { savePlan, useDeepResearchCounts } from '../../lib/deepResearchCounts'
 import {
   SECTION, againstItems, chipsFor, dedupeNotices, headerStatus, isSaved, keyFindingGroups, metaLine, resultsToc, splitQuestions, statusBannerLine, unresearchedNote,
 } from '../../lib/deepResearchResultsView'
 import {
   buildCitationIndex, currentSection, dedupeByDoi, findGroup, groupLimitations, idsOf, mergeSourceRows, needsFollowUp, prefillFrom,
-  savableSources, verdictOf, type Prefill, type SourceGroup,
+  verdictOf, type Prefill, type SourceGroup,
 } from '../../lib/deepResearchView'
 import { AcademicReportCard } from './AcademicReportCard'
 import { ReportUnavailable } from './deepResearchParts'
@@ -174,15 +174,16 @@ export function DeepResearchResults({
   const add = async (g: SourceGroup) => { await onAdd(g.id); setAnnounce(`Added to references: ${g.title}`) }
 
   // ── actions ──
-  const savable = needsReview ? [] : savableSources(groups, addedIds)
+  const plan = useMemo(() => needsReview ? { cited: [], accepted: [] } : savePlan(groups, citation.cited, addedIds), [needsReview, groups, citation.cited, addedIds])
   const [saving, setSaving] = useState(false)
-  const saveSources = async () => {
-    if (savable.length === 0 || saving) return
+  const savePapers = async (which: 'cited' | 'accepted') => {
+    const list = plan[which]
+    if (list.length === 0 || saving) return
     setSaving(true)
     try {
-      if (onAddMany) await onAddMany(savable.map(g => g.id))
-      else for (const g of savable) await onAdd(g.id)
-      setAnnounce(`Saved ${savable.length} source${savable.length === 1 ? '' : 's'} to your references`)
+      if (onAddMany) await onAddMany(list.map(g => g.id))
+      else for (const g of list) await onAdd(g.id)
+      setAnnounce(`Saved ${list.length} paper${list.length === 1 ? '' : 's'} to your references`)
     } finally { setSaving(false) }
   }
   const ask = (q: string) => onFollowUp({ ...prefillFrom(session), question: q, unanswered: [] })
@@ -213,11 +214,15 @@ export function DeepResearchResults({
       id: 'gaps', label: `Find gaps${unanswered > 0 ? ` (${unanswered})` : ''}`, onSelect: () => findGapsTarget && jumpTo(findGapsTarget), disabled: !findGapsTarget,
       title: findGapsTarget ? 'Jump to what the evidence did not answer' : 'No gaps were found',
     }] : []),
-    // TODO(backend): this is "accepted, verified and not yet in your references". It is not one of the server's counts (found,
-    // accepted, cited, ...), so the label says what it is. Reconcile with the server before relabelling it.
+    // Each label says what it saves. The numbers come from savePlan (deepResearchCounts), the same ones the actions use.
+    // NOTE: these save to the project's references (add-to-project), not to the Research Library.
     ...(!needsReview ? [{
-      id: 'save', label: savable.length === 0 ? 'Sources saved' : `Save accepted sources (${savable.length})`, onSelect: () => void saveSources(), disabled: savable.length === 0, busy: saving,
-      title: savable.length === 0 ? 'Every accepted, verified source is already in your references' : 'Adds the accepted, verified sources that are not in your references yet',
+      id: 'save', label: plan.cited.length === 0 ? 'Cited papers saved' : `Save cited papers (${plan.cited.length})`, onSelect: () => void savePapers('cited'), disabled: plan.cited.length === 0, busy: saving,
+      title: plan.cited.length === 0 ? 'Every paper this report cites is already in your references' : 'Adds the papers this report cites that are not in your references yet',
+    }] : []),
+    ...(!needsReview && plan.accepted.length > plan.cited.length ? [{
+      id: 'save-all', label: `Save all accepted papers (${plan.accepted.length})`, onSelect: () => void savePapers('accepted'), busy: saving,
+      title: 'Adds every accepted, verified paper that is not in your references yet, cited or not',
     }] : []),
     { id: 'package', label: 'Download evidence package', onSelect: onExport, busy: exporting, title: 'A JSON file with your questions, accepted and contradicting sources, gaps, search coverage and what was used.' },
     ...(needsFollowUp(session.status) ? [{ id: 'new-from', label: 'Start new research from this', onSelect: () => onFollowUp(prefillFrom(session)) }] : []),

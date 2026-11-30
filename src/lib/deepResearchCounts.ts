@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { DeepResearchSession } from '../api/deepResearch'
-import { idsOf, type SourceGroup } from './deepResearchView'
+import { idsOf, savableSources, type SourceGroup } from './deepResearchView'
 
 // The ONE place the Deep Research results page gets its numbers from. Components read this; none of them counts anything.
 //
@@ -82,6 +82,26 @@ export function deepResearchCounts(
     ? { found: c.found, accepted: c.accepted, cited: c.cited, contradicts: c.contradicts, noEffect: c.noEffect, offTopic: c.offTopic, leftOut: c.leftOut,
         source: 'server', total, parts, citedElsewhere }
     : { ...derived, source: 'list', total, parts, citedElsewhere }
+}
+
+/**
+ * What the two save actions would save, so the labels and the actions read the same numbers. "Cited" is the accepted, verified
+ * sources the report cites; "accepted" is every accepted, verified source. Sources already saved to the references are left out
+ * of both, which is why these can be smaller than `counts.cited` and `counts.accepted`.
+ */
+export interface SavePlan { cited: SourceGroup[]; accepted: SourceGroup[] }
+
+export function savePlan(groups: SourceGroup[], citedIds: Set<string>, savedIds: Set<string>): SavePlan {
+  const accepted = savableSources(groups, savedIds)
+  return { cited: accepted.filter(g => isCited(g, citedIds)), accepted }
+}
+
+/** What the save toast says: how many were saved and how many were already there. */
+export function savedToastMessage({ added, already, failed }: { added: number; already: number; failed: number }): { ok: boolean; text: string } {
+  const there = already > 0 ? `${already} already in your references` : ''
+  if (failed > 0) return { ok: false, text: `${[`${added} saved`, there].filter(Boolean).join(', ')}, but ${failed} could not be added.` }
+  if (added === 0) return { ok: true, text: `All ${already} already in your references.` }
+  return { ok: true, text: `${[`${added} saved`, there].filter(Boolean).join(', ')}.` }
 }
 
 /** The page's numbers, computed once per change of data. */

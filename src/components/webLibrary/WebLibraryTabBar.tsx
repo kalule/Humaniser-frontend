@@ -1,37 +1,31 @@
 import { useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Search, BookOpen, FolderOpen, Files } from 'lucide-react'
+import { BookOpen, FolderOpen, Files } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Tooltip } from '../ui/Tooltip'
 import { useWebLibraryStore } from '../../store/webLibraryStore'
 
-const TRASH = '__trash__'
-
 // The descriptions are what tell Collections and Evidence packages apart: collections are groups of
 // your saved papers; evidence packages are verified evidence produced by a Deep Research session.
 const TABS = [
-  // A shortcut into Literature Search, which has its own sidebar item and page.
-  { key: 'find',        label: 'Find Papers',       icon: Search,     path: '/app/literature-search',       description: 'Opens Literature Search' },
-  { key: 'library',     label: 'Saved Sources',     icon: BookOpen,   path: '/app/web-library',             description: 'Every paper you have saved or imported' },
+  // Literature Search has its own sidebar item, so it is not repeated here.
+  { key: 'library',     label: 'Saved papers',      icon: BookOpen,   path: '/app/web-library',             description: 'Every paper you have saved or imported' },
   { key: 'collections', label: 'Collections',       icon: FolderOpen, path: '/app/web-library/collections', description: 'Your own groups of saved papers, e.g. by topic' },
   { key: 'packages',    label: 'Evidence packages', icon: Files,      path: '/app/web-library/packages',    description: 'Verified evidence from a Deep Research session' },
 ] as const
 
-export function WebLibraryTabBar({ active }: { active: 'find' | 'library' | 'collections' | 'packages' }) {
+export function WebLibraryTabBar({ active }: { active: 'library' | 'collections' | 'packages' }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const savedCount = useWebLibraryStore(s => s.documents.filter(d => d.folderId !== TRASH).length)
-  const hasLoaded = useWebLibraryStore(s => s.hasLoaded)
   const collectionCount = useWebLibraryStore(s => s.collections.length)
   const collectionsLoaded = useWebLibraryStore(s => s.collectionsLoaded)
   const loadCollections = useWebLibraryStore(s => s.loadCollections)
 
   useEffect(() => { if (!collectionsLoaded) void loadCollections() }, [collectionsLoaded, loadCollections])
 
-  // A count only once it's known; evidence packages live per Deep Research session, so there is
-  // no cheap total to show for them.
+  // Saved papers carries no count: the total is shown once, in the list header. Evidence packages live per
+  // Deep Research session, so there is no cheap total for them either.
   const counts: Partial<Record<(typeof TABS)[number]['key'], number>> = {
-    ...(hasLoaded ? { library: savedCount } : {}),
     ...(collectionsLoaded ? { collections: collectionCount } : {}),
   }
 

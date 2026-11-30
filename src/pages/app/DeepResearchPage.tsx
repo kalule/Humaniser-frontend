@@ -9,6 +9,7 @@ import { DEFAULT_DEPTH, guessIntent, suggestQuestions, type DepthId } from '../.
 import { DeepResearchResults } from '../../components/app/DeepResearchResults'
 import { statusBanner, withProjectSources, type Prefill, type SourceGroup } from '../../lib/deepResearchView'
 import { unwatchSession, watchSession } from '../../lib/deepResearchWatch'
+import { savedToastMessage } from '../../lib/deepResearchCounts'
 import { researchApi } from '../../api/research'
 import { projectResearchQuestions } from '../../api/projectContext'
 import type { ResearchProject } from '../../types/research'
@@ -492,8 +493,8 @@ export default function DeepResearchPage() {
       try { localStorage.setItem(`deepResearch.added.${session.id}`, JSON.stringify([...next])) } catch { /* only a convenience */ }
       return next
     })
-    if (failed === 0) toast.success(added > 0 ? `Saved ${added} source${added === 1 ? '' : 's'} to your references${already ? ` (${already} already there)` : ''}.` : 'Already in your references.')
-    else toast.error(`Saved ${added + already}, but ${failed} could not be added.`)
+    const message = savedToastMessage({ added, already, failed })
+    if (message.ok) toast.success(message.text); else toast.error(message.text)
   }
 
   const exportPackage = async () => {

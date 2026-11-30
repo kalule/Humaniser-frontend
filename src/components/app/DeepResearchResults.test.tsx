@@ -178,7 +178,7 @@ describe('a run whose results were off-topic (NeedsReview)', () => {
   it('never offers the paid "Research remaining", an export or a save', () => {
     expect(html).not.toContain('Research remaining')
     expect(html).not.toContain('Export report')
-    expect(html).not.toContain('Save accepted sources')
+    expect(html).not.toContain('Save cited papers')
   })
 })
 
