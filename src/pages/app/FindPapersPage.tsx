@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { Search, X, Loader2, Bookmark, BookMarked } from 'lucide-react'
 import { cautionText } from '../../lib/paperSearchLabels'
-import { activeFilterLabels, emptyStateChips, withoutFilter } from '../../lib/findPapersChips'
+import { activeFilterLabels, recentForDisplay, withoutFilter } from '../../lib/findPapersChips'
 import { cn } from '../../lib/utils'
 import { useWebLibraryStore } from '../../store/webLibraryStore'
 import { PaperSearchResultCard } from '../../components/webLibrary/PaperSearchResultCard'
 import { SelectionBar } from '../../components/webLibrary/SelectionBar'
-import { ModeControl, HowResultsAreFound } from '../../components/webLibrary/SearchModeControl'
+import { ModeControl } from '../../components/webLibrary/SearchModeControl'
 import { SaveToLibraryModal } from '../../components/webLibrary/SaveToLibraryModal'
 import { SearchFiltersPopover } from '../../components/webLibrary/SearchFiltersPopover'
 import { Skeleton } from '../../components/ui/Skeleton'
 import type { PaperSearchMode, PaperSearchResult, PaperSearchSort } from '../../types/webLibrary'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Pill } from '../../components/ui/Pill'
+import { EmptyStateGroups } from '../../components/webLibrary/EmptyStateGroups'
 import { PaperDetailsDrawer } from '../../components/webLibrary/PaperDetailsDrawer'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { PaperDetails } from '../../types/researchLibrary'
-import { UI_MODES, extractDoi, displayRecent, type SearchUiMode } from '../../lib/findPapersInput'
+import { UI_MODES, EXAMPLES, displayRecent, SPLIT_VIEW_MIN_WIDTH, extractDoi, stripUtm, type SearchUiMode } from '../../lib/findPapersInput'
 import { clearRecentSearches, loadRecentSearches, removeRecentSearch, saveRecentSearch, writeRecentSearches } from '../../lib/recentSearches'
 
 // Best-effort only: normalises a title for a loose match against the
@@ -24,8 +26,10 @@ function normaliseTitle(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
-// One width for the search bar, filter chips, results and empty state, so they line up.
-const COLUMN = 'w-full max-w-5xl'
+// One width for the results list, so the search bar, chips and results line up (left-aligned). The empty state has its own centred column.
+const COLUMN = 'w-full max-w-[900px]'
+
+const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 
 const SORTS: { value: PaperSearchSort; label: string }[] = [
@@ -54,20 +58,6 @@ function QuickChip({ label, active, onClick }: { label: string; active: boolean;
   )
 }
 
-function Chip({ label, onClick, onRemove }: { label: string; onClick: () => void; onRemove?: () => void }) {
-  const main = 'text-[12.5px] text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40'
-  if (!onRemove) {
-    return <button onClick={onClick} className={`${main} min-h-[28px] rounded-full border border-slate-200 bg-white px-3 py-1.5 hover:border-purple-accent/40 hover:bg-purple-tint/50`}>{label}</button>
-  }
-  return (
-    <span className="inline-flex items-center rounded-full border border-slate-200 bg-white hover:border-purple-accent/40">
-      <button onClick={onClick} className={`${main} min-h-[28px] rounded-l-full py-1.5 pl-3 pr-1.5 hover:bg-purple-tint/50`}>{label}</button>
-      <button onClick={onRemove} aria-label={`Remove ${label} from recent searches`} title="Remove"
-        className="mr-0.5 flex h-6 w-6 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40"><X size={12} /></button>
-    </span>
-  )
-}
-
 export default function FindPapersPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -85,6 +75,12 @@ export default function FindPapersPage() {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches())
   const ranInitialQuery = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  const mainRef = useRef<HTMLDivElement>(null)
+  const lastFormTop = useRef<number | null>(null)
+  const wasEmpty = useRef(true)
+  // Spoken to screen readers when something is removed; the visible chip has gone by then.
+  const [announcement, setAnnouncement] = useState('')
 
   // The segmented control. DOI is only a way of typing: the server looks a pasted DOI up exactly in any mode.
   const [uiMode, setUiMode] = useState<SearchUiMode>(searchMode)
@@ -118,17 +114,35 @@ export default function FindPapersPage() {
     } else if (modeBeforeAuto.current) { setUiMode(modeBeforeAuto.current); modeBeforeAuto.current = null }
   }
 
-  const handleSubmit = (query?: string) => {
+  const handleSubmit = (query?: string, mode: SearchUiMode = uiMode) => {
     let trimmed = (query ?? input).trim()
     if (!trimmed || isSearching) return
     const doi = extractDoi(trimmed)
-    if (uiMode === 'doi' && !doi) { setDoiHint(true); return }
+    if (mode === 'doi' && !doi) { setDoiHint(true); return }
     if (doi) trimmed = doi
     setInput(trimmed)
     saveRecentSearch(trimmed)
     setRecentSearches(loadRecentSearches())
     setSelectedIds(new Set())
     void searchPapers(trimmed)
+  }
+
+  // An example fills the box, switches to the mode it needs and searches.
+  const runExample = (ex: (typeof EXAMPLES)[number]) => {
+    modeBeforeAuto.current = null; setDoiHint(false); setUiMode(ex.mode)
+    if (ex.mode !== 'doi') setSearchMode(ex.mode)
+    setInput(ex.query)
+    handleSubmit(ex.query, ex.mode)
+  }
+
+  // A pasted link loses its utm_* tracking parameters before it reaches the box.
+  const pasteInput = (e: ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text')
+    const cleaned = stripUtm(text)
+    if (cleaned === text) return
+    e.preventDefault()
+    const { selectionStart, selectionEnd } = e.currentTarget
+    changeInput(input.slice(0, selectionStart ?? input.length) + cleaned + input.slice(selectionEnd ?? input.length))
   }
 
   const toggleSelected = (canonicalId: string) =>
@@ -176,7 +190,7 @@ export default function FindPapersPage() {
   // result to save from, so it shows details only.
   const openResult = openPaperId ? searchResults.find(r => r.canonicalId === openPaperId) ?? null : null
   // From 1280px the details sit beside the list so the list stays usable; narrower, they cover it.
-  const wide = useMediaQuery('(min-width: 1280px)')
+  const wide = useMediaQuery(`(min-width: ${SPLIT_VIEW_MIN_WIDTH}px)`)
   const titleButton = (id: string) => Array.from(document.querySelectorAll<HTMLElement>('[data-paper-title]')).find(el => el.dataset.paperTitle === id)
   const closeDetails = (restoreFocus = true) => {
     const id = openPaperId
@@ -203,17 +217,49 @@ export default function FindPapersPage() {
   const modeDef = UI_MODES.find(m => m.value === uiMode) ?? UI_MODES[0]
   const modeLabel = MODE_LABEL[searchResolvedMode] ?? ''
 
-  const chips = emptyStateChips(recentSearches)
+  const recent = recentForDisplay(recentSearches)
   const filterChips = activeFilterLabels(searchFilters)
   const canSearch = input.trim().length > 0
+  // Empty state: nothing submitted yet. Anything else (searching, error, results) is the pinned results layout.
+  const showEmpty = !searchQuery && !isSearching && !searchError
+  const split = wide && !!openPaperId
+
+  // Typing starts at once, unless a shared paper link opened the panel (the overlay owns focus then).
+  useEffect(() => { if (!new URLSearchParams(window.location.search).has('paper') && !params.get('paper')) inputRef.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // First search: the search bar glides up to its pinned place instead of jumping, and the list fades in.
+  useEffect(() => { lastFormTop.current = formRef.current?.getBoundingClientRect().top ?? null })
+  useLayoutEffect(() => {
+    const form = formRef.current
+    const leftEmpty = wasEmpty.current && !showEmpty
+    wasEmpty.current = showEmpty
+    if (!form || prefersReducedMotion() || typeof form.animate !== 'function') return
+    const prev = lastFormTop.current
+    const top = form.getBoundingClientRect().top
+    if (prev != null && prev !== top) form.animate([{ transform: `translateY(${prev - top}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' })
+    if (leftEmpty) mainRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' })
+  }, [showEmpty])
+
+  const removeFilter = (c: { key: Parameters<typeof withoutFilter>[1]; label: string }) => {
+    setSearchFilters(withoutFilter(searchFilters, c.key)); setAnnouncement(`Removed filter ${c.label.replace(': ', ' ')}`)
+  }
+  const clearFilters = () => { setSearchFilters({}); setAnnouncement('Cleared all filters') }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-white">
-      <div className="border-b border-slate-100 px-5 py-4 shrink-0">
+    // One grid for every state. Empty: the search column spans both rows and centres in the width left after the
+    // drawer. Results: the search header is a full-width row above the list and the drawer.
+    <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-white">
+      <div className={cn(
+        'col-start-1 row-start-1 min-w-0',
+        showEmpty ? 'row-span-2 flex overflow-y-auto px-4 sm:px-5' : 'col-span-2 shrink-0 border-b border-slate-100 px-5 py-4',
+      )}>
+        <div className={cn('flex flex-col', showEmpty ? 'm-auto w-full max-w-[760px] items-center gap-6 py-8 pb-[10vh]' : cn(COLUMN, 'gap-2.5'))}>
+        {showEmpty && <h1 className="text-center text-[20px] font-semibold text-slate-900">What are you researching?</h1>}
         <form
+          ref={formRef}
           role="search"
           onSubmit={e => { e.preventDefault(); handleSubmit() }}
-          className={cn(COLUMN, 'flex flex-wrap sm:flex-nowrap items-center gap-2')}
+          className="flex w-full flex-wrap items-center gap-2 sm:flex-nowrap"
         >
           <ModeControl value={uiMode} onChange={chooseMode} />
           <div className="relative flex-1 min-w-[14rem]">
@@ -222,6 +268,7 @@ export default function FindPapersPage() {
               ref={inputRef}
               value={input}
               onChange={e => changeInput(e.target.value)}
+              onPaste={pasteInput}
               aria-label="Search scholarly literature"
               aria-describedby={doiHint ? 'doi-hint' : undefined}
               aria-invalid={doiHint || undefined}
@@ -229,7 +276,7 @@ export default function FindPapersPage() {
               className="w-full pl-9 pr-9 py-2.5 rounded-lg border border-slate-200 text-[14px] text-slate-800 placeholder-slate-500 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20 transition-colors"
             />
             {input && (
-              <button type="button" onClick={handleClear} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-slate-800 transition-colors">
+              <button type="button" onClick={handleClear} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-500 hover:text-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
                 <X size={14} />
               </button>
             )}
@@ -250,24 +297,31 @@ export default function FindPapersPage() {
             Search
           </button>
         </form>
-        {doiHint && <p id="doi-hint" role="alert" className={cn(COLUMN, 'mt-2 text-[12.5px] text-red-700')}>That does not look like a DOI. A DOI starts with 10. and a slash, for example 10.1111/j.1813-6982.2010.01250.x. To search by words, choose Topic or Title.</p>}
+        {doiHint && <p id="doi-hint" role="alert" className={cn('w-full text-[12.5px] text-red-700', showEmpty && 'text-center')}>That does not look like a DOI. A DOI starts with 10. and a slash, for example 10.1016/j.jbi.2022.104222. To search by words, choose Topic or Title.</p>}
 
         {filterChips.length > 0 && (
-          <div className={cn(COLUMN, 'mt-2.5 flex flex-wrap items-center gap-1.5')}>
+          <div role="group" aria-label="Active filters" className={cn('flex w-full flex-wrap items-center gap-2', showEmpty && 'justify-center')}>
             {filterChips.map(c => (
-              <span key={c.key} className="inline-flex items-center gap-1 rounded-full bg-purple-tint/60 px-2.5 py-1 text-[12px] text-purple-text">
-                {c.label}
-                <button onClick={() => setSearchFilters(withoutFilter(searchFilters, c.key))} aria-label={`Remove filter: ${c.label}`} className="rounded-full p-0.5 hover:bg-purple-tint">
-                  <X size={11} />
-                </button>
-              </span>
+              <Pill key={c.key} tone="accent" label={c.label} onRemove={() => removeFilter(c)} removeLabel={`Remove filter ${c.label.replace(': ', ' ')}`} />
             ))}
-            <button onClick={() => setSearchFilters({})} className="ml-1 text-[12px] font-medium text-slate-600 hover:text-slate-900">Clear filters</button>
+            <button type="button" onClick={clearFilters} className="min-h-[24px] rounded px-1 text-[12.5px] font-medium text-slate-700 underline-offset-2 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">Clear all</button>
           </div>
         )}
 
+        {showEmpty && (
+          <EmptyStateGroups
+            recent={recent}
+            undoable={clearedRecent !== null}
+            onExample={runExample}
+            onRecent={q => handleSubmit(q)}
+            onRemoveRecent={q => { setRecentSearches(removeRecentSearch(q)); setAnnouncement(`Removed recent search ${displayRecent(q)}`) }}
+            onClearRecent={clearRecent}
+            onUndoClear={undoClearRecent}
+          />
+        )}
+
         {searchQuery && !isSearching && !searchError && (
-          <div className={cn(COLUMN, 'mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2')}>
+          <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p className="text-[12px] text-slate-600" aria-live="polite">
               {searchResults.length > 0
                 ? `Showing ${shownResults.length}${onlyPdf ? ' with a PDF link' : ''} of ${Math.max(searchTotal, searchResults.length)} results ${modeLabel}for "${searchQuery}"`
@@ -308,10 +362,11 @@ export default function FindPapersPage() {
             )}
           </div>
         )}
+        </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-      <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4">
+      {!showEmpty && (
+      <div ref={mainRef} className="col-start-1 row-start-2 min-h-0 min-w-0 overflow-y-auto px-5 py-4">
         {isSearching && (
           <div className={cn(COLUMN, 'space-y-3')} aria-label="Loading results">
             {[0, 1, 2, 3].map(i => (
@@ -327,50 +382,6 @@ export default function FindPapersPage() {
             <button onClick={() => handleSubmit(searchQuery)} className="mt-3 text-[13px] font-medium text-purple-accent hover:text-purple-deep transition-colors">
               Try again
             </button>
-          </div>
-        )}
-
-        {!isSearching && !searchError && !searchQuery && (
-          <div className={cn(COLUMN, 'py-8')}>
-            <p className="flex flex-wrap items-center gap-x-2 text-[14px] text-slate-700">
-              Find peer-reviewed papers by topic, title, author or DOI, then save, cite and use them in your projects.
-              <HowResultsAreFound />
-            </p>
-
-            {chips.recent.length > 0 && (
-              <section className="mt-6" aria-labelledby="recent-searches-heading">
-                <div className="flex items-center gap-3 mb-2">
-                  <h3 id="recent-searches-heading" className="text-[11px] font-semibold uppercase tracking-widest text-slate-600">Recent searches</h3>
-                  <button
-                    onClick={clearRecent}
-                    className="min-h-[24px] text-[12px] text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 rounded"
-                  >
-                    Clear all
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {chips.recent.map(q => <Chip key={q} label={displayRecent(q)} onClick={() => handleSubmit(q)} onRemove={() => setRecentSearches(removeRecentSearch(q))} />)}
-                </div>
-              </section>
-            )}
-
-            {clearedRecent && (
-              <p role="status" className="mt-6 flex items-center gap-3 text-[13px] text-slate-700">
-                Recent searches cleared.
-                <button onClick={undoClearRecent} className="font-medium text-purple-accent underline-offset-2 hover:text-purple-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 rounded">Undo</button>
-              </p>
-            )}
-
-            {chips.examples.length > 0 && (
-              <section className="mt-6" aria-labelledby="examples-heading">
-                <h3 id="examples-heading" className="text-[11px] font-semibold uppercase tracking-widest text-slate-600 mb-2">Try an example</h3>
-                <div className="flex flex-wrap gap-2">
-                  {chips.examples.map(q => <Chip key={q} label={q} onClick={() => handleSubmit(q)} />)}
-                </div>
-              </section>
-            )}
-
-            <p className="mt-8 text-[12.5px] text-slate-600">Saved papers go to your <Link to="/app/web-library" className="text-purple-accent hover:underline">Research Library</Link>.</p>
           </div>
         )}
 
@@ -440,6 +451,9 @@ export default function FindPapersPage() {
           </div>
         )}
       </div>
+      )}
+      {/* Beside the page from 1280px (a grid column of its own, so the empty state centres in what is left); below that it is a fixed overlay. */}
+      <div className={split ? cn('col-start-2 flex min-h-0', showEmpty ? 'row-span-2 row-start-1' : 'row-start-2') : 'contents'}>
       <PaperDetailsDrawer
         workId={openPaperId}
         onClose={closeDetails}
@@ -467,7 +481,8 @@ export default function FindPapersPage() {
       />
       </div>
 
-      <SelectionBar results={selectedResults} onClear={() => setSelectedIds(new Set())} onSave={() => setBulkOpen(true)} />
+      <div aria-live="polite" className="sr-only">{announcement}</div>
+      <SelectionBar className="col-span-2 col-start-1 row-start-3 sticky bottom-0 z-20 shrink-0 border-t border-slate-200 bg-white px-5 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]" results={selectedResults} onClear={() => setSelectedIds(new Set())} onSave={() => setBulkOpen(true)} />
 
       <SaveToLibraryModal
         open={saveModalFor !== null}

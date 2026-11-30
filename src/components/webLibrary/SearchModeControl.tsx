@@ -51,7 +51,7 @@ export function HowResultsAreFound() {
         <HelpCircle size={14} aria-hidden />How results are found
       </button>
       {open && (
-        <span id={id} role="note" className="absolute left-0 top-full z-20 mt-2 block w-[min(24rem,calc(100vw-2.5rem))] rounded-xl border border-slate-200 bg-white p-3.5 text-[12.5px] font-normal leading-relaxed text-slate-700 shadow-xl">
+        <span id={id} role="note" className="absolute left-1/2 top-full z-20 mt-2 block -translate-x-1/2 text-left w-[min(24rem,calc(100vw-2.5rem))] rounded-xl border border-slate-200 bg-white p-3.5 text-[12.5px] font-normal leading-relaxed text-slate-700 shadow-xl">
           Topic searches use OpenAlex first, and other open databases when it finds too few results. Title, author and DOI searches use OpenAlex. Each result shows which database it came from and whether it has an abstract or a PDF link.
         </span>
       )}

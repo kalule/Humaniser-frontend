@@ -76,3 +76,49 @@ describe('Find Papers details panel', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })
+
+describe('Find Papers layout', () => {
+  const emptyState = () => useWebLibraryStore.setState({ searchQuery: '', searchResults: [], searchTotal: 0, isSearching: false, searchError: null })
+
+  it('a ?paper= link with no query shows the drawer beside the centred empty state', async () => {
+    emptyState()
+    renderAt('/app/literature-search?paper=a')
+    const drawer = await screen.findByRole('complementary', { name: 'Paper details' })
+    const heading = screen.getByRole('heading', { level: 1, name: 'What are you researching?' })
+    expect(heading.parentElement!.className).toContain('max-w-[760px]')
+    // The column and the drawer are siblings in one grid, so the column centres in what the drawer leaves.
+    const grid = heading.closest('.grid')!
+    expect(grid.contains(drawer)).toBe(true)
+    expect(drawer.parentElement!.className).toContain('col-start-2')
+    expect(drawer.closest('[role="dialog"]')).toBeNull()
+  })
+
+  it('results stay left-aligned (no centring) and opening the drawer keeps the list', async () => {
+    renderAt('/app/literature-search?paper=b')
+    await screen.findByRole('complementary', { name: 'Paper details' })
+    expect(screen.queryByRole('heading', { level: 1, name: 'What are you researching?' })).toBeNull()
+    const list = screen.getByRole('link', { name: 'Paper a' }).closest('.divide-y')!.parentElement!
+    expect(list.className).toContain('max-w-[900px]'); expect(list.className).not.toContain('mx-auto')
+  })
+
+  it('is a split view from 1280px and an overlay below it, for the same open paper', async () => {
+    emptyState()
+    wideScreen(false)
+    const { unmount } = renderAt('/app/literature-search?paper=a')
+    expect(await screen.findByRole('dialog', { name: 'Paper details' })).toBeTruthy()
+    unmount()
+    wideScreen(true)
+    renderAt('/app/literature-search?paper=a')
+    expect(await screen.findByRole('complementary', { name: 'Paper details' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Paper details' })).toBeNull()
+  })
+
+  it('clearing the query returns to the centred empty state and the open drawer stays open', async () => {
+    renderAt('/app/literature-search?paper=a')
+    await screen.findByRole('complementary', { name: 'Paper details' })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'What are you researching?' })).toBeTruthy()
+    expect(screen.getByRole('complementary', { name: 'Paper details' })).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('?paper=a')
+  })
+})

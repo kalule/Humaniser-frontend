@@ -1,5 +1,5 @@
 export const RECENT_SEARCHES_KEY = 'research_library_recent_searches'
-const MAX_RECENT = 5
+const MAX_RECENT = 6
 
 export function loadRecentSearches(): string[] {
   try {
@@ -14,7 +14,7 @@ export function writeRecentSearches(list: string[]): void {
   try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(list.slice(0, MAX_RECENT))) } catch { /* recent searches just won't persist */ }
 }
 
-/** Newest first, no repeats (ignoring case), at most five. */
+/** Newest first, no repeats (ignoring case), at most six. */
 export function saveRecentSearch(query: string): void {
   const existing = loadRecentSearches().filter(q => q.toLowerCase() !== query.toLowerCase())
   writeRecentSearches([query, ...existing])

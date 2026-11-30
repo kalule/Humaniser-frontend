@@ -26,14 +26,19 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('Find Papers landing', () => {
-  it('has a one-line value statement and examples, and no heading that repeats the page title', () => {
+  it('has a heading, a one-line value statement and two examples, with no source details on the page', () => {
     renderPage()
-    expect(screen.queryByRole('heading', { name: 'Search scholarly literature' })).toBeNull()
-    expect(screen.getByText(/Find peer-reviewed papers by topic, title, author or DOI/)).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'What are you researching?' })).toBeTruthy()
+    expect(screen.getByText(/Search millions of scholarly articles and preprints/).textContent).not.toMatch(/abstractsts/)
     expect(screen.queryByText(/OpenAlex/)).toBeNull()
-    const examples = screen.getByRole('heading', { name: 'Try an example' }).parentElement!.querySelectorAll('button')
-    expect(examples.length).toBeGreaterThanOrEqual(3)
-    expect(examples.length).toBeLessThanOrEqual(5)
+    expect(screen.getByRole('heading', { name: 'Try an example' }).parentElement!.querySelectorAll('button')).toHaveLength(2)
+  })
+
+  it('puts every group on one centre axis', () => {
+    renderPage()
+    const column = screen.getByRole('heading', { level: 1 }).parentElement!
+    expect(column.className).toContain('max-w-[760px]'); expect(column.className).toContain('items-center')
+    expect(screen.getByRole('heading', { name: 'Try an example' }).closest('section')!.className).toContain('items-center')
   })
 
   it('keeps the explanation of sources behind "How results are found", closed by Esc', async () => {
@@ -63,7 +68,7 @@ describe('search modes', () => {
     const seen = new Set([box().placeholder])
     for (const name of ['Title', 'Author', 'DOI']) { await user.click(screen.getByRole('radio', { name })); seen.add(box().placeholder) }
     expect(seen.size).toBe(4)
-    expect(box().placeholder).toMatch(/^Paste a DOI/)
+    expect(box().placeholder).toBe('Paste a DOI, e.g. 10.1016/j.jbi.2022.104222')
   })
 
   it('moves with the arrow keys', async () => {
@@ -125,14 +130,14 @@ describe('recent searches', () => {
 
   it('removes one search with its own button', async () => {
     const user = renderPage()
-    await user.click(screen.getByRole('button', { name: 'Remove AI in healthcare from recent searches' }))
+    await user.click(screen.getByRole('button', { name: 'Remove recent search AI in healthcare' }))
     expect(screen.queryByRole('button', { name: 'AI in healthcare' })).toBeNull()
     expect(JSON.parse(localStorage.getItem('research_library_recent_searches')!)).toEqual(['unemployment in south africa', 'Albert Bandura'])
   })
 
   it('clears all, and Undo puts them back', async () => {
     const user = renderPage()
-    await user.click(screen.getByRole('button', { name: 'Clear all' }))
+    await user.click(screen.getByRole('button', { name: 'Clear recent searches' }))
     expect(screen.queryByRole('heading', { name: 'Recent searches' })).toBeNull()
     expect(localStorage.getItem('research_library_recent_searches')).toBeNull()
     expect(screen.getByRole('status').textContent).toMatch(/Recent searches cleared/)

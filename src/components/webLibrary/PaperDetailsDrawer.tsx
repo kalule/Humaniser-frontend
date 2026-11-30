@@ -117,7 +117,7 @@ export function PaperDetailsDrawer({ workId, onClose, onOpenPdf, actions, cautio
 
   const panel = (
     <aside ref={drawerRef} aria-labelledby="paper-details-title" {...(overlay ? { role: 'dialog', 'aria-modal': true } : {})}
-      className={overlay ? 'absolute inset-y-0 right-0 flex w-full max-w-[640px] flex-col bg-white shadow-2xl' : 'flex w-[440px] shrink-0 flex-col border-l border-slate-200 bg-white'}>
+      className={overlay ? 'absolute inset-y-0 right-0 flex w-full max-w-[640px] flex-col bg-white shadow-2xl' : 'flex h-full w-[480px] shrink-0 flex-col border-l border-slate-200 bg-white'}>
       <header className="flex items-center gap-1 border-b border-slate-200 px-5 py-3.5">
         <h2 id="paper-details-title" className="flex-1 text-base font-semibold text-slate-900">Paper details</h2>
         {navigation && navigation.total > 1 && (
