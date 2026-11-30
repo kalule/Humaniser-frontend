@@ -25,6 +25,7 @@ export interface Paper {
   issue?: string
   pages?: string
   publisher?: string
+  edition?: string
   doi?: string
   url?: string
   pdfUrl?: string
@@ -93,12 +94,12 @@ export function paperFromDetails(d: PaperDetails): Partial<Paper> {
 }
 
 /** A Crossref lookup (ResolvedCitation) or a saved citation (CitationDto). */
-export function paperFromCitation(c: Pick<ResolvedCitation | CitationDto, 'itemType' | 'authors' | 'title' | 'publicationYear' | 'journalName' | 'volume' | 'issue' | 'pages' | 'doi' | 'url' | 'publisher'>): Partial<Paper> {
+export function paperFromCitation(c: Pick<ResolvedCitation | CitationDto, 'itemType' | 'authors' | 'title' | 'publicationYear' | 'journalName' | 'volume' | 'issue' | 'pages' | 'doi' | 'url' | 'publisher'> & { edition?: string | null }): Partial<Paper> {
   return compact({
     title: c.title,
     authors: c.authors.map(a => ({ family: a.lastName, given: [a.firstName, a.middleInitial].filter(Boolean).join(' ') || undefined })),
     year: c.publicationYear ?? undefined, type: mapPaperType(c.itemType), containerTitle: clean(c.journalName), volume: clean(c.volume),
-    issue: clean(c.issue), pages: clean(c.pages), publisher: clean(c.publisher), doi: normaliseDoi(c.doi), url: clean(c.url),
+    issue: clean(c.issue), pages: clean(c.pages), publisher: clean(c.publisher), edition: clean(c.edition), doi: normaliseDoi(c.doi), url: clean(c.url),
   })
 }
 

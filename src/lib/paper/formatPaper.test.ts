@@ -60,6 +60,23 @@ describe('formatReference', { timeout: 60000 }, () => {
   })
 })
 
+describe('formatReference edge cases (carried over from the old Web Library preview)', { timeout: 60000 }, () => {
+  it('keeps a corporate author and invents no missing author or year', () => {
+    const corporate = normalisePaper({ title: 'Education policy', authors: [{ family: '', literal: 'United Nations' }], year: 2024, type: 'report' })
+    expect(formatInText(corporate, 'apa7')).toBe('(United Nations, 2024)')
+    const anonymous = normalisePaper({ title: 'Education policy', authors: [], type: 'report' })
+    expect(formatInText(anonymous, 'apa7')).toContain('n.d.')
+    expect(formatReference(anonymous, 'apa7')!.text).not.toContain('Unknown author')
+  })
+  it('returns nothing for a paper with no title', () => {
+    expect(formatReference(normalisePaper({ title: ' ', authors: [] }), 'apa7')).toBeNull()
+  })
+  it('uses the surname-first form when names are given that way', () => {
+    const p = normalisePaper({ title: 'T', authors: [{ family: 'Smith', given: 'Jane' }, { family: 'Jones', given: 'Kim' }], year: 2023, type: 'journal-article', containerTitle: 'J' })
+    expect(formatInText(p, 'apa7')).toBe('(Smith & Jones, 2023)')
+  })
+})
+
 describe('getCompleteness', () => {
   it('asks a journal article for volume, issue and pages and requires authors, year, title and journal', () => {
     const thin: Paper = { ...article, volume: undefined, issue: undefined, pages: undefined }

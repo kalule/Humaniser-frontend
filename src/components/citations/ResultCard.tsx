@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Search, X } from 'lucide-react'
 import type { CitationDto, CitationSource, FormatStyle } from '../../types/citation'
 import { FORMAT_LABELS } from '../../types/citation'
-import { citationRecordInText, citationRecordReference, citationRecordReferenceHtml } from '../../lib/csl/citationRecord'
+import { formatInText, formatReference, paperFromRecord } from '../../lib/paper/formatPaper'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { doiFromUrl, FIELD_LABEL, missingFields, TYPE_NOUN, type FieldKey } from '../../lib/citationMissing'
 import { AuthorsInput } from './AuthorsInput'
@@ -75,9 +75,11 @@ export function ResultCard(p: ResultCardProps) {
   const set = (patch: Partial<Draft>) => p.onDraft({ ...draft, ...patch })
   // The preview is a pure function of the form values, recomputed ~150 ms after typing stops.
   const shown = useDebouncedValue(draft, 150)
-  const reference = useMemo(() => citationRecordReference(shown, style), [shown, style])
-  const referenceHtml = useMemo(() => citationRecordReferenceHtml(shown, style), [shown, style])
-  const inText = useMemo(() => citationRecordInText(shown, style), [shown, style])
+  const paper = useMemo(() => paperFromRecord(shown), [shown])
+  const formatted = useMemo(() => formatReference(paper, style), [paper, style])
+  const reference = formatted?.text ?? null
+  const referenceHtml = formatted?.html ?? null
+  const inText = useMemo(() => ({ parenthetical: formatInText(paper, style, 'parenthetical'), narrative: formatInText(paper, style, 'narrative') }), [paper, style])
   const issues = useMemo(() => fieldIssues(draft), [draft])
   const missing = useMemo(() => missingFields(draft), [draft])
   const missingSet = new Set<FieldKey>(missing)

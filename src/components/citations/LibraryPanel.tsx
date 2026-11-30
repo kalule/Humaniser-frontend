@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useEffect } from 'react'
 import { Copy, Loader2, Trash2 } from 'lucide-react'
 import type { CitationDto, CitationSource, FormatStyle } from '../../types/citation'
-import { citationRecordReference, citationRecordReferenceHtml } from '../../lib/csl/citationRecord'
+import { formatRecord } from '../../lib/paper/formatPaper'
 import { authorYearLabel } from '../../lib/citationChecks'
 import { ExportMenu } from './ExportMenu'
 import { referenceStatus, type RefStatus } from '../../lib/citationMissing'
@@ -74,11 +74,11 @@ export function LibraryPanel(p: Props) {
   }
 
   const copyOne = (c: CitationDto) => {
-    const t = citationRecordReference(c, p.style)
-    if (t) p.onCopy(t, 'reference', citationRecordReferenceHtml(c, p.style)); else p.onError('That reference needs a title before it can be formatted.')
+    const f = formatRecord(c, p.style)
+    if (f) p.onCopy(f.text, 'reference', f.html); else p.onError('That reference needs a title before it can be formatted.')
   }
   const copySelected = () => {
-    const t = selected.map(c => citationRecordReference(c, p.style)).filter(Boolean).join('\n\n')
+    const t = selected.map(c => formatRecord(c, p.style)?.text).filter(Boolean).join('\n\n')
     p.onCopy(t, `${selected.length} reference${selected.length === 1 ? '' : 's'}`)
   }
   const doDelete = () => { p.onDelete(selected.map(c => c.id)); setChecked(new Set()); setConfirming(false) }

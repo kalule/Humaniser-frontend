@@ -1,6 +1,6 @@
-import type { FormatStyle } from '../../types/citation'
+import type { FormatStyle, SaveCitationRequest } from '../../types/citation'
 import { citationRecordInText, citationRecordReference, citationRecordReferenceHtml, type CitationMetadata } from '../csl/citationRecord'
-import { CITATION_ITEM_TYPE, type Paper, type PaperType } from './canonicalPaper'
+import { CITATION_ITEM_TYPE, normalisePaper, paperFromCitation, type Paper, type PaperType } from './canonicalPaper'
 import { displayTitle } from './titleCase'
 
 /**
@@ -8,16 +8,16 @@ import { displayTitle } from './titleCase'
  * Generator all call these, so the same paper reads the same everywhere. Layout and punctuation come from
  * the CSL style files, not from this code.
  */
-export function paperToCitationMetadata(paper: Paper): CitationMetadata {
+export function paperToCitationMetadata(paper: Paper, options: { rawTitle?: boolean } = {}): CitationMetadata {
   return {
     itemType: CITATION_ITEM_TYPE[paper.type],
     // The stored title is untouched; only what is printed is put into sentence case.
-    title: displayTitle(paper.title),
+    title: options.rawTitle ? paper.title : displayTitle(paper.title),
     authors: paper.authors.map(a => a.literal
       ? { firstName: '', middleInitial: '', lastName: a.literal }
       : { firstName: a.given ?? '', middleInitial: '', lastName: a.family }),
     publicationYear: paper.year ?? null, journalName: paper.containerTitle ?? null, publisher: paper.publisher ?? null,
-    edition: null, doi: paper.doi ?? null, url: paper.url ?? null, volume: paper.volume ?? null, issue: paper.issue ?? null, pages: paper.pages ?? null,
+    edition: paper.edition ?? null, doi: paper.doi ?? null, url: paper.url ?? null, volume: paper.volume ?? null, issue: paper.issue ?? null, pages: paper.pages ?? null,
   }
 }
 
@@ -40,7 +40,29 @@ function linkDoi(html: string): string {
   return html.replace(/(?<!["'>])https:\/\/doi\.org\/[^\s<]*[^\s<.,;)]/g, url => `<a href="${url}">${url}</a>`)
 }
 
-export type InTextVariant = 'parenthetical' | 'narrative'
+/** A saved or edited reference (the Citation Generator's form values) as the same canonical Paper. */
+export const paperFromRecord = (record: Parameters<typeof paperFromCitation>[0]): Paper => normalisePaper(paperFromCitation(record))
+
+/** The reference for a Citation Generator record, through the same path as every other surface. */
+export function formatRecord(record: Parameters<typeof paperFromCitation>[0], styleId: FormatStyle): FormattedReference | null {
+  return formatReference(paperFromRecord(record), styleId)
+}
+
+/** Form values for the Citation Generator, with the title exactly as stored. */
+export const paperToDraft = (paper: Paper) => {
+  const { itemType, title, authors, publicationYear, journalName, volume, issue, pages, doi, url, publisher, edition } = paperToCitationMetadata(paper, { rawTitle: true })
+  return { itemType, title, authors, publicationYear, journalName, volume, issue, pages, doi, url, publisher, edition }
+}
+
+/** The request that saves a paper to the user's references, with every style's text cached as the generator does. */
+export function paperSaveRequest(paper: Paper): SaveCitationRequest | null {
+  const text = (style: FormatStyle) => formatReference(paper, style)?.text ?? null
+  const [cachedApa7, cachedHarvard, cachedIeee, cachedMla, cachedChicago, cachedVancouver] = (['apa7', 'harvard', 'ieee', 'mla', 'chicago', 'vancouver'] as const).map(text)
+  if (!cachedApa7 || !cachedHarvard || !cachedIeee || !cachedMla || !cachedChicago || !cachedVancouver) return null
+  return { ...paperToDraft(paper), cachedApa7, cachedHarvard, cachedIeee, cachedMla, cachedChicago, cachedVancouver }
+}
+
+export type InTextVariant ='parenthetical' | 'narrative'
 
 /** The in-text citation. Numeric styles (IEEE, Vancouver) have no narrative form, so that variant is null. */
 export function formatInText(paper: Paper, styleId: FormatStyle, variant: InTextVariant = 'parenthetical'): string | null {
