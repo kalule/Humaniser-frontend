@@ -78,7 +78,7 @@ describe('Find Papers search', () => {
   it('switching to Author re-runs the search as an author search', async () => {
     const user = renderPage()
     await user.type(screen.getByRole('textbox', { name: 'Search scholarly literature' }), 'Albert Bandura{Enter}')
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Search in' }), 'author')
+    await user.click(screen.getByRole('radio', { name: 'Author' }))
     expect(searchPapers).toHaveBeenLastCalledWith('Albert Bandura', 1, 20, {}, 'author', 'relevance')
   })
 

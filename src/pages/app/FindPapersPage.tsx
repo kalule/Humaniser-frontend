@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils'
 import { useWebLibraryStore } from '../../store/webLibraryStore'
 import { PaperSearchResultCard } from '../../components/webLibrary/PaperSearchResultCard'
 import { SelectionBar } from '../../components/webLibrary/SelectionBar'
+import { ModeControl, HowResultsAreFound } from '../../components/webLibrary/SearchModeControl'
 import { SaveToLibraryModal } from '../../components/webLibrary/SaveToLibraryModal'
 import { SearchFiltersPopover } from '../../components/webLibrary/SearchFiltersPopover'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -14,23 +15,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PaperDetailsDrawer } from '../../components/webLibrary/PaperDetailsDrawer'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { PaperDetails } from '../../types/researchLibrary'
-
-const RECENT_SEARCHES_KEY = 'research_library_recent_searches'
-const MAX_RECENT = 5
-
-function loadRecentSearches(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENT_SEARCHES_KEY)
-    return raw ? (JSON.parse(raw) as string[]) : []
-  } catch { return [] }
-}
-
-function saveRecentSearch(query: string) {
-  try {
-    const existing = loadRecentSearches().filter(q => q.toLowerCase() !== query.toLowerCase())
-    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([query, ...existing].slice(0, MAX_RECENT)))
-  } catch { /* storage unavailable — recent searches just won't persist */ }
-}
+import { UI_MODES, extractDoi, displayRecent, type SearchUiMode } from '../../lib/findPapersInput'
+import { clearRecentSearches, loadRecentSearches, removeRecentSearch, saveRecentSearch, writeRecentSearches } from '../../lib/recentSearches'
 
 // Best-effort only: normalises a title for a loose match against the
 // currently loaded library (DOI match is the real identity check).
@@ -41,12 +27,6 @@ function normaliseTitle(title: string): string {
 // One width for the search bar, filter chips, results and empty state, so they line up.
 const COLUMN = 'w-full max-w-5xl'
 
-// A DOI is looked up exactly in every mode, so each placeholder can offer it.
-const MODES: { value: PaperSearchMode; label: string; placeholder: string }[] = [
-  { value: 'topic',  label: 'Topic or question', placeholder: 'Research question, topic, keywords or DOI' },
-  { value: 'title',  label: 'Title',             placeholder: 'Paper title, or a DOI' },
-  { value: 'author', label: 'Author',            placeholder: 'Author name, e.g. Albert Bandura' },
-]
 
 const SORTS: { value: PaperSearchSort; label: string }[] = [
   { value: 'relevance', label: 'Most relevant' },
@@ -73,14 +53,17 @@ function QuickChip({ label, active, onClick }: { label: string; active: boolean;
   )
 }
 
-function Chip({ label, onClick }: { label: string; onClick: () => void }) {
+function Chip({ label, onClick, onRemove }: { label: string; onClick: () => void; onRemove?: () => void }) {
+  const main = 'text-[12.5px] text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40'
+  if (!onRemove) {
+    return <button onClick={onClick} className={`${main} min-h-[28px] rounded-full border border-slate-200 bg-white px-3 py-1.5 hover:border-purple-accent/40 hover:bg-purple-tint/50`}>{label}</button>
+  }
   return (
-    <button
-      onClick={onClick}
-      className="text-[12.5px] text-slate-700 bg-white hover:bg-purple-tint/50 hover:border-purple-accent/40 border border-slate-200 rounded-full px-3 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40"
-    >
-      {label}
-    </button>
+    <span className="inline-flex items-center rounded-full border border-slate-200 bg-white hover:border-purple-accent/40">
+      <button onClick={onClick} className={`${main} min-h-[28px] rounded-l-full py-1.5 pl-3 pr-1.5 hover:bg-purple-tint/50`}>{label}</button>
+      <button onClick={onRemove} aria-label={`Remove ${label} from recent searches`} title="Remove"
+        className="mr-0.5 flex h-6 w-6 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40"><X size={12} /></button>
+    </span>
   )
 }
 
@@ -102,9 +85,44 @@ export default function FindPapersPage() {
   const ranInitialQuery = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // The segmented control. DOI is only a way of typing: the server looks a pasted DOI up exactly in any mode.
+  const [uiMode, setUiMode] = useState<SearchUiMode>(searchMode)
+  const modeBeforeAuto = useRef<SearchUiMode | null>(null)
+  const [doiHint, setDoiHint] = useState(false)
+  const [clearedRecent, setClearedRecent] = useState<string[] | null>(null)
+  const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(undoTimer.current), [])
+
+  // Clear all can be undone for a few seconds, so one stray click does not lose the list.
+  const clearRecent = () => {
+    const before = loadRecentSearches()
+    clearRecentSearches(); setRecentSearches([]); setClearedRecent(before)
+    clearTimeout(undoTimer.current); undoTimer.current = setTimeout(() => setClearedRecent(null), 8000)
+  }
+  const undoClearRecent = () => {
+    if (!clearedRecent) return
+    writeRecentSearches(clearedRecent); setRecentSearches(loadRecentSearches()); setClearedRecent(null); clearTimeout(undoTimer.current)
+  }
+
+  const chooseMode = (mode: SearchUiMode) => {
+    modeBeforeAuto.current = null; setDoiHint(false); setUiMode(mode)
+    if (mode !== 'doi') setSearchMode(mode)
+    inputRef.current?.focus()
+  }
+  // Pasting a DOI switches to DOI mode for you, and typing something else puts the mode back.
+  const changeInput = (value: string) => {
+    setInput(value); setDoiHint(false)
+    if (extractDoi(value)) {
+      if (uiMode !== 'doi') { modeBeforeAuto.current = uiMode; setUiMode('doi') }
+    } else if (modeBeforeAuto.current) { setUiMode(modeBeforeAuto.current); modeBeforeAuto.current = null }
+  }
+
   const handleSubmit = (query?: string) => {
-    const trimmed = (query ?? input).trim()
+    let trimmed = (query ?? input).trim()
     if (!trimmed || isSearching) return
+    const doi = extractDoi(trimmed)
+    if (uiMode === 'doi' && !doi) { setDoiHint(true); return }
+    if (doi) trimmed = doi
     setInput(trimmed)
     saveRecentSearch(trimmed)
     setRecentSearches(loadRecentSearches())
@@ -181,7 +199,7 @@ export default function FindPapersPage() {
   const selectedResults = searchResults.filter(r => selectedIds.has(r.canonicalId))
   const unsavedShown = shownResults.filter(r => !r.isSaved && !isDuplicate(r))
   const allUnsavedSelected = unsavedShown.length > 0 && unsavedShown.every(r => selectedIds.has(r.canonicalId))
-  const modeDef = MODES.find(m => m.value === searchMode) ?? MODES[0]
+  const modeDef = UI_MODES.find(m => m.value === uiMode) ?? UI_MODES[0]
   const modeLabel = MODE_LABEL[searchResolvedMode] ?? ''
 
   const chips = emptyStateChips(recentSearches)
@@ -196,21 +214,16 @@ export default function FindPapersPage() {
           onSubmit={e => { e.preventDefault(); handleSubmit() }}
           className={cn(COLUMN, 'flex flex-wrap sm:flex-nowrap items-center gap-2')}
         >
-          <select
-            value={searchMode}
-            onChange={e => setSearchMode(e.target.value as PaperSearchMode)}
-            aria-label="Search in"
-            className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-2.5 text-[13px] text-slate-700 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20"
-          >
-            {MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
+          <ModeControl value={uiMode} onChange={chooseMode} />
           <div className="relative flex-1 min-w-[14rem]">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
             <input
               ref={inputRef}
               value={input}
-              onChange={e => setInput(e.target.value)}
+              onChange={e => changeInput(e.target.value)}
               aria-label="Search scholarly literature"
+              aria-describedby={doiHint ? 'doi-hint' : undefined}
+              aria-invalid={doiHint || undefined}
               placeholder={modeDef.placeholder}
               className="w-full pl-9 pr-9 py-2.5 rounded-lg border border-slate-200 text-[14px] text-slate-800 placeholder-slate-500 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20 transition-colors"
             />
@@ -227,14 +240,16 @@ export default function FindPapersPage() {
             aria-busy={isSearching}
             title={canSearch ? undefined : 'Type something to search'}
             className={cn(
-              'flex items-center gap-2 px-5 py-2.5 rounded-lg text-[13px] font-medium text-white bg-purple-accent shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 focus-visible:ring-offset-2',
-              canSearch ? 'hover:bg-purple-deep' : 'opacity-50 cursor-not-allowed',
+              'flex items-center gap-2 px-5 py-2.5 rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 focus-visible:ring-offset-2',
+              // Disabled reads as disabled: flat grey with dark-enough text, not a faded copy of the live button.
+              canSearch ? 'bg-purple-accent text-white shadow-sm hover:bg-purple-deep' : 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-600',
             )}
           >
             {isSearching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
             Search
           </button>
         </form>
+        {doiHint && <p id="doi-hint" role="alert" className={cn(COLUMN, 'mt-2 text-[12.5px] text-red-700')}>That does not look like a DOI. A DOI starts with 10. and a slash, for example 10.1111/j.1813-6982.2010.01250.x. To search by words, choose Topic or Title.</p>}
 
         {filterChips.length > 0 && (
           <div className={cn(COLUMN, 'mt-2.5 flex flex-wrap items-center gap-1.5')}>
@@ -316,27 +331,33 @@ export default function FindPapersPage() {
 
         {!isSearching && !searchError && !searchQuery && (
           <div className={cn(COLUMN, 'py-8')}>
-            <h2 className="text-slate-900 font-semibold text-[15px]">Search scholarly literature</h2>
-            <div className="mt-2 max-w-2xl space-y-1.5 text-[13px] leading-relaxed text-slate-600">
-              <p>Type a research question, a topic or a DOI, or switch to Title or Author. Topic searches use OpenAlex first and other open databases when it finds too few; title, author and DOI searches use OpenAlex. Each result shows which database it came from and whether it has an abstract or a PDF link.</p>
-              <p>Saved papers go to your <Link to="/app/web-library" className="text-purple-accent hover:underline">Research Library</Link>, where you can cite them, group them into collections and use them in your projects.</p>
-            </div>
+            <p className="flex flex-wrap items-center gap-x-2 text-[14px] text-slate-700">
+              Find peer-reviewed papers by topic, title, author or DOI, then save, cite and use them in your projects.
+              <HowResultsAreFound />
+            </p>
 
             {chips.recent.length > 0 && (
               <section className="mt-6" aria-labelledby="recent-searches-heading">
                 <div className="flex items-center gap-3 mb-2">
                   <h3 id="recent-searches-heading" className="text-[11px] font-semibold uppercase tracking-widest text-slate-600">Recent searches</h3>
                   <button
-                    onClick={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY) } catch { /* ignore */ } setRecentSearches([]) }}
-                    className="text-[12px] text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline"
+                    onClick={clearRecent}
+                    className="min-h-[24px] text-[12px] text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 rounded"
                   >
-                    Clear
+                    Clear all
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {chips.recent.map(q => <Chip key={q} label={q} onClick={() => handleSubmit(q)} />)}
+                  {chips.recent.map(q => <Chip key={q} label={displayRecent(q)} onClick={() => handleSubmit(q)} onRemove={() => setRecentSearches(removeRecentSearch(q))} />)}
                 </div>
               </section>
+            )}
+
+            {clearedRecent && (
+              <p role="status" className="mt-6 flex items-center gap-3 text-[13px] text-slate-700">
+                Recent searches cleared.
+                <button onClick={undoClearRecent} className="font-medium text-purple-accent underline-offset-2 hover:text-purple-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 rounded">Undo</button>
+              </p>
             )}
 
             {chips.examples.length > 0 && (
@@ -347,6 +368,8 @@ export default function FindPapersPage() {
                 </div>
               </section>
             )}
+
+            <p className="mt-8 text-[12.5px] text-slate-600">Saved papers go to your <Link to="/app/web-library" className="text-purple-accent hover:underline">Research Library</Link>.</p>
           </div>
         )}
 
