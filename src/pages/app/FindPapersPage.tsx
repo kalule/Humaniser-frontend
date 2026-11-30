@@ -5,6 +5,7 @@ import { activeFilterLabels, emptyStateChips, withoutFilter } from '../../lib/fi
 import { cn } from '../../lib/utils'
 import { useWebLibraryStore } from '../../store/webLibraryStore'
 import { PaperSearchResultCard } from '../../components/webLibrary/PaperSearchResultCard'
+import { SelectionBar } from '../../components/webLibrary/SelectionBar'
 import { SaveToLibraryModal } from '../../components/webLibrary/SaveToLibraryModal'
 import { SearchFiltersPopover } from '../../components/webLibrary/SearchFiltersPopover'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -55,6 +56,22 @@ const SORTS: { value: PaperSearchSort; label: string }[] = [
 ]
 
 const MODE_LABEL: Record<PaperSearchMode | 'doi', string> = { topic: '', title: 'in titles ', author: 'by author ', doi: 'by DOI ' }
+
+const RECENT_FROM = new Date().getFullYear() - 4
+
+function QuickChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button" onClick={onClick} aria-pressed={active}
+      className={cn(
+        'min-h-[28px] rounded-full border px-3 py-1 text-[12px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40',
+        active ? 'border-purple-accent bg-purple-tint/60 font-medium text-purple-text' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
+      )}
+    >
+      {label}
+    </button>
+  )
+}
 
 function Chip({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -132,6 +149,9 @@ export default function FindPapersPage() {
   const isDuplicate = (result: PaperSearchResult) =>
     (result.doi != null && libraryKeys.dois.has(result.doi)) || libraryKeys.titles.has(normaliseTitle(result.title))
 
+  // "Has PDF link" narrows what is already loaded; the providers have no such filter to send.
+  const [onlyPdf, setOnlyPdf] = useState(false)
+  const shownResults = useMemo(() => onlyPdf ? searchResults.filter(r => r.contentLevel === 'pdf') : searchResults, [onlyPdf, searchResults])
   const openPaperId = params.get('paper')
   // The drawer can also open from a shared ?paper= link with no search loaded; then there is no
   // result to save from, so it shows details only.
@@ -145,20 +165,21 @@ export default function FindPapersPage() {
     // Esc or Close puts the reader back on the title they opened, after the panel has gone.
     if (id && restoreFocus) requestAnimationFrame(() => titleButton(id)?.focus())
   }
+  const detailsHref = (id: string) => { const next = new URLSearchParams(params); next.set('paper', id); return `?${next.toString()}` }
   const openDetails = (id: string) => { const next = new URLSearchParams(params); next.set('paper', id); setParams(next, { replace: true }) }
   // ← → move through the results without closing the panel; the ?paper= link follows, and the list keeps its scroll position.
-  const openIndex = openPaperId ? searchResults.findIndex(r => r.canonicalId === openPaperId) : -1
-  const navigation = openIndex >= 0 && searchResults.length > 1 ? {
-    index: openIndex, total: searchResults.length,
-    onPrev: () => openDetails(searchResults[(openIndex - 1 + searchResults.length) % searchResults.length].canonicalId),
-    onNext: () => openDetails(searchResults[(openIndex + 1) % searchResults.length].canonicalId),
+  const openIndex = openPaperId ? shownResults.findIndex(r => r.canonicalId === openPaperId) : -1
+  const navigation = openIndex >= 0 && shownResults.length > 1 ? {
+    index: openIndex, total: shownResults.length,
+    onPrev: () => openDetails(shownResults[(openIndex - 1 + shownResults.length) % shownResults.length].canonicalId),
+    onNext: () => openDetails(shownResults[(openIndex + 1) % shownResults.length].canonicalId),
   } : undefined
   useEffect(() => {
     if (openPaperId) titleButton(openPaperId)?.closest('article')?.scrollIntoView?.({ block: 'nearest' })
   }, [openPaperId])
 
   const selectedResults = searchResults.filter(r => selectedIds.has(r.canonicalId))
-  const unsavedShown = searchResults.filter(r => !r.isSaved && !isDuplicate(r))
+  const unsavedShown = shownResults.filter(r => !r.isSaved && !isDuplicate(r))
   const allUnsavedSelected = unsavedShown.length > 0 && unsavedShown.every(r => selectedIds.has(r.canonicalId))
   const modeDef = MODES.find(m => m.value === searchMode) ?? MODES[0]
   const modeLabel = MODE_LABEL[searchResolvedMode] ?? ''
@@ -230,12 +251,20 @@ export default function FindPapersPage() {
         )}
 
         {searchQuery && !isSearching && !searchError && (
-          <div className={cn(COLUMN, 'mt-2 flex flex-wrap items-center justify-between gap-2')}>
-            <p className="text-[12px] text-slate-500" aria-live="polite">
+          <div className={cn(COLUMN, 'mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2')}>
+            <p className="text-[12px] text-slate-600" aria-live="polite">
               {searchResults.length > 0
-                ? `Showing ${searchResults.length} of ${Math.max(searchTotal, searchResults.length)} results ${modeLabel}for "${searchQuery}"`
+                ? `Showing ${shownResults.length}${onlyPdf ? ' with a PDF link' : ''} of ${Math.max(searchTotal, searchResults.length)} results ${modeLabel}for "${searchQuery}"`
                 : `No results ${modeLabel}for "${searchQuery}"`}
             </p>
+            {searchResults.length > 0 && (
+              <div role="group" aria-label="Quick filters" className="flex flex-wrap items-center gap-1.5">
+                <QuickChip label="Open access" active={!!searchFilters.openAccess} onClick={() => setSearchFilters(searchFilters.openAccess ? withoutFilter(searchFilters, 'openAccess') : { ...searchFilters, openAccess: true })} />
+                <QuickChip label="Last 5 years" active={searchFilters.yearFrom === RECENT_FROM && searchFilters.yearTo == null}
+                  onClick={() => setSearchFilters(searchFilters.yearFrom === RECENT_FROM && searchFilters.yearTo == null ? withoutFilter(searchFilters, 'years') : { ...withoutFilter(searchFilters, 'years'), yearFrom: RECENT_FROM })} />
+                <QuickChip label="Has PDF link" active={onlyPdf} onClick={() => setOnlyPdf(v => !v)} />
+              </div>
+            )}
             {searchResults.length > 1 && (
               <div className="flex items-center gap-3">
                 {unsavedShown.length > 0 && (
@@ -338,8 +367,11 @@ export default function FindPapersPage() {
 
         {!isSearching && searchResults.length > 0 && (
           <div className={COLUMN}>
+            {shownResults.length === 0 && (
+              <p role="status" className="py-8 text-[13px] text-slate-700">None of the {searchResults.length} loaded results lists a PDF link. <button onClick={() => setOnlyPdf(false)} className="font-medium text-purple-accent hover:text-purple-deep">Show all results</button></p>
+            )}
             <div className="divide-y divide-slate-100">
-              {searchResults.map(result => {
+              {shownResults.map(result => {
                 const saved = result.isSaved || isDuplicate(result)
                 return (
                   <div key={result.canonicalId} className="flex items-start gap-3">
@@ -349,8 +381,8 @@ export default function FindPapersPage() {
                       onChange={() => toggleSelected(result.canonicalId)}
                       disabled={saved}
                       aria-label={saved ? `${result.title} is already in your library` : `Select ${result.title}`}
-                      title={saved ? 'Already in your library' : 'Select to save with others'}
-                      className="mt-[1.35rem] h-4 w-4 shrink-0 accent-purple-accent disabled:opacity-30"
+                      title={saved ? 'Already saved' : 'Select to save, cite or export with others'}
+                      className="mt-[1.35rem] h-4 w-4 shrink-0 accent-purple-accent disabled:cursor-not-allowed disabled:opacity-60"
                     />
                     <div className="min-w-0 flex-1">
                       <PaperSearchResultCard
@@ -358,6 +390,8 @@ export default function FindPapersPage() {
                         alreadyInLibrary={isDuplicate(result)}
                         onSave={() => setSaveModalFor(result)}
                         selected={result.canonicalId === openPaperId}
+                        detailsHref={detailsHref(result.canonicalId)}
+                        openAccess={result.isOpenAccess ?? (searchFilters.openAccess ? true : undefined)}
                         onDetails={() => openDetails(result.canonicalId)}
                       />
                     </div>
@@ -409,28 +443,12 @@ export default function FindPapersPage() {
       />
       </div>
 
-      {selectedResults.length > 0 && (
-        <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-3" role="region" aria-label="Selected papers">
-          <div className={cn(COLUMN, 'flex flex-wrap items-center justify-between gap-2')}>
-            <p className="text-[13px] text-slate-700">{selectedResults.length} paper{selectedResults.length !== 1 ? 's' : ''} selected</p>
-            <div className="flex items-center gap-2">
-              <button onClick={() => setSelectedIds(new Set())} className="rounded-lg px-3 py-2 text-[13px] text-slate-600 hover:bg-slate-50">
-                Clear
-              </button>
-              <button
-                onClick={() => setBulkOpen(true)}
-                className="flex items-center gap-2 rounded-lg bg-purple-accent px-4 py-2 text-[13px] font-medium text-white hover:bg-purple-deep"
-              >
-                <Bookmark size={14} /> Save to library
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SelectionBar results={selectedResults} onClear={() => setSelectedIds(new Set())} onSave={() => setBulkOpen(true)} />
 
       <SaveToLibraryModal
         open={saveModalFor !== null}
         result={saveModalFor}
+        onManage={id => setSaveModalFor(searchResults.find(r => r.canonicalId === id) ?? null)}
         onClose={() => setSaveModalFor(null)}
       />
       <SaveToLibraryModal

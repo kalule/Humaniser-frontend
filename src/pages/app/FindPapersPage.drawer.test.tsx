@@ -53,7 +53,7 @@ describe('Find Papers details panel', () => {
   it('on a wide screen clicking another title swaps the panel without closing it', async () => {
     renderAt('/app/literature-search?paper=a')
     await screen.findByText('1 of 3')
-    fireEvent.click(screen.getByRole('button', { name: 'Paper c' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Paper c' }))
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('?paper=c'))
     expect(await screen.findByText('3 of 3')).toBeTruthy()
     expect(screen.getByRole('complementary', { name: 'Paper details' })).toBeTruthy()
@@ -64,7 +64,7 @@ describe('Find Papers details panel', () => {
     await screen.findByText('2 of 3')
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(''))
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Paper b' })))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Paper b' })))
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 

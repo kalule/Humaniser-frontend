@@ -14,12 +14,14 @@ interface SaveToLibraryModalProps {
   onClose: () => void
   /** Called after a successful save, e.g. to clear a bulk selection. */
   onSaved?: () => void
+  /** Reopens this flow for a paper, so the saved toast can offer "Add to collection" without a second trip through the list. */
+  onManage?: (canonicalId: string) => void
 }
 
 /** Save-a-search-result flow: pick zero or more collections up front, then a single "Add to
  *  Library" confirms — saves the paper and adds it to every checked collection in one step,
  *  rather than saving first and hunting for a separate "add to collection" action afterward. */
-export function SaveToLibraryModal({ open, result, results, onClose, onSaved }: SaveToLibraryModalProps) {
+export function SaveToLibraryModal({ open, result, results, onClose, onSaved, onManage }: SaveToLibraryModalProps) {
   const {
     collections, collectionsLoaded, loadCollections, createCollection,
     saveFromSearch, addToCollection, removeFromCollection, setSearchResultCollections, removeSavedFromSearch,
@@ -120,11 +122,16 @@ export function SaveToLibraryModal({ open, result, results, onClose, onSaved }: 
       setSearchResultCollections(result.canonicalId, [...selected])
 
       const finalCount = selected.size
-      toast.success(
-        finalCount > 0
-          ? `Added to library — in ${finalCount} collection${finalCount !== 1 ? 's' : ''}`
-          : 'Added to library',
-      )
+      if (finalCount > 0) toast.success(`Added to Research Library · in ${finalCount} collection${finalCount !== 1 ? 's' : ''}`)
+      else if (onManage) {
+        const id = result.canonicalId
+        toast.success(t => (
+          <span className="flex items-center gap-3">
+            Added to Research Library
+            <button onClick={() => { toast.dismiss(t.id); onManage(id) }} className="font-medium text-purple-accent underline underline-offset-2 hover:text-purple-deep">Add to collection</button>
+          </span>
+        ), { duration: 6000 })
+      } else toast.success('Added to Research Library')
       onSaved?.()
       onClose()
     } catch {

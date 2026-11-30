@@ -94,6 +94,8 @@ export interface PaperSearchResult {
   contentLevel?:   'pdf' | 'abstract' | 'metadata'
   /** Set when the record is probably not the work its title suggests. */
   caution?:        'book-review' | 'erratum' | 'paratext'
+  /** Open-access flag, when the provider gives one. The search API does not send it yet, so it is usually absent. */
+  isOpenAccess?:   boolean
 }
 
 export type PaperTypeFilter = 'article' | 'review' | 'book' | 'conference' | 'preprint' | 'thesis'

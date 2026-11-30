@@ -94,7 +94,7 @@ describe('Find Papers search', () => {
 
     expect((await screen.findByRole('checkbox', { name: 'Paper c is already in your library' }) as HTMLInputElement).disabled).toBe(true)
     await user.click(screen.getByRole('checkbox', { name: 'Select all unsaved' }))
-    expect(screen.getByText('2 papers selected')).toBeTruthy()
+    expect(screen.getByText('2 selected')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Save to library' }))
     expect(await screen.findByRole('button', { name: 'Save 2 to Library' })).toBeTruthy()
   })
