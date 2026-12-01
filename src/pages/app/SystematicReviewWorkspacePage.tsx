@@ -9,7 +9,7 @@ import { ExtractionStep } from '../../components/systematicReview/extraction/Ext
 import { ChainingStep } from '../../components/systematicReview/chaining/ChainingStep'
 import { computeStepStaleness } from '../../lib/reviewStaleness'
 import { AppraisalStep } from '../../components/systematicReview/appraisal/AppraisalStep'
-import EvidenceGradingStep from './EvidenceGradingStep'
+import { GradingStep } from '../../components/systematicReview/grading/GradingStep'
 import WriteSlrStep from './WriteSlrStep'
 import ReviewSummaryBar from './ReviewSummaryBar'
 import { StudioStepRail, type StudioStep } from '../../components/literatureReview/StudioStepRail'
@@ -174,7 +174,9 @@ export default function SystematicReviewWorkspacePage() {
                 {currentStepId === 'risk-of-bias' && (
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><AppraisalStep detail={detail} onGoToStep={goToStep} /></div>
                 )}
-                {currentStepId === 'evidence-grading' && <EvidenceGradingStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
+                {currentStepId === 'evidence-grading' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><GradingStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
                 {currentStepId === 'write-slr' && <WriteSlrStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
               </div>
               <div className="shrink-0 border-t border-slate-200 bg-slate-50/60 p-4 xl:w-80 xl:border-l xl:border-t-0">
@@ -204,6 +206,8 @@ export default function SystematicReviewWorkspacePage() {
                 || (currentStepId === 'extraction' && (detail.extractionSummary?.toCheck ?? 0) > 0)
                 // Ratings with no supporting quote wait for the student: opening them is the step's one purple action.
                 || (currentStepId === 'risk-of-bias' && (detail.appraisalSummary?.toCheck ?? 0) > 0)
+                // Outcomes graded before their inputs changed wait for the student: grading them again is the step's one purple action.
+                || (currentStepId === 'evidence-grading' && (detail.gradingSummary?.stale ?? 0) > 0)
                 || ((currentStepId === 'screening-ta' || currentStepId === 'screening-ft') && blocked !== null) ? 'secondary' : 'primary'}
               onPrimary={() => (nextStep ? goToStep(nextStep.id) : navigate('/app/systematic-review'))}
             />

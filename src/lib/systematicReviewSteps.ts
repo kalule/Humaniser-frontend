@@ -1,6 +1,7 @@
 import type { SystematicReviewDetail } from '../types/systematicReview'
 import { stepCount } from './extractionAids'
 import { stepCount as appraisalStepCount } from './appraisalAids'
+import { stepCount as gradingStepCount } from './gradingAids'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
 import { validateQuery, volumeEstimate } from './searchQuery'
@@ -146,6 +147,9 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
     case 'evidence-grading': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
       if (d.evidenceGradingSkipped) return { state: 'complete', count: 'Skipped' }
+      // Outcomes no study reported on can never be graded, so they do not hold the step open (the step says why).
+      const g = d.gradingSummary
+      if (g) return { state: g.pending > g.noEvidence ? 'in-progress' : 'complete', count: gradingStepCount(g) }
       const s = d.evidenceGradingSummary
       if (!s) return { state: 'not-started', count: '0 outcomes' }
       return { state: s.pending > 0 ? 'in-progress' : 'complete', count: plural(s.totalOutcomes, 'outcome') }
@@ -204,6 +208,8 @@ export function nextBlockedReason(id: StepId, d: SystematicReviewDetail): string
       return !d.riskOfBiasSkipped && !!s && s.pending > s.noUsableText ? 'Finish assessing the included studies to continue.' : null
     }
     case 'evidence-grading': {
+      const g = d.gradingSummary
+      if (g) return !d.evidenceGradingSkipped && g.pending > g.noEvidence ? 'Finish grading the outcomes to continue.' : null
       const s = d.evidenceGradingSummary
       return !d.evidenceGradingSkipped && !!s && s.pending > 0 ? 'Finish grading the outcomes to continue.' : null
     }

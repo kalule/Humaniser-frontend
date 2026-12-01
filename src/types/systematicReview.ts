@@ -74,6 +74,8 @@ export interface SystematicReviewDetail extends SystematicReview {
   riskOfBiasToolNote?:      string | null
   /** The risk-of-bias counts for the tool the review uses (riskOfBiasSummary is the RoB 2 table only). */
   appraisalSummary?:        AppraisalSummary | null
+  /** The grading counts with no-evidence and stale outcomes separated out (evidenceGradingSummary counts them as pending). */
+  gradingSummary?:          GradingSummary | null
   /** The student chose not to do citation chaining (it is optional). Reversible. */
   snowballSkipped?:         boolean
   /** Where citation chaining stands; null until there are included studies or found records. */
@@ -794,6 +796,86 @@ export interface EvidenceGradeRecord {
   ratings:           GradeDomainRating[]
   upgradeRatings:    GradeUpgradeRatingRecord[]
 }
+
+// ── Evidence grading, one set of shapes for downgrade domains and upgrade factors ──
+
+export type GradingSource = 'Calculated' | 'Model' | 'You' | 'None'
+
+export interface GradingRating {
+  id:               string
+  /** "Domain" (a downgrade) or "Upgrade". */
+  kind:             'Domain' | 'Upgrade'
+  key:              string
+  label:            string
+  index:            number
+  rating:           string
+  /** What the model or the calculation rated, kept when the reviewer changed the rating. */
+  aiRating:         string | null
+  aiRationale:      string | null
+  source:           GradingSource
+  isManualOverride: boolean
+  checkedAt:        string | null
+}
+
+export interface GradingRecord {
+  outcomeVariableId: string
+  outcomeName:       string
+  studyCount:        number
+  overall:           string
+  starting:          'High' | 'Low'
+  certaintyReason:   string
+  /** A study's value or risk-of-bias rating changed after this outcome was last graded. */
+  stale:             boolean
+  /** No included study reported a value for the outcome. */
+  noEvidence:        boolean
+  ratings:           GradingRating[]
+  upgradeRatings:    GradingRating[]
+}
+
+export interface GradingSummary {
+  tool:          RiskOfBiasTool
+  observational: boolean
+  totalOutcomes: number
+  pending:       number
+  veryLow:       number
+  low:           number
+  moderate:      number
+  high:          number
+  noEvidence:    number
+  stale:         number
+  /** Outcomes with evidence that still have a rating nobody has made: what a run would grade. */
+  readyToRun:    number
+  calculated:    number
+  byModel:       number
+  setByYou:      number
+  checked:       number
+  ratingsTotal:  number
+  aiModel:       string | null
+}
+
+export interface GradingRecordsResponse { items: GradingRecord[]; summary: GradingSummary }
+
+export interface GradingFailure { outcomeId: string; name: string; reason: string }
+
+export interface GradingRunResult {
+  attempted: number
+  graded:    number
+  failed:    GradingFailure[]
+  noEvidence: number
+  cancelled: boolean
+  ranAt:     string | null
+}
+
+export interface GradingRunStatus {
+  isRunning: boolean
+  done:      number
+  total:     number
+  result?:   GradingRunResult | null
+  error?:    string | null
+}
+
+/** Set a rating (rating), confirm it as read (confirm), or put back the model's rating (restoreAi). */
+export interface GradingRatingUpdate { rating?: string; confirm?: boolean; restoreAi?: boolean }
 
 export interface EvidenceGradingSummary {
   totalOutcomes: number

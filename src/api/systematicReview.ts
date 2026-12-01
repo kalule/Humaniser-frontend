@@ -479,6 +479,34 @@ export const systematicReviewApi = {
   clearAppraisal: async (id: string): Promise<import('../types/systematicReview').AppraisalClearImpact> =>
     unwrap(await client.post<Wrap<import('../types/systematicReview').AppraisalClearImpact>>(`/api/v1/systematicreview/${id}/appraisal/clear`)),
 
+  // ── Evidence grading (one set of endpoints for domains and upgrade factors) ──
+
+  getGradingRecords: async (id: string): Promise<import('../types/systematicReview').GradingRecordsResponse> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').GradingRecordsResponse>>(`/api/v1/systematicreview/${id}/grading/records`)),
+
+  runGrading: async (id: string): Promise<{ jobId: string }> =>
+    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/grading/run`)),
+
+  getGradingStatus: async (id: string): Promise<import('../types/systematicReview').GradingRunStatus> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').GradingRunStatus>>(`/api/v1/systematicreview/${id}/grading/status`)),
+
+  stopGrading: async (id: string): Promise<void> => {
+    await client.post(`/api/v1/systematicreview/${id}/grading/stop`)
+  },
+
+  rerunGradingOutcome: async (id: string, outcomeId: string, keepEdits = true): Promise<import('../types/systematicReview').GradingRecord> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').GradingRecord>>(
+      `/api/v1/systematicreview/${id}/grading/outcomes/${outcomeId}/rerun`, { keepEdits })),
+
+  updateGradingRating: async (
+    id: string, ratingId: string, update: import('../types/systematicReview').GradingRatingUpdate
+  ): Promise<import('../types/systematicReview').GradingRating> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').GradingRating>>(`/api/v1/systematicreview/${id}/grading/ratings/${ratingId}`, update)),
+
+  setGradingSkipped: async (id: string, skipped: boolean): Promise<void> => {
+    await client.put(`/api/v1/systematicreview/${id}/grading/skip`, { skipped })
+  },
+
   skipRiskOfBias: async (id: string): Promise<void> => {
     await client.post(`/api/v1/systematicreview/${id}/risk-of-bias/skip`)
   },

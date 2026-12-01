@@ -176,3 +176,31 @@ describe('Risk of bias (both tools)', () => {
     expect(stepState('risk-of-bias', base({ riskOfBiasSummary: rob2({ pending: 1, low: 2 }) }))).toEqual({ state: 'in-progress', count: '2 assessed' })
   })
 })
+
+describe('Evidence grading', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const grading = (over: Record<string, unknown> = {}) => ({
+    tool: 'RobTwo', observational: false, totalOutcomes: 3, pending: 0, veryLow: 0, low: 1, moderate: 2, high: 0, noEvidence: 0, stale: 0, readyToRun: 0,
+    calculated: 0, byModel: 0, setByYou: 0, checked: 0, ratingsTotal: 0, aiModel: null, ...over,
+  }) as never
+
+  it('does not hold the step open for an outcome nobody reported on', () => {
+    const d = base({ gradingSummary: grading({ pending: 1, noEvidence: 1 }) })
+    expect(stepState('evidence-grading', d).state).toBe('complete')
+    expect(nextBlockedReason('evidence-grading', d)).toBeNull()
+  })
+
+  it('still blocks while an outcome with evidence is ungraded, and counts the outcomes to update', () => {
+    const d = base({ gradingSummary: grading({ pending: 2, noEvidence: 1, stale: 1 }) })
+    expect(stepState('evidence-grading', d)).toEqual({ state: 'in-progress', count: '3 outcomes · 1 to update' })
+    expect(nextBlockedReason('evidence-grading', d)).toBe('Finish grading the outcomes to continue.')
+  })
+
+  it('is unblocked once skipped, and falls back to the old counts when the server has not sent the new ones', () => {
+    expect(nextBlockedReason('evidence-grading', base({ evidenceGradingSkipped: true, gradingSummary: grading({ pending: 3 }) }))).toBeNull()
+    expect(nextBlockedReason('evidence-grading', base({ evidenceGradingSummary: { totalOutcomes: 2, pending: 1, veryLow: 0, low: 0, moderate: 1, high: 0 } as never })))
+      .toBe('Finish grading the outcomes to continue.')
+  })
+})
