@@ -204,3 +204,29 @@ describe('Evidence grading', () => {
       .toBe('Finish grading the outcomes to continue.')
   })
 })
+
+describe('Write SLR', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const status = (over: Record<string, unknown> = {}) => ({ sections: 9, expectedSections: 9, generating: false, done: 0, total: 0, error: null, staleCount: 0, editedSections: 0, ...over }) as never
+
+  it('is locked until full text screening has produced included studies', () => {
+    expect(stepState('write-slr', makeDetail({})).state).toBe('locked')
+  })
+
+  it('is complete only when every section exists and the review has not changed since', () => {
+    expect(stepState('write-slr', base({ manuscriptStatus: status() }))).toEqual({ state: 'complete', count: 'Draft ready' })
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ staleCount: 2 }) }))).toEqual({ state: 'in-progress', count: 'Draft ready · 2 changes to review' })
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ sections: 7 }) }))).toEqual({ state: 'in-progress', count: '7 of 9 sections' })
+  })
+
+  it('says it is writing, and that there is no draft yet', () => {
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ sections: 0, generating: true }) }))).toEqual({ state: 'in-progress', count: 'Writing…' })
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ sections: 0 }) }))).toEqual({ state: 'not-started', count: 'Draft pending' })
+  })
+
+  it('falls back to the old text when the server has not sent a status', () => {
+    expect(stepState('write-slr', base())).toEqual({ state: 'not-started', count: 'Draft pending' })
+  })
+})

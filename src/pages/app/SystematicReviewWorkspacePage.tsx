@@ -10,7 +10,7 @@ import { ChainingStep } from '../../components/systematicReview/chaining/Chainin
 import { computeStepStaleness } from '../../lib/reviewStaleness'
 import { AppraisalStep } from '../../components/systematicReview/appraisal/AppraisalStep'
 import { GradingStep } from '../../components/systematicReview/grading/GradingStep'
-import WriteSlrStep from './WriteSlrStep'
+import { WriteSlrStep } from '../../components/systematicReview/writeSlr/WriteSlrStep'
 import ReviewSummaryBar from './ReviewSummaryBar'
 import { StudioStepRail, type StudioStep } from '../../components/literatureReview/StudioStepRail'
 import { StepFooter } from '../../components/literatureReview/StepFooter'
@@ -87,7 +87,6 @@ export default function SystematicReviewWorkspacePage() {
     )
   }
 
-  const handleSaved = tracker.markSaved
   const steps: StudioStep[] = PIPELINE_STEPS.map(s => {
     const st = stepState(s.id, detail)
     return { id: s.id, label: s.label, count: st.count, state: st.state, reason: st.reason }
@@ -177,7 +176,9 @@ export default function SystematicReviewWorkspacePage() {
                 {currentStepId === 'evidence-grading' && (
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><GradingStep detail={detail} onGoToStep={goToStep} /></div>
                 )}
-                {currentStepId === 'write-slr' && <WriteSlrStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
+                {currentStepId === 'write-slr' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><WriteSlrStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
               </div>
               <div className="shrink-0 border-t border-slate-200 bg-slate-50/60 p-4 xl:w-80 xl:border-l xl:border-t-0">
                 <WorkspaceContextRail

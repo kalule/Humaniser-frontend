@@ -601,6 +601,26 @@ export const systematicReviewApi = {
       { timeout: 240_000, params: { acknowledgeIncomplete } },
     )),
 
+  /** Writes the whole manuscript in the background; poll getManuscriptStatus. Same gates as generateManuscript (409 when not ready). */
+  startManuscript: async (id: string, acknowledgeIncomplete = false): Promise<{ jobId: string }> =>
+    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/write-slr/start`, null, { params: { acknowledgeIncomplete } })),
+
+  getManuscriptStatus: async (id: string): Promise<import('../types/systematicReview').ManuscriptStatus> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').ManuscriptStatus>>(`/api/v1/systematicreview/${id}/write-slr/status`)),
+
+  /** Rebuilds the sections made from the review's data (free), against the manuscript's own citation numbering. */
+  refreshManuscriptTables: async (id: string): Promise<import('../types/systematicReview').Manuscript> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').Manuscript>>(`/api/v1/systematicreview/${id}/write-slr/refresh-tables`)),
+
+  restoreManuscriptSection: async (
+    id: string, sectionKey: import('../types/systematicReview').ManuscriptSectionKey, which: 'written' | 'previous'
+  ): Promise<import('../types/systematicReview').ManuscriptSection> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').ManuscriptSection>>(
+      `/api/v1/systematicreview/${id}/write-slr/sections/${sectionKey}/restore`, { which })),
+
+  getManuscriptChecks: async (id: string): Promise<import('../types/systematicReview').ManuscriptChecks> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').ManuscriptChecks>>(`/api/v1/systematicreview/${id}/write-slr/checks`)),
+
   regenerateManuscriptSection: async (
     id: string, sectionKey: import('../types/systematicReview').ManuscriptSectionKey
   ): Promise<import('../types/systematicReview').ManuscriptSection> =>

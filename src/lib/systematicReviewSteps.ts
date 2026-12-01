@@ -2,6 +2,7 @@ import type { SystematicReviewDetail } from '../types/systematicReview'
 import { stepCount } from './extractionAids'
 import { stepCount as appraisalStepCount } from './appraisalAids'
 import { stepCount as gradingStepCount } from './gradingAids'
+import { stepCount as writeStepCount } from './writeSlrAids'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
 import { validateQuery, volumeEstimate } from './searchQuery'
@@ -156,6 +157,13 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
     }
     case 'write-slr': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
+      // The manuscript's own status: it is finished only when every section exists and the review has not changed since it was written.
+      const m = d.manuscriptStatus
+      if (m) {
+        if (m.generating) return { state: 'in-progress', count: writeStepCount(m) }
+        if (m.sections === 0) return { state: 'not-started', count: writeStepCount(m) }
+        return { state: m.sections >= m.expectedSections && m.staleCount === 0 ? 'complete' : 'in-progress', count: writeStepCount(m) }
+      }
       if (!d.manuscript) return { state: 'not-started', count: 'Draft pending' }
       return { state: 'in-progress', count: `${plural(d.manuscript.sections.length, 'section')} drafted` }
     }

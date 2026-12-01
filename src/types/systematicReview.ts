@@ -76,6 +76,8 @@ export interface SystematicReviewDetail extends SystematicReview {
   appraisalSummary?:        AppraisalSummary | null
   /** The grading counts with no-evidence and stale outcomes separated out (evidenceGradingSummary counts them as pending). */
   gradingSummary?:          GradingSummary | null
+  /** Where the manuscript stands: how many sections, whether it is being written, whether the review changed since. */
+  manuscriptStatus?:        ManuscriptStatus | null
   /** The student chose not to do citation chaining (it is optional). Reversible. */
   snowballSkipped?:         boolean
   /** Where citation chaining stands; null until there are included studies or found records. */
@@ -905,7 +907,8 @@ export interface EvidenceGradingRunStatus {
 // retrieved paper metadata.
 
 export type ManuscriptSectionKey =
-  | 'Abstract' | 'Introduction' | 'Methods' | 'Results' | 'Discussion' | 'Limitations' | 'Conclusion'
+  | 'Abstract' | 'Introduction' | 'Methods' | 'StudyCharacteristics' | 'RiskOfBiasByDomain'
+  | 'Results' | 'Discussion' | 'Limitations' | 'Conclusion'
 
 export interface ManuscriptSection {
   key:         ManuscriptSectionKey
@@ -915,6 +918,16 @@ export interface ManuscriptSection {
   sortOrder:   number
   generatedAt: string | null
   updatedAt:   string
+  /** "Written" (the model wrote it) or "Built" (made from the review's data; free to refresh). */
+  kind?:       'Written' | 'Built'
+  /** The reviewer changed the text by hand. */
+  isEdited?:   boolean
+  /** A regenerate or refresh replaced earlier text that can be brought back. */
+  hasPrevious?: boolean
+  /** The text differs from what the system wrote, and what it wrote is still held. */
+  canRestoreWritten?: boolean
+  /** The section's target length in words (0 for built sections). */
+  targetWords?: number
 }
 
 export interface ManuscriptCitation {
@@ -933,6 +946,25 @@ export interface Manuscript {
   citations:   ManuscriptCitation[]
   generatedAt: string | null
   wordCount:   number
+  /** What changed in the review after this was generated, in words. Empty when the manuscript still matches the review. */
+  staleReasons?: string[] | null
+}
+
+export interface ManuscriptStatus {
+  sections:         number
+  expectedSections: number
+  generating:       boolean
+  done:             number
+  total:            number
+  error:            string | null
+  staleCount:       number
+  editedSections:   number
+}
+
+export interface ManuscriptChecks {
+  readinessBlockers: { type: string; detail: string }[]
+  prismaIssues:      string[]
+  issues:            { type: string; section: string; detail: string }[]
 }
 
 // ── Export step ──────────────────────────────────────────────────────────────
