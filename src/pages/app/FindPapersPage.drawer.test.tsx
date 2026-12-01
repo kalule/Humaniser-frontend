@@ -85,7 +85,7 @@ describe('Find Papers layout', () => {
     renderAt('/app/literature-search?paper=a')
     const drawer = await screen.findByRole('complementary', { name: 'Paper details' })
     const heading = screen.getByRole('heading', { level: 1, name: 'What are you researching?' })
-    expect(heading.parentElement!.className).toContain('max-w-[760px]')
+    expect(heading.parentElement!.className).toContain('max-w-[900px]')
     // The column and the drawer are siblings in one grid, so the column centres in what the drawer leaves.
     const grid = heading.closest('.grid')!
     expect(grid.contains(drawer)).toBe(true)
@@ -93,12 +93,12 @@ describe('Find Papers layout', () => {
     expect(drawer.closest('[role="dialog"]')).toBeNull()
   })
 
-  it('results stay left-aligned (no centring) and opening the drawer keeps the list', async () => {
+  it('results sit in the same centred column as the empty state and opening the drawer keeps the list', async () => {
     renderAt('/app/literature-search?paper=b')
     await screen.findByRole('complementary', { name: 'Paper details' })
     expect(screen.queryByRole('heading', { level: 1, name: 'What are you researching?' })).toBeNull()
     const list = screen.getByRole('link', { name: 'Paper a' }).closest('.divide-y')!.parentElement!
-    expect(list.className).toContain('max-w-[900px]'); expect(list.className).not.toContain('mx-auto')
+    expect(list.className).toContain('max-w-[900px]'); expect(list.className).toContain('mx-auto')
   })
 
   it('is a split view from 1280px and an overlay below it, for the same open paper', async () => {

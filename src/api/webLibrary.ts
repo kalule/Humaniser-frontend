@@ -33,6 +33,15 @@ export interface WebLibrarySearchResponse {
   /** How the server searched: 'doi' when the query was a DOI, whatever mode was sent. */
   mode?:         PaperSearchMode | 'doi'
   sort?:         PaperSearchSort
+  /** Continents or regions the topic named, and whether their countries were searched too. Empty when none (or the server does not expand). */
+  regions?:      SearchRegion[]
+}
+
+/** A region a topic named: "Africa", 54 countries, and whether papers naming only a country (Kenya, Ghana) were searched as well. */
+export interface SearchRegion {
+  name:         string
+  countryCount: number
+  expanded:     boolean
 }
 
 export interface SaveFromSearchPayload {
@@ -92,12 +101,14 @@ export const webLibraryApi = {
 
   searchPapers: async (
     query: string, page = 1, pageSize = 20, filters: PaperSearchFilters = {},
-    mode: PaperSearchMode = 'topic', sort: PaperSearchSort = 'relevance',
+    mode: PaperSearchMode = 'topic', sort: PaperSearchSort = 'relevance', expandRegions = true,
   ): Promise<WebLibrarySearchResponse> => {
     // Unset filters are left off the URL entirely rather than sent as empty strings.
     const filterParams = Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined && v !== '' && v !== false))
     const res = await client.get<{ success: boolean; data: WebLibrarySearchResponse }>('/api/v1/web-library/search', {
-      params: { query, page, pageSize, ...filterParams, ...(mode !== 'topic' ? { mode } : {}), ...(sort !== 'relevance' ? { sort } : {}) },
+      params: { query, page, pageSize, ...filterParams, ...(mode !== 'topic' ? { mode } : {}), ...(sort !== 'relevance' ? { sort } : {}),
+        // Expansion is the server's default, so only turning it off is sent.
+        ...(expandRegions ? {} : { expandRegions: false }) },
     })
     return res.data.data ?? (res.data as unknown as WebLibrarySearchResponse)
   },

@@ -9,6 +9,7 @@ import { SelectionBar } from '../../components/webLibrary/SelectionBar'
 import { ModeControl } from '../../components/webLibrary/SearchModeControl'
 import { SaveToLibraryModal } from '../../components/webLibrary/SaveToLibraryModal'
 import { SearchFiltersPopover } from '../../components/webLibrary/SearchFiltersPopover'
+import { RegionNote } from '../../components/webLibrary/RegionNote'
 import { Skeleton } from '../../components/ui/Skeleton'
 import type { PaperSearchMode, PaperSearchResult, PaperSearchSort } from '../../types/webLibrary'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -27,7 +28,8 @@ function normaliseTitle(title: string): string {
 }
 
 // One width for the results list, so the search bar, chips and results line up (left-aligned). The empty state has its own centred column.
-const COLUMN = 'w-full max-w-[900px]'
+// One centred column for the search bar and the results, in every state, so the bar never changes width or jumps sideways.
+const COLUMN = 'mx-auto w-full max-w-[900px]'
 
 const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -64,7 +66,7 @@ export default function FindPapersPage() {
   const {
     searchQuery, searchResults, isSearching, searchError, searchPapers, clearSearch,
     searchTotal, isLoadingMore, loadMoreResults, searchFilters, setSearchFilters,
-    searchMode, setSearchMode, searchSort, setSearchSort, searchResolvedMode,
+    searchMode, setSearchMode, searchSort, setSearchSort, searchResolvedMode, searchRegions, setSearchExpandRegions,
   } = useWebLibraryStore()
   const documents = useWebLibraryStore(s => s.documents)
   const [input, setInput] = useState(searchQuery)
@@ -251,19 +253,21 @@ export default function FindPapersPage() {
     <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-white">
       <div className={cn(
         'col-start-1 row-start-1 min-w-0',
-        showEmpty ? 'row-span-2 flex overflow-y-auto px-4 sm:px-5' : 'col-span-2 shrink-0 border-b border-slate-100 px-5 py-4',
+        showEmpty ? 'row-span-2 flex overflow-y-auto px-4 sm:px-5' : cn(!split && 'col-span-2', 'shrink-0 border-b border-slate-100 px-5 py-4'),
       )}>
-        <div className={cn('flex flex-col', showEmpty ? 'm-auto w-full max-w-[760px] items-center gap-6 py-8 pb-[10vh]' : cn(COLUMN, 'gap-2.5'))}>
-        {showEmpty && <h1 className="text-center text-[20px] font-semibold text-slate-900">What are you researching?</h1>}
+        <div className={cn('flex flex-col', showEmpty ? cn(COLUMN, 'my-auto gap-6 py-8 pb-[10vh]') : cn(COLUMN, 'gap-2.5'))}>
+        {showEmpty && <h1 className="text-center text-[22px] font-semibold text-slate-900">What are you researching?</h1>}
+        {/* The mode tabs sit above the bar, not in it: on one row they took a third of the width and left the input the
+            smallest control on the page, with its placeholder cut off. */}
+        <div className="self-start"><ModeControl value={uiMode} onChange={chooseMode} /></div>
         <form
           ref={formRef}
           role="search"
           onSubmit={e => { e.preventDefault(); handleSubmit() }}
-          className="flex w-full flex-wrap items-center gap-2 sm:flex-nowrap"
+          className="flex w-full flex-wrap items-stretch gap-2 sm:flex-nowrap"
         >
-          <ModeControl value={uiMode} onChange={chooseMode} />
           <div className="relative flex-1 min-w-[14rem]">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
+            <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
             <input
               ref={inputRef}
               value={input}
@@ -273,7 +277,7 @@ export default function FindPapersPage() {
               aria-describedby={doiHint ? 'doi-hint' : undefined}
               aria-invalid={doiHint || undefined}
               placeholder={modeDef.placeholder}
-              className="w-full pl-9 pr-9 py-2.5 rounded-lg border border-slate-200 text-[14px] text-slate-800 placeholder-slate-500 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20 transition-colors"
+              className="h-12 w-full pl-10 pr-10 rounded-xl border border-slate-300 bg-white text-[15px] text-slate-800 shadow-sm placeholder-slate-500 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20 transition-colors"
             />
             {input && (
               <button type="button" onClick={handleClear} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-500 hover:text-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
@@ -288,9 +292,10 @@ export default function FindPapersPage() {
             aria-busy={isSearching}
             title={canSearch ? undefined : 'Type something to search'}
             className={cn(
-              'flex items-center gap-2 px-5 py-2.5 rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 focus-visible:ring-offset-2',
-              // Disabled reads as disabled: flat grey with dark-enough text, not a faded copy of the live button.
-              canSearch ? 'bg-purple-accent text-white shadow-sm hover:bg-purple-deep' : 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-600',
+              'flex h-12 items-center justify-center gap-2 px-6 rounded-xl text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 focus-visible:ring-offset-2',
+              // Still the primary action when there is nothing to search yet: purple at reduced strength, not a grey
+              // button that reads as a secondary one. White on 75% purple is 3.6:1 (disabled controls are exempt from 4.5:1, 60% was 2.7:1).
+              canSearch ? 'bg-purple-accent text-white shadow-sm hover:bg-purple-deep' : 'cursor-not-allowed bg-purple-accent/75 text-white',
             )}
           >
             {isSearching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
@@ -362,6 +367,8 @@ export default function FindPapersPage() {
             )}
           </div>
         )}
+        {/* Shown with no results too: searching the region word alone can be what emptied the list. */}
+        {searchQuery && !isSearching && !searchError && <RegionNote regions={searchRegions} onToggle={setSearchExpandRegions} />}
         </div>
       </div>
 
@@ -453,7 +460,7 @@ export default function FindPapersPage() {
       </div>
       )}
       {/* Beside the page from 1280px (a grid column of its own, so the empty state centres in what is left); below that it is a fixed overlay. */}
-      <div className={split ? cn('col-start-2 flex min-h-0', showEmpty ? 'row-span-2 row-start-1' : 'row-start-2') : 'contents'}>
+      <div className={split ? 'col-start-2 row-span-2 row-start-1 flex min-h-0' : 'contents'}>
       <PaperDetailsDrawer
         workId={openPaperId}
         onClose={closeDetails}

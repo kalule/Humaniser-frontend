@@ -63,7 +63,7 @@ export function SearchFiltersPopover({ value, onApply }: { value: PaperSearchFil
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         className={cn(
-          'flex items-center gap-2 px-3.5 py-2.5 rounded-lg border text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40',
+          'flex h-12 items-center gap-2 px-4 rounded-xl border text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40',
           activeCount > 0 ? 'border-purple-accent text-purple-accent bg-purple-tint/40' : 'border-slate-200 text-slate-700 hover:bg-slate-50',
         )}
       >

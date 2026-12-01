@@ -35,7 +35,7 @@ describe('Find Papers results list', () => {
   it('shows quick filter chips beside the count; Open access runs the search with that filter and marks every result', async () => {
     const user = await search()
     await user.click(screen.getByRole('button', { name: 'Open access', pressed: false }))
-    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, { openAccess: true }, 'topic', 'relevance'))
+    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, { openAccess: true }, 'topic', 'relevance', true))
     await screen.findByRole('button', { name: 'Open access', pressed: true })
     expect((await screen.findAllByText('Open access')).length).toBeGreaterThan(3)
   })
@@ -44,9 +44,9 @@ describe('Find Papers results list', () => {
     const user = await search()
     const from = new Date().getFullYear() - 4
     await user.click(screen.getByRole('button', { name: 'Last 5 years' }))
-    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, { yearFrom: from }, 'topic', 'relevance'))
+    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, { yearFrom: from }, 'topic', 'relevance', true))
     await user.click(await screen.findByRole('button', { name: 'Last 5 years', pressed: true }))
-    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, {}, 'topic', 'relevance'))
+    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, {}, 'topic', 'relevance', true))
   })
 
   it('Has PDF link narrows the loaded results without a new search, and can be turned off', async () => {
@@ -81,6 +81,6 @@ describe('open access from the API', () => {
     expect(cards[0].textContent).toContain('Open access')
     expect(cards[1].textContent).not.toContain('Open access')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'open-access')
-    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, {}, 'topic', 'open-access'))
+    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('tablets', 1, 20, {}, 'topic', 'open-access', true))
   })
 })

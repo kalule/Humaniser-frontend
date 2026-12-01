@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import toast from 'react-hot-toast'
-import { webLibraryApi } from '../api/webLibrary'
+import { webLibraryApi, type SearchRegion } from '../api/webLibrary'
 import type { ResearchDocument, LibraryFolder, ColumnKey, PaperSearchResult, PaperSearchFilters, PaperSearchMode, PaperSearchSort, Collection } from '../types/webLibrary'
 
 const TRASH = '__trash__'
@@ -46,6 +46,12 @@ interface WebLibraryStore {
   searchSort:    PaperSearchSort
   /** How the server searched the shown results ('doi' when the query was a DOI). */
   searchResolvedMode: PaperSearchMode | 'doi'
+  /** Whether a region in the topic ("africa") also searches its countries. Back on for every new query. */
+  searchExpandRegions: boolean
+  /** The regions the server read in the shown search. */
+  searchRegions: SearchRegion[]
+  /** Searches the showing query again with a region's countries included or not. */
+  setSearchExpandRegions: (expand: boolean) => void
   /** Each re-runs a showing search from page 1. */
   setSearchMode: (mode: PaperSearchMode) => void
   setSearchSort: (sort: PaperSearchSort) => void
@@ -129,6 +135,8 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
       searchMode:    'topic',
       searchSort:    'relevance',
       searchResolvedMode: 'topic',
+      searchExpandRegions: true,
+      searchRegions: [],
 
       collections:       [],
       collectionsLoaded: false,
@@ -238,14 +246,17 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
 
       searchPapers: async (query) => {
         const seq = ++searchSeq
-        const { searchFilters: filters, searchMode, searchSort } = get()
-        set({ isSearching: true, searchError: null, searchQuery: query, searchPage: 0, searchTotal: 0, isLoadingMore: false })
+        const { searchFilters: filters, searchMode, searchSort, searchQuery: previous } = get()
+        // Choosing "the region word only" applies to that query; a new query searches countries again.
+        const expandRegions = query === previous ? get().searchExpandRegions : true
+        set({ isSearching: true, searchError: null, searchQuery: query, searchPage: 0, searchTotal: 0, isLoadingMore: false, searchExpandRegions: expandRegions })
         try {
-          const response = await webLibraryApi.searchPapers(query, 1, 20, filters, searchMode, searchSort)
+          const response = await webLibraryApi.searchPapers(query, 1, 20, filters, searchMode, searchSort, expandRegions)
           if (seq !== searchSeq) return
           set({
             searchResults: response.results, isSearching: false, searchPage: 1,
             searchTotal: response.totalReturned ?? response.results.length, searchResolvedMode: response.mode ?? searchMode,
+            searchRegions: response.regions ?? [],
           })
         } catch (err) {
           if (seq !== searchSeq) return
@@ -272,13 +283,19 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
         if (searchQuery) void get().searchPapers(searchQuery)
       },
 
+      setSearchExpandRegions: (expand) => {
+        set({ searchExpandRegions: expand })
+        const { searchQuery } = get()
+        if (searchQuery) void get().searchPapers(searchQuery)
+      },
+
       loadMoreResults: async () => {
-        const { searchQuery: query, searchPage, searchResults, searchTotal, isLoadingMore, isSearching, searchFilters, searchMode, searchSort } = get()
+        const { searchQuery: query, searchPage, searchResults, searchTotal, isLoadingMore, isSearching, searchFilters, searchMode, searchSort, searchExpandRegions } = get()
         if (!query || isLoadingMore || isSearching || searchResults.length >= searchTotal) return
         const seq = searchSeq
         set({ isLoadingMore: true })
         try {
-          const response = await webLibraryApi.searchPapers(query, searchPage + 1, 20, searchFilters, searchMode, searchSort)
+          const response = await webLibraryApi.searchPapers(query, searchPage + 1, 20, searchFilters, searchMode, searchSort, searchExpandRegions)
           if (seq !== searchSeq) return
           set(s => {
             const seen = new Set(s.searchResults.map(r => r.canonicalId))
@@ -296,7 +313,7 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
         }
       },
 
-      clearSearch: () => { searchSeq++; set({ searchQuery: '', searchResults: [], searchError: null, searchPage: 0, searchTotal: 0, isLoadingMore: false, isSearching: false }) },
+      clearSearch: () => { searchSeq++; set({ searchQuery: '', searchResults: [], searchError: null, searchPage: 0, searchTotal: 0, isLoadingMore: false, isSearching: false, searchRegions: [], searchExpandRegions: true }) },
 
       setSearchResultCollections: (canonicalId, collectionIds) =>
         set(s => ({
@@ -430,7 +447,7 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
         documents: [], folders: [], isLoading: false, hasLoaded: false,
         searchQuery: '', searchResults: [], isSearching: false, searchError: null,
         searchPage: 0, searchTotal: 0, isLoadingMore: false, searchFilters: {},
-        searchMode: 'topic', searchSort: 'relevance', searchResolvedMode: 'topic',
+        searchMode: 'topic', searchSort: 'relevance', searchResolvedMode: 'topic', searchExpandRegions: true, searchRegions: [],
         collections: [], collectionsLoaded: false,
       }),
     }),

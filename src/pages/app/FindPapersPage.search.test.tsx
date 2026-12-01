@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -21,7 +21,7 @@ beforeEach(() => {
   api.searchPapers.mockClear(); api.getCollections.mockResolvedValue([])
   api.searchPapers.mockImplementation(async (query: string) => ({ query, results: [], page: 1, pageSize: 20, totalReturned: 0 }))
   useWebLibraryStore.getState().clearSearch()
-  useWebLibraryStore.setState({ searchFilters: {}, searchMode: 'topic', searchSort: 'relevance', searchResolvedMode: 'topic' })
+  useWebLibraryStore.setState({ searchFilters: {}, searchMode: 'topic', searchSort: 'relevance', searchResolvedMode: 'topic', searchExpandRegions: true, searchRegions: [] })
 })
 afterEach(cleanup)
 
@@ -34,10 +34,11 @@ describe('Find Papers landing', () => {
     expect(screen.getByRole('heading', { name: 'Try an example' }).parentElement!.querySelectorAll('button')).toHaveLength(2)
   })
 
-  it('puts every group on one centre axis', () => {
+  it('uses the results column width and centres the heading and groups in it', () => {
     renderPage()
-    const column = screen.getByRole('heading', { level: 1 }).parentElement!
-    expect(column.className).toContain('max-w-[760px]'); expect(column.className).toContain('items-center')
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading.parentElement!.className).toContain('max-w-[900px]'); expect(heading.parentElement!.className).toContain('mx-auto')
+    expect(heading.className).toContain('text-center')
     expect(screen.getByRole('heading', { name: 'Try an example' }).closest('section')!.className).toContain('items-center')
   })
 
@@ -51,12 +52,12 @@ describe('Find Papers landing', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
-  it('shows Search as plainly disabled while the box is empty', () => {
+  it('keeps Search as the primary button, disabled at reduced strength, while the box is empty', () => {
     renderPage()
     const button = screen.getByRole('button', { name: 'Search' })
     expect((button as HTMLButtonElement).disabled).toBe(true)
-    expect(button.className).toContain('bg-slate-100')
-    expect(button.className).not.toContain('bg-purple-accent')
+    expect(button.className).toContain('bg-purple-accent/75')
+    expect(button.className).not.toContain('bg-slate-100')
   })
 })
 
@@ -92,7 +93,7 @@ describe('search modes', () => {
     const user = renderPage()
     fireEvent.change(box(), { target: { value: `https://doi.org/${DOI}` } })
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    expect(api.searchPapers).toHaveBeenCalledWith(DOI, 1, 20, {}, 'topic', 'relevance')
+    expect(api.searchPapers).toHaveBeenCalledWith(DOI, 1, 20, {}, 'topic', 'relevance', true)
     expect(box().value).toBe(DOI)
   })
 
@@ -109,7 +110,7 @@ describe('search modes', () => {
     const user = renderPage()
     await user.click(screen.getByRole('radio', { name: 'Author' }))
     await user.type(box(), 'Albert Bandura{Enter}')
-    expect(api.searchPapers).toHaveBeenCalledWith('Albert Bandura', 1, 20, {}, 'author', 'relevance')
+    expect(api.searchPapers).toHaveBeenCalledWith('Albert Bandura', 1, 20, {}, 'author', 'relevance', true)
   })
 })
 
@@ -125,7 +126,7 @@ describe('recent searches', () => {
   it('runs the search as it was stored, not as displayed', async () => {
     const user = renderPage()
     await user.click(screen.getByRole('button', { name: 'Unemployment in south africa' }))
-    expect(api.searchPapers).toHaveBeenCalledWith('unemployment in south africa', 1, 20, {}, 'topic', 'relevance')
+    expect(api.searchPapers).toHaveBeenCalledWith('unemployment in south africa', 1, 20, {}, 'topic', 'relevance', true)
   })
 
   it('removes one search with its own button', async () => {
@@ -144,5 +145,25 @@ describe('recent searches', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(screen.getByRole('button', { name: 'AI in healthcare' })).toBeTruthy()
     expect(JSON.parse(localStorage.getItem('research_library_recent_searches')!)).toHaveLength(3)
+  })
+})
+
+describe('regions', () => {
+  it('says which countries were searched, searches the region word alone on request, and expands again for a new query', async () => {
+    api.searchPapers.mockImplementation(async (query: string, _page: number, _size: number, _filters: unknown, _mode: string, _sort: string, expand = true) => ({
+      query, results: [], page: 1, pageSize: 20, totalReturned: 0,
+      regions: /africa/i.test(query) ? [{ name: 'Africa', countryCount: 54, expanded: expand }] : [],
+    }))
+    const user = renderPage()
+    await user.type(box(), 'software testing in africa{Enter}')
+    expect(await screen.findByText('Including the 54 countries of Africa')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Search only "Africa"' }))
+    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('software testing in africa', 1, 20, {}, 'topic', 'relevance', false))
+    expect(await screen.findByText('Only papers that name Africa itself')).toBeTruthy()
+
+    await user.clear(box())
+    await user.type(box(), 'mobile money in africa{Enter}')
+    await waitFor(() => expect(api.searchPapers).toHaveBeenLastCalledWith('mobile money in africa', 1, 20, {}, 'topic', 'relevance', true))
   })
 })
