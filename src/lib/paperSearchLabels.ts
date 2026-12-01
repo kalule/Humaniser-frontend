@@ -53,3 +53,11 @@ export function cautionText(caution: PaperSearchResult['caution']): string | nul
       return null
   }
 }
+
+/** Display names for the database a result came from; the API sends the provider key ("SemanticScholar"). Unknown keys are shown as sent. */
+const SOURCE_NAMES: Record<string, string> = { SemanticScholar: 'Semantic Scholar', OpenAlex: 'OpenAlex', PubMed: 'PubMed', CORE: 'CORE', DOAJ: 'DOAJ', GoogleScholar: 'Google Scholar' }
+
+export function sourceLabel(sourceEngine?: string | null): string | null {
+  if (!sourceEngine?.trim()) return null
+  return SOURCE_NAMES[sourceEngine.trim()] ?? sourceEngine.trim()
+}

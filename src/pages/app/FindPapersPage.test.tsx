@@ -37,7 +37,7 @@ describe('Find Papers search', () => {
     await user.click(screen.getByRole('button', { name: 'How do LLMs affect medical diagnosis?' }))
 
     expect((screen.getByRole('textbox', { name: 'Search scholarly literature' }) as HTMLInputElement).value).toBe('How do LLMs affect medical diagnosis?')
-    expect(searchPapers).toHaveBeenCalledWith('How do LLMs affect medical diagnosis?', 1, 20, {}, 'topic', 'relevance')
+    expect(searchPapers).toHaveBeenCalledWith('How do LLMs affect medical diagnosis?', 1, 20, {}, 'topic', 'relevance', true)
     expect(await screen.findByText('No papers found for "How do LLMs affect medical diagnosis?"')).toBeTruthy()
   })
 
@@ -45,7 +45,7 @@ describe('Find Papers search', () => {
     const user = renderPage()
     await user.click(screen.getByRole('button', { name: '10.1016/j.jbi.2022.104222' }))
     expect(screen.getByRole('radio', { name: 'DOI' }).getAttribute('aria-checked')).toBe('true')
-    expect(searchPapers).toHaveBeenCalledWith('10.1016/j.jbi.2022.104222', 1, 20, {}, 'topic', 'relevance')
+    expect(searchPapers).toHaveBeenCalledWith('10.1016/j.jbi.2022.104222', 1, 20, {}, 'topic', 'relevance', true)
   })
 
   it('the Search button submits too, and the mode changes the placeholder', async () => {
@@ -56,7 +56,7 @@ describe('Find Papers search', () => {
     await user.click(screen.getByRole('radio', { name: 'Author' })); expect(box.placeholder).toBe('Author name')
     await user.type(box, 'Bandura')
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    expect(searchPapers).toHaveBeenCalledWith('Bandura', 1, 20, {}, 'author', 'relevance')
+    expect(searchPapers).toHaveBeenCalledWith('Bandura', 1, 20, {}, 'author', 'relevance', true)
   })
 
   it('a pasted link loses its utm_ parameters, and a DOI link switches to DOI mode', () => {
@@ -80,7 +80,7 @@ describe('Find Papers search', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Search scholarly literature' }), 'hiv schooling{Enter}')
     expect(button.disabled).toBe(false)
-    expect(searchPapers).toHaveBeenCalledWith('hiv schooling', 1, 20, {}, 'topic', 'relevance')
+    expect(searchPapers).toHaveBeenCalledWith('hiv schooling', 1, 20, {}, 'topic', 'relevance', true)
   })
 
   it('examples and recent searches are separate groups, and the empty ones are not drawn', () => {
@@ -107,11 +107,11 @@ describe('Find Papers search', () => {
     await user.click(screen.getByRole('checkbox', { name: /Open access only/ }))
     await user.click(screen.getByRole('button', { name: 'Apply filters' }))
 
-    expect(searchPapers).toHaveBeenLastCalledWith('hiv', 1, 20, { yearFrom: 2015, openAccess: true }, 'topic', 'relevance')
+    expect(searchPapers).toHaveBeenLastCalledWith('hiv', 1, 20, { yearFrom: 2015, openAccess: true }, 'topic', 'relevance', true)
     await user.click(screen.getByRole('button', { name: 'Remove filter Date from 2015' }))
-    expect(searchPapers).toHaveBeenLastCalledWith('hiv', 1, 20, { openAccess: true }, 'topic', 'relevance')
+    expect(searchPapers).toHaveBeenLastCalledWith('hiv', 1, 20, { openAccess: true }, 'topic', 'relevance', true)
     await user.click(screen.getByRole('button', { name: 'Clear all' }))
-    expect(searchPapers).toHaveBeenLastCalledWith('hiv', 1, 20, {}, 'topic', 'relevance')
+    expect(searchPapers).toHaveBeenLastCalledWith('hiv', 1, 20, {}, 'topic', 'relevance', true)
     expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull()
   })
 
@@ -130,7 +130,7 @@ describe('Find Papers search', () => {
     const user = renderPage()
     await user.type(screen.getByRole('textbox', { name: 'Search scholarly literature' }), 'Albert Bandura{Enter}')
     await user.click(screen.getByRole('radio', { name: 'Author' }))
-    expect(searchPapers).toHaveBeenLastCalledWith('Albert Bandura', 1, 20, {}, 'author', 'relevance')
+    expect(searchPapers).toHaveBeenLastCalledWith('Albert Bandura', 1, 20, {}, 'author', 'relevance', true)
   })
 
   it('selected papers are saved together from the selection bar', async () => {

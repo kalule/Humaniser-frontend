@@ -2,7 +2,7 @@ import { useState, type MouseEvent } from 'react'
 import { AlertTriangle, ExternalLink, BookMarked, Bookmark, Check } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { PaperSearchResult } from '../../types/webLibrary'
-import { cautionText, contentLabel, workTypeLabel } from '../../lib/paperSearchLabels'
+import { cautionText, contentLabel, sourceLabel, workTypeLabel } from '../../lib/paperSearchLabels'
 import { displayTitle } from '../../lib/paper/titleCase'
 import { mapPaperType } from '../../lib/paper/canonicalPaper'
 import { CitePopover } from './CitePopover'
@@ -53,7 +53,7 @@ export function PaperSearchResultCard({ result, alreadyInLibrary = false, onSave
         {openAccess && <span className={cn(badge, 'bg-green-tint text-green-text')}><Check size={11} aria-hidden />Open access</span>}
         {result.citationCount != null && <span className={cn(badge, 'bg-slate-100 text-slate-700')}>Cited by {result.citationCount.toLocaleString()}</span>}
         {result.isRetracted && <span className={cn(badge, 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200')}>Retracted</span>}
-        {result.sourceEngine && <span className="ml-auto text-[11px] text-slate-500">via {result.sourceEngine}</span>}
+        {sourceLabel(result.sourceEngine) && <span className="ml-auto text-[11px] text-slate-500">via {sourceLabel(result.sourceEngine)}</span>}
       </div>
 
       <h3 className="text-[15px] font-semibold leading-snug">

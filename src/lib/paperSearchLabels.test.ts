@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cautionText, contentLabel, workTypeLabel } from './paperSearchLabels'
+import { cautionText, contentLabel, sourceLabel, workTypeLabel } from './paperSearchLabels'
 
 describe('paperSearchLabels', () => {
   it('maps provider work types and passes unknown ones through readably', () => {
@@ -21,5 +21,15 @@ describe('paperSearchLabels', () => {
     expect(cautionText('book-review')).toMatch(/reviewer/)
     expect(cautionText('erratum')).toMatch(/correction/)
     expect(cautionText(undefined)).toBeNull()
+  })
+})
+
+describe('sourceLabel', () => {
+  it('names Semantic Scholar with its space and passes unknown sources through', () => {
+    expect(sourceLabel('SemanticScholar')).toBe('Semantic Scholar')
+    expect(sourceLabel('OpenAlex')).toBe('OpenAlex')
+    expect(sourceLabel('arXiv')).toBe('arXiv')
+    expect(sourceLabel('')).toBeNull()
+    expect(sourceLabel(undefined)).toBeNull()
   })
 })
