@@ -568,23 +568,6 @@ export interface RiskOfBiasSummary {
   abstractOnly: number
 }
 
-export type RiskOfBiasFilter = 'all' | 'needsPdf' | 'abstractOnly'
-
-export interface PaginatedRiskOfBias {
-  items:    RiskOfBiasRecord[]
-  total:    number
-  page:     number
-  pageSize: number
-  summary:  RiskOfBiasSummary
-}
-
-export interface RiskOfBiasRunStatus {
-  isRunning: boolean
-  done:      number
-  total:     number
-  skipped:   number
-}
-
 export type RiskOfBiasTool = 'RobTwo' | 'RobinsI'
 
 // ── Risk of bias step, both tools through one set of shapes ──────────────────
@@ -739,21 +722,6 @@ export interface RobinsISummary {
   noUsableText:  number
 }
 
-export interface PaginatedRobinsI {
-  items:    RobinsIRecord[]
-  total:    number
-  page:     number
-  pageSize: number
-  summary:  RobinsISummary
-}
-
-export interface RobinsIRunStatus {
-  isRunning: boolean
-  done:      number
-  total:     number
-  skipped:   number
-}
-
 // ── Evidence Grading step ────────────────────────────────────────────────────
 // One rating per (outcome ExtractionVariable × fixed GRADE domain). Outcomes are whichever
 // ExtractionVariables have isOutcome set (see ExtractionVariable above) — there's no separate
@@ -886,17 +854,6 @@ export interface EvidenceGradingSummary {
   low:           number
   moderate:      number
   high:          number
-}
-
-export interface EvidenceGradingRecordsResponse {
-  items:   EvidenceGradeRecord[]
-  summary: EvidenceGradingSummary
-}
-
-export interface EvidenceGradingRunStatus {
-  isRunning: boolean
-  done:      number
-  total:     number
 }
 
 // ── Write SLR step ────────────────────────────────────────────────────────────

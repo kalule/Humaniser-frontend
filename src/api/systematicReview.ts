@@ -413,36 +413,6 @@ export const systematicReviewApi = {
     await client.put(`/api/v1/systematicreview/${id}/extraction/skip`, { skipped })
   },
 
-  // ── Risk of Bias Assessment step ─────────────────────────────────────────────
-
-  getRiskOfBiasRecords: async (
-    id: string,
-    params?: { search?: string; source?: string; filter?: import('../types/systematicReview').RiskOfBiasFilter; page?: number; pageSize?: number }
-  ): Promise<import('../types/systematicReview').PaginatedRiskOfBias> =>
-    unwrap(await client.get<Wrap<import('../types/systematicReview').PaginatedRiskOfBias>>(
-      `/api/v1/systematicreview/${id}/risk-of-bias`, { params },
-    )),
-
-  runRiskOfBiasAssessment: async (id: string): Promise<{ jobId: string }> =>
-    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/risk-of-bias/run`)),
-
-  getRiskOfBiasRunStatus: async (id: string): Promise<import('../types/systematicReview').RiskOfBiasRunStatus> =>
-    unwrap(await client.get<Wrap<import('../types/systematicReview').RiskOfBiasRunStatus>>(
-      `/api/v1/systematicreview/${id}/risk-of-bias/run-status`,
-    )),
-
-  rerunRiskOfBiasForPaper: async (id: string, paperId: string): Promise<import('../types/systematicReview').RiskOfBiasRecord> =>
-    unwrap(await client.post<Wrap<import('../types/systematicReview').RiskOfBiasRecord>>(
-      `/api/v1/systematicreview/${id}/papers/${paperId}/risk-of-bias/rerun`,
-    )),
-
-  updateRiskOfBiasRating: async (
-    id: string, ratingId: string, rating: import('../types/systematicReview').RiskOfBiasRating
-  ): Promise<import('../types/systematicReview').RiskOfBiasDomainRating> =>
-    unwrap(await client.put<Wrap<import('../types/systematicReview').RiskOfBiasDomainRating>>(
-      `/api/v1/systematicreview/${id}/risk-of-bias/ratings/${ratingId}`, { rating },
-    )),
-
   // ── Risk of bias, both tools (one set of endpoints; the review's tool says which) ──
 
   getAppraisalRecords: async (
@@ -507,77 +477,10 @@ export const systematicReviewApi = {
     await client.put(`/api/v1/systematicreview/${id}/grading/skip`, { skipped })
   },
 
-  skipRiskOfBias: async (id: string): Promise<void> => {
-    await client.post(`/api/v1/systematicreview/${id}/risk-of-bias/skip`)
-  },
-
   setRiskOfBiasTool: async (id: string, tool: import('../types/systematicReview').RiskOfBiasTool): Promise<import('../types/systematicReview').RiskOfBiasTool> =>
     unwrap(await client.put<Wrap<import('../types/systematicReview').RiskOfBiasTool>>(
       `/api/v1/systematicreview/${id}/risk-of-bias-tool`, { tool },
     )),
-
-  // ── ROBINS-I (Risk of Bias Assessment step, alternative tool) ────────────────
-
-  getRobinsIRecords: async (
-    id: string,
-    params?: { search?: string; source?: string; filter?: import('../types/systematicReview').RiskOfBiasFilter; page?: number; pageSize?: number }
-  ): Promise<import('../types/systematicReview').PaginatedRobinsI> =>
-    unwrap(await client.get<Wrap<import('../types/systematicReview').PaginatedRobinsI>>(
-      `/api/v1/systematicreview/${id}/robins-i`, { params },
-    )),
-
-  runRobinsIAssessment: async (id: string): Promise<{ jobId: string }> =>
-    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/robins-i/run`)),
-
-  getRobinsIRunStatus: async (id: string): Promise<import('../types/systematicReview').RobinsIRunStatus> =>
-    unwrap(await client.get<Wrap<import('../types/systematicReview').RobinsIRunStatus>>(
-      `/api/v1/systematicreview/${id}/robins-i/run-status`,
-    )),
-
-  rerunRobinsIForPaper: async (id: string, paperId: string): Promise<import('../types/systematicReview').RobinsIRecord> =>
-    unwrap(await client.post<Wrap<import('../types/systematicReview').RobinsIRecord>>(
-      `/api/v1/systematicreview/${id}/papers/${paperId}/robins-i/rerun`,
-    )),
-
-  updateRobinsIRating: async (
-    id: string, ratingId: string, rating: import('../types/systematicReview').RobinsIRatingValue
-  ): Promise<import('../types/systematicReview').RobinsIDomainRating> =>
-    unwrap(await client.put<Wrap<import('../types/systematicReview').RobinsIDomainRating>>(
-      `/api/v1/systematicreview/${id}/robins-i/ratings/${ratingId}`, { rating },
-    )),
-
-  // ── Evidence Grading step ────────────────────────────────────────────────────
-
-  getEvidenceGradingRecords: async (id: string): Promise<import('../types/systematicReview').EvidenceGradingRecordsResponse> =>
-    unwrap(await client.get<Wrap<import('../types/systematicReview').EvidenceGradingRecordsResponse>>(
-      `/api/v1/systematicreview/${id}/evidence-grading`,
-    )),
-
-  runEvidenceGrading: async (id: string): Promise<{ jobId: string }> =>
-    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/evidence-grading/run`)),
-
-  getEvidenceGradingRunStatus: async (id: string): Promise<import('../types/systematicReview').EvidenceGradingRunStatus> =>
-    unwrap(await client.get<Wrap<import('../types/systematicReview').EvidenceGradingRunStatus>>(
-      `/api/v1/systematicreview/${id}/evidence-grading/run-status`,
-    )),
-
-  updateGradeRating: async (
-    id: string, ratingId: string, rating: import('../types/systematicReview').GradeRating
-  ): Promise<import('../types/systematicReview').GradeDomainRating> =>
-    unwrap(await client.put<Wrap<import('../types/systematicReview').GradeDomainRating>>(
-      `/api/v1/systematicreview/${id}/evidence-grading/ratings/${ratingId}`, { rating },
-    )),
-
-  updateGradeUpgradeRating: async (
-    id: string, ratingId: string, rating: import('../types/systematicReview').GradeUpgradeRating
-  ): Promise<import('../types/systematicReview').GradeUpgradeRatingRecord> =>
-    unwrap(await client.put<Wrap<import('../types/systematicReview').GradeUpgradeRatingRecord>>(
-      `/api/v1/systematicreview/${id}/evidence-grading/upgrade-ratings/${ratingId}`, { rating },
-    )),
-
-  skipEvidenceGrading: async (id: string): Promise<void> => {
-    await client.post(`/api/v1/systematicreview/${id}/evidence-grading/skip`)
-  },
 
   // ── Write SLR step ────────────────────────────────────────────────────────
 

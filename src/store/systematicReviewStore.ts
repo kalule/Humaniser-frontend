@@ -100,28 +100,6 @@ interface SystematicReviewStore {
   skipExtraction:              (id: string) => Promise<void>
   setExtractionVariableOutcome: (id: string, variableId: string, isOutcome: boolean) => Promise<import('../types/systematicReview').ExtractionVariable>
 
-  // ── Risk of Bias Assessment step ──────────────────────────────────────────
-  getRiskOfBiasRecords:        (id: string, params?: { search?: string; source?: string; filter?: import('../types/systematicReview').RiskOfBiasFilter; page?: number; pageSize?: number }) => Promise<import('../types/systematicReview').PaginatedRiskOfBias>
-  runRiskOfBiasAssessment:     (id: string) => Promise<{ jobId: string }>
-  getRiskOfBiasRunStatus:      (id: string) => Promise<import('../types/systematicReview').RiskOfBiasRunStatus>
-  rerunRiskOfBiasForPaper:     (id: string, paperId: string) => Promise<import('../types/systematicReview').RiskOfBiasRecord>
-  updateRiskOfBiasRating:      (id: string, ratingId: string, rating: import('../types/systematicReview').RiskOfBiasRating) => Promise<import('../types/systematicReview').RiskOfBiasDomainRating>
-  skipRiskOfBias:              (id: string) => Promise<void>
-  setRiskOfBiasTool:           (id: string, tool: import('../types/systematicReview').RiskOfBiasTool) => Promise<void>
-  getRobinsIRecords:           (id: string, params?: { search?: string; source?: string; filter?: import('../types/systematicReview').RiskOfBiasFilter; page?: number; pageSize?: number }) => Promise<import('../types/systematicReview').PaginatedRobinsI>
-  runRobinsIAssessment:        (id: string) => Promise<{ jobId: string }>
-  getRobinsIRunStatus:         (id: string) => Promise<import('../types/systematicReview').RobinsIRunStatus>
-  rerunRobinsIForPaper:        (id: string, paperId: string) => Promise<import('../types/systematicReview').RobinsIRecord>
-  updateRobinsIRating:         (id: string, ratingId: string, rating: import('../types/systematicReview').RobinsIRatingValue) => Promise<import('../types/systematicReview').RobinsIDomainRating>
-
-  // ── Evidence Grading step ──────────────────────────────────────────────────
-  getEvidenceGradingRecords:   (id: string) => Promise<import('../types/systematicReview').EvidenceGradingRecordsResponse>
-  runEvidenceGrading:          (id: string) => Promise<{ jobId: string }>
-  getEvidenceGradingRunStatus: (id: string) => Promise<import('../types/systematicReview').EvidenceGradingRunStatus>
-  updateGradeRating:           (id: string, ratingId: string, rating: import('../types/systematicReview').GradeRating) => Promise<import('../types/systematicReview').GradeDomainRating>
-  updateGradeUpgradeRating:    (id: string, ratingId: string, rating: import('../types/systematicReview').GradeUpgradeRating) => Promise<import('../types/systematicReview').GradeUpgradeRatingRecord>
-  skipEvidenceGrading:         (id: string) => Promise<void>
-
   // ── Write SLR step ──────────────────────────────────────────────────────────
   getManuscript:                (id: string) => Promise<import('../types/systematicReview').Manuscript | null>
   /** Rejects with a MANUSCRIPT_NOT_READY ApiError when screening is unfinished, unless acknowledged. */
@@ -438,52 +416,6 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
         return updated
       },
 
-      // ── Risk of Bias Assessment step ────────────────────────────────────
-      getRiskOfBiasRecords: async (id, params) => systematicReviewApi.getRiskOfBiasRecords(id, params),
-      runRiskOfBiasAssessment: async (id) => systematicReviewApi.runRiskOfBiasAssessment(id),
-      getRiskOfBiasRunStatus: async (id) => systematicReviewApi.getRiskOfBiasRunStatus(id),
-      rerunRiskOfBiasForPaper: async (id, paperId) => systematicReviewApi.rerunRiskOfBiasForPaper(id, paperId),
-      updateRiskOfBiasRating: async (id, ratingId, rating) => systematicReviewApi.updateRiskOfBiasRating(id, ratingId, rating),
-
-      skipRiskOfBias: async (id) => {
-        await systematicReviewApi.skipRiskOfBias(id)
-        set(s => {
-          const detail = s.details[id]
-          if (!detail) return {}
-          return { details: { ...s.details, [id]: { ...detail, riskOfBiasSkipped: true } } }
-        })
-      },
-
-      setRiskOfBiasTool: async (id, tool) => {
-        const riskOfBiasTool = await systematicReviewApi.setRiskOfBiasTool(id, tool)
-        set(s => {
-          const detail = s.details[id]
-          if (!detail) return {}
-          return { details: { ...s.details, [id]: { ...detail, riskOfBiasTool } } }
-        })
-      },
-
-      getRobinsIRecords: async (id, params) => systematicReviewApi.getRobinsIRecords(id, params),
-      runRobinsIAssessment: async (id) => systematicReviewApi.runRobinsIAssessment(id),
-      getRobinsIRunStatus: async (id) => systematicReviewApi.getRobinsIRunStatus(id),
-      rerunRobinsIForPaper: async (id, paperId) => systematicReviewApi.rerunRobinsIForPaper(id, paperId),
-      updateRobinsIRating: async (id, ratingId, rating) => systematicReviewApi.updateRobinsIRating(id, ratingId, rating),
-
-      // ── Evidence Grading step ───────────────────────────────────────────
-      getEvidenceGradingRecords: async (id) => systematicReviewApi.getEvidenceGradingRecords(id),
-      runEvidenceGrading: async (id) => systematicReviewApi.runEvidenceGrading(id),
-      getEvidenceGradingRunStatus: async (id) => systematicReviewApi.getEvidenceGradingRunStatus(id),
-      updateGradeRating: async (id, ratingId, rating) => systematicReviewApi.updateGradeRating(id, ratingId, rating),
-      updateGradeUpgradeRating: async (id, ratingId, rating) => systematicReviewApi.updateGradeUpgradeRating(id, ratingId, rating),
-
-      skipEvidenceGrading: async (id) => {
-        await systematicReviewApi.skipEvidenceGrading(id)
-        set(s => {
-          const detail = s.details[id]
-          if (!detail) return {}
-          return { details: { ...s.details, [id]: { ...detail, evidenceGradingSkipped: true } } }
-        })
-      },
 
       // ── Write SLR step ───────────────────────────────────────────────
       getManuscript: async (id) => systematicReviewApi.getManuscript(id),
