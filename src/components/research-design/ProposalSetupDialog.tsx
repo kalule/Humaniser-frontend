@@ -33,12 +33,14 @@ export const AUTO_CHECK_DELAY_MS = 1500
 
 const field = 'w-full bg-neutral-100 border-0 rounded-lg px-3.5 py-2.5 text-[#1a1a18] text-sm outline-none focus-visible:!outline-none focus:ring-2 focus:ring-[#7c3aed]/40 disabled:opacity-50'
 
-export function ProposalSetupDialog({ onClose, onCreate, onAutomate }: {
+export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopic = '' }: {
+  /** Prefills the topic, e.g. from the homepage research input (?topic=). */
+  initialTopic?: string
   onClose: () => void
   onCreate: (setup: ProposalSetup) => Promise<void>
   onAutomate: (setup: { topic: string; academicLevel: AcademicLevel }) => void
 }) {
-  const [topic, setTopic] = useState(''), [level, setLevel] = useState<AcademicLevel>('MASTERS'), [style, setStyle] = useState<CitationStyle>('harvard')
+  const [topic, setTopic] = useState(initialTopic), [level, setLevel] = useState<AcademicLevel>('MASTERS'), [style, setStyle] = useState<CitationStyle>('harvard')
   const [mode, setMode] = useState<ProposalStartMode>('manual')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [editingStyle, setEditingStyle] = useState(false)

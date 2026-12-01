@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run prerender",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prerender": "vite build --ssr src/prerender/home.tsx --outDir dist-ssr --emptyOutDir && node scripts/prerender-home.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",

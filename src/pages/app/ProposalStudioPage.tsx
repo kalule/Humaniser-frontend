@@ -7,6 +7,7 @@ import { Modal } from '../../components/ui/Modal'
 import { btn } from '../../components/literatureReview/styles'
 import { DocumentList, type DocumentListEntry } from '../../components/app/DocumentList'
 import { ProposalSetupDialog, type ProposalSetup } from '../../components/research-design/ProposalSetupDialog'
+import { useTopicPrefill } from '../../hooks/useTopicPrefill'
 import { AutonomousProposalModal, GenerationBanner, useAutonomousProposalFlow } from '../../components/app/AutonomousProposalTools'
 import type { AcademicLevel } from '../../types/research'
 import { researchApi } from '../../api/research'
@@ -29,8 +30,11 @@ export default function ProposalStudioPage() {
   // The automated writing flow: its own details form, then a live progress panel while sections are written.
   const auto = useAutonomousProposalFlow()
   const [quick, setQuick] = useState<{ topic: string; level: AcademicLevel } | null>(null)
+  // A topic handed over from the homepage opens the New proposal dialog with it filled in; nothing starts until the student does.
+  const handoffTopic = useTopicPrefill()
+  const [prefill, setPrefill] = useState(handoffTopic)
   const [filter, setFilter] = useState<ProposalFilter>('all'), [search, setSearch] = useState(''), [limit, setLimit] = useState(25)
-  const [deleteBusy, setDeleteBusy] = useState(false), [deleteError, setDeleteError] = useState(''), [sort, setSort] = useState('updated'), [creating, setCreating] = useState(false), [deleting, setDeleting] = useState<{ id: string; title: string; remove: () => Promise<void> } | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false), [deleteError, setDeleteError] = useState(''), [sort, setSort] = useState('updated'), [creating, setCreating] = useState(handoffTopic !== null), [deleting, setDeleting] = useState<{ id: string; title: string; remove: () => Promise<void> } | null>(null)
   const projects = useQuery({ queryKey: ['proposal-projects', userId], queryFn: async () => { await research.loadProjects(); return useResearchStore.getState().projects }, enabled: !!userId, retry: false, refetchOnWindowFocus: true, refetchInterval: q => q.state.data?.some(p => ['Starting', 'Generating'].includes(p.generation?.status ?? '')) ? 10000 : false })
   const journeys = useQuery({ queryKey: ['proposal-journeys', userId], queryFn: ({ signal }) => proposalJourneyApi.list(signal), enabled: !!userId, retry: false, refetchOnWindowFocus: true, refetchInterval: q => q.state.data?.some(v => ['Designing', 'CheckingEvidence', 'Writing'].includes(v.stage)) ? 10000 : false })
   useEffect(() => { void studio.loadDocuments().catch(() => {}) }, [userId])
@@ -86,7 +90,7 @@ export default function ProposalStudioPage() {
       headerRight={<select aria-label="Sort proposals" className="rounded-lg border border-border bg-card p-2 text-sm" value={sort} onChange={e => setSort(e.target.value)}><option value="updated">Last modified</option><option value="title">Title</option><option value="created">Created</option></select>}
       emptyIcon={<FileText size={22} />} emptyTitle="No proposals here yet" emptySubtitle="Start a proposal or change the filter to find your saved work." />
     {entries.length > limit && <div className="flex justify-center mt-5"><Button variant="secondary" onClick={() => setLimit(v => v + 25)}>Load more ({entries.length - limit} remaining)</Button></div>}
-    {creating && <ProposalSetupDialog onClose={() => setCreating(false)} onCreate={create} onAutomate={s => { setCreating(false); setQuick({ topic: s.topic, level: s.academicLevel }) }} />}
+    {creating && <ProposalSetupDialog initialTopic={prefill ?? ''} onClose={() => { setCreating(false); setPrefill(null) }} onCreate={create} onAutomate={s => { setCreating(false); setPrefill(null); setQuick({ topic: s.topic, level: s.academicLevel }) }} />}
     {quick && <AutonomousProposalModal initialTitle={quick.topic} initialLevel={quick.level} onClose={() => setQuick(null)}
       onCreate={async config => { await auto.handleCreate(config); setQuick(null); void projects.refetch(); void journeys.refetch() }} />}
     {deleting && <Modal panelClassName="research-design" isOpen title="Delete proposal?" onClose={() => { if (!deleteBusy) setDeleting(null) }}><p className="text-sm break-words">"{deleting.title}" and its saved workspace will be deleted. This cannot be undone.</p>{deleteError && <p role="alert" className="text-sm mt-4">{deleteError}</p>}<div className="mt-5 flex justify-end gap-3"><Button variant="ghost" disabled={deleteBusy} onClick={() => setDeleting(null)}>Cancel</Button><Button variant="danger" disabled={deleteBusy} isLoading={deleteBusy} onClick={async () => { if (deleteBusy) return; setDeleteBusy(true); try { await deleting.remove(); setDeleting(null); await projects.refetch(); await journeys.refetch() } catch { setDeleteError('We could not delete this proposal. Please try again.') } finally { setDeleteBusy(false) } }}>Delete</Button></div></Modal>}

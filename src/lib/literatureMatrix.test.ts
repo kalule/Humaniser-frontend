@@ -165,11 +165,11 @@ describe('messages', () => {
 })
 
 describe('registration', () => {
-  it('has no menu item of its own: it lives under Literature Review, and stays a Beta tool hidden at launch', () => {
+  it('has no menu item of its own: it lives under Literature Review, and stays a Beta tool, live at launch', () => {
     expect(NAV_SECTIONS.flatMap(s => s.items).map(i => i.id)).not.toContain('literature-matrix')
     expect(NAV_SECTIONS.find(s => s.section === 'Find sources')!.items.map(i => i.id)).toEqual(['literature-search', 'saved-sources', 'deep-research'])
     expect(TOOLS['literature-matrix']).toMatchObject({ link: '/app/literature-matrix', badge: 'Beta', label: 'Literature Matrix' })
-    expect(LAUNCH_TOOLS.has('literature-matrix')).toBe(false)
+    expect(LAUNCH_TOOLS.has('literature-matrix')).toBe(true)
     expect(isToolEnabled('literature-matrix', true)).toBe(true)
   })
 

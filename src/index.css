@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Syne:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -51,6 +50,20 @@
   --text-secondary:     #555555;
   --text-muted:         #6b6b66;  /* >= 4.5:1 on white, page and rail surfaces */
   --text-disabled:      #6f6f6a;  /* >= 4.5:1 on white; disabled is also shown by an icon or reason text, never by faintness alone */
+
+  /* Marketing palette (homepage). Academic navy + teal; the app keeps its purple until the separate app
+     colour migration. Gold is decorative only: 2.2:1 on white, never text. Contrast (WCAG): white on teal
+     5.5, teal on page 5.1, navy on page 10.9, slate on page 11.5, slate-muted on page 6.4. */
+  --brand-navy:         #183b56;
+  --brand-teal:         #0f766e;
+  --brand-teal-hover:   #0b5f59;
+  --brand-teal-tint:    #e6f2f1;
+  --brand-page:         #f5f8fa;
+  --brand-grey:         #e8eef3;
+  --brand-border-input: #6f8394;  /* form-control borders: 3.9:1 on white (WCAG 1.4.11 needs 3:1) */
+  --brand-slate:        #263746;
+  --brand-slate-muted:  #4a5d6e;
+  --brand-gold:         #d6a84b;
 
   /* Interactive */
   --hover-bg:           #eff6ff;

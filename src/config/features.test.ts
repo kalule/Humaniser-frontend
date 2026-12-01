@@ -2,31 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { LAUNCH_TOOLS, isToolEnabled } from './features'
 import { NAV_ITEMS, TOOLS, TOOL_NAV_ORDER, visibleNavSections, toolForPath } from './navigation'
 
-const LAUNCH_LABELS = ['Documents', 'Editor', 'Humanise', 'AI Content Check', 'Paraphraser', 'Grammar & Style', 'Summariser', 'Verify Citations']
-const HIDDEN_LABELS = ['Proposal Studio', 'Systematic Review', 'Reviewer', 'Research Library', 'Document Chat', 'Research Agent', 'Deep Research', 'Data Analyst', 'Similarity Check', 'Citation Generator', 'Flashcards', 'Lecture Notes']
-
 describe('launch visibility', () => {
-  it('enables exactly the launch tools for a normal user', () => {
-    const enabled = Object.values(TOOLS).filter(t => isToolEnabled(t.id)).map(t => t.label).sort()
-    expect(enabled).toEqual([...LAUNCH_LABELS].sort())
-    expect(LAUNCH_TOOLS.size).toBe(LAUNCH_LABELS.length)
+  // Every tool is live at launch (2026-12-01); the homepage presents all of them as available.
+  it('enables every tool for a normal user', () => {
+    const disabled = Object.values(TOOLS).filter(t => !isToolEnabled(t.id)).map(t => t.label)
+    expect(disabled).toEqual([])
+    expect(LAUNCH_TOOLS.size).toBe(Object.keys(TOOLS).length)
   })
 
-  it('hides every Phase 2 tool from a normal user and shows all of them to an admin', () => {
-    for (const label of HIDDEN_LABELS) {
-      const tool = Object.values(TOOLS).find(t => t.label === label)!
-      expect(isToolEnabled(tool.id), label).toBe(false)
-      expect(isToolEnabled(tool.id, true), label).toBe(true)
-    }
-  })
-
-  it('groups the launch sidebar as Write / Verify / Improve, with no empty Phase 2 groups', () => {
+  it('shows all six sidebar groups to a normal user', () => {
     const sections = visibleNavSections(id => isToolEnabled(id))
-    expect(sections.map(s => [s.section, s.items.map(i => i.label)])).toEqual([
-      ['Write', ['Documents', 'Editor']],
-      ['Verify', ['Verify Citations', 'AI Content Check']],
-      ['Improve', ['Humanise', 'Paraphraser', 'Grammar & Style', 'Summariser']],
-    ])
+    expect(sections.map(s => s.section)).toEqual(['Write', 'Find sources', 'Verify', 'Improve', 'Analyse', 'Study'])
   })
 
   it('brings the Phase 2 groups back when everything is enabled, with Reviewer under Verify', () => {

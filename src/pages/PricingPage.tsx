@@ -5,7 +5,6 @@ import { useQuery, useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
   Check,
-  X,
   Shield,
   ChevronDown,
   Zap,
@@ -18,6 +17,7 @@ import {
 import { cn } from '../lib/utils'
 import { currencySymbol } from '../lib/currency'
 import { useAuthStore } from '../store/authStore'
+import { bestAnnualSaving, buildPricingCards } from '../lib/homePricing'
 import { subscriptionApi } from '../api/subscription'
 import { Navbar } from '../components/layout/Navbar'
 import { Footer } from '../components/layout/Footer'
@@ -48,27 +48,8 @@ function groupPlansByTier(plans: PlanDefinitionDto[]): GroupedPlan[] {
     .filter((g): g is GroupedPlan => g !== null)
 }
 
-// ─── Feature comparison table ─────────────────────────────────────────────────
-
-type FeatureValue = string | boolean
-
-interface Feature {
-  label: string
-  free: FeatureValue
-  pro: FeatureValue
-  unlimited: FeatureValue
-}
-
-const FEATURES: Feature[] = [
-  { label: 'Words per month', free: '500', pro: '50,000', unlimited: 'Unlimited' },
-  { label: 'Writing tones', free: '4 tones', pro: 'All tones', unlimited: 'All tones' },
-  { label: 'Strength levels', free: true, pro: true, unlimited: true },
-  { label: 'History', free: '5 items', pro: 'Unlimited', unlimited: 'Unlimited' },
-  { label: 'Priority support', free: false, pro: true, unlimited: true },
-  { label: 'Advanced analytics', free: false, pro: true, unlimited: true },
-  { label: 'API access', free: false, pro: false, unlimited: true },
-  { label: 'Dedicated support', free: false, pro: false, unlimited: true },
-]
+// The hard-coded "Compare Plans" table was removed (2026-12-01): it listed limits and perks no code provides (500
+// words, tone counts, analytics, API access, dedicated support). Each card's feature list comes from the plans API.
 
 // ─── FAQ data ─────────────────────────────────────────────────────────────────
 
@@ -90,27 +71,14 @@ const FAQS = [
     a: 'Absolutely. You can upgrade or downgrade at any time. When upgrading, the price difference is prorated. When downgrading, changes take effect at the next billing cycle.',
   },
   {
-    q: 'What happens if I hit my word limit?',
-    a: 'Once you reach your monthly word limit, humanisations are paused until your limit resets or you upgrade your plan. Your existing history remains accessible.',
+    q: 'What happens when I use up my monthly credits?',
+    a: 'Tools that use credits pause until your allowance resets at the start of the next month. You can upgrade or buy a one-off top-up to keep going, and your saved work stays available.',
   },
   {
     q: 'Is there a free trial for paid plans?',
-    a: 'Pro includes a 7-day money-back guarantee so you can explore all features risk-free. If you are not happy within 7 days, we refund you in full.',
+    a: 'There is no trial. The free plan lets you use every tool with a monthly credit allowance, and paid plans come with a 7-day money-back guarantee.',
   },
 ]
-
-// ─── Feature value cell ───────────────────────────────────────────────────────
-
-function FeatureCell({ value }: { value: FeatureValue }) {
-  if (typeof value === 'boolean') {
-    return value ? (
-      <Check size={16} className="text-purple-accent mx-auto" />
-    ) : (
-      <X size={16} className="text-[#d1d5db] mx-auto" />
-    )
-  }
-  return <span className="text-sm text-text-pri">{value}</span>
-}
 
 // ─── FAQ accordion item ───────────────────────────────────────────────────────
 
@@ -320,8 +288,8 @@ function PlanCard({
 
 export function PricingPage() {
   useDocumentTitle(
-    'Pricing — AI Humaniser, Detector, Paraphraser & More | HumaniseAI',
-    'Simple USD pricing for HumaniseAI\'s five AI writing tools: Humaniser, Detector, Paraphraser, Grammar Checker, and Summariser. Free plan available, Starter from $10/month.',
+    'Pricing | Humaniser',
+    'Plans and prices in US dollars for Humaniser, the research and writing workspace for students. Start on the free plan; no card needed.',
     '/pricing',
   )
   const [isAnnual, setIsAnnual] = useState(false)
@@ -341,6 +309,11 @@ export function PricingPage() {
   const groupedPlans = groupPlansByTier(plans ?? [])
   const proPlans = groupedPlans.find((g) => g.tier === 'Pro')
   const unlimitedPlans = groupedPlans.find((g) => g.tier === 'Unlimited')
+  const freePlan = groupedPlans.find((g) => g.tier === 'Free')?.monthly
+  // Names, descriptions and the annual saving come from the plans API, never from this file.
+  const saving = bestAnnualSaving(buildPricingCards(plans ?? []))
+  const planName = (g: { monthly?: PlanDefinitionDto; annual?: PlanDefinitionDto } | undefined, fallback: string) => g?.monthly?.name ?? g?.annual?.name ?? fallback
+  const planDescription = (g: { monthly?: PlanDefinitionDto; annual?: PlanDefinitionDto } | undefined) => g?.monthly?.description ?? g?.annual?.description ?? ''
 
   const checkoutMutation = useMutation({
     mutationFn: (planDefinitionId: string) =>
@@ -362,7 +335,8 @@ export function PricingPage() {
 
   const handleProCheckout = () => {
     if (!isAuthenticated) {
-      navigate('/register?plan=pro')
+      // Register, then land on the in-app upgrade page to finish checkout (GuestRoute follows `from`).
+      navigate('/register', { state: { from: '/app/upgrade' } })
       return
     }
     const selected = isAnnual ? proPlans?.annual : proPlans?.monthly
@@ -373,7 +347,7 @@ export function PricingPage() {
 
   const handleUnlimitedCheckout = () => {
     if (!isAuthenticated) {
-      navigate('/register?plan=unlimited')
+      navigate('/register', { state: { from: '/app/upgrade' } })
       return
     }
     const selected = isAnnual ? unlimitedPlans?.annual : unlimitedPlans?.monthly
@@ -441,9 +415,11 @@ export function PricingPage() {
               )}
             >
               Annual
-              <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                Save 20%
-              </span>
+              {saving ? (
+                <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                  Save up to {saving}%
+                </span>
+              ) : null}
             </button>
           </div>
         </motion.div>
@@ -453,12 +429,12 @@ export function PricingPage() {
       <div className="max-w-5xl mx-auto px-4 pb-16">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <PlanCard
-            name="Free"
+            name={freePlan?.name ?? 'Free'}
             icon={<Zap size={18} />}
             priceMonthly={0}
             priceAnnual={0}
             currency="USD"
-            description="Perfect for trying out HumaniseAI"
+            description={freePlan?.description ?? ''}
             features={groupedPlans.find((g) => g.tier === 'Free')?.monthly?.features ?? []}
             cta="Get Started Free"
             isAnnual={isAnnual}
@@ -469,14 +445,14 @@ export function PricingPage() {
           />
 
           <PlanCard
-            name="Pro"
+            name={planName(proPlans, 'Starter')}
             icon={<Crown size={18} />}
             priceMonthly={proPlans?.monthly?.price ?? 0}
             priceAnnual={proPlans?.annual?.price ?? 0}
             currency={proPlans?.monthly?.currency ?? proPlans?.annual?.currency ?? 'USD'}
-            description="For writers and content creators"
+            description={planDescription(proPlans)}
             features={(isAnnual ? proPlans?.annual : proPlans?.monthly)?.features ?? []}
-            cta="Upgrade to Pro"
+            cta={`Choose ${planName(proPlans, 'Starter')}`}
             featured
             isAnnual={isAnnual}
             onSelect={handleProCheckout}
@@ -485,14 +461,14 @@ export function PricingPage() {
           />
 
           <PlanCard
-            name="Unlimited"
+            name={planName(unlimitedPlans, 'Professional')}
             icon={<InfinityIcon size={18} />}
             priceMonthly={unlimitedPlans?.monthly?.price ?? 0}
             priceAnnual={unlimitedPlans?.annual?.price ?? 0}
             currency={unlimitedPlans?.monthly?.currency ?? unlimitedPlans?.annual?.currency ?? 'USD'}
-            description="For teams and power users"
+            description={planDescription(unlimitedPlans)}
             features={(isAnnual ? unlimitedPlans?.annual : unlimitedPlans?.monthly)?.features ?? []}
-            cta="Go Unlimited"
+            cta={`Choose ${planName(unlimitedPlans, 'Professional')}`}
             isAnnual={isAnnual}
             onSelect={handleUnlimitedCheckout}
             isLoading={checkoutPlan === 'unlimited' && checkoutMutation.isPending}
@@ -526,39 +502,6 @@ export function PricingPage() {
             </Link>
           </p>
         )}
-      </div>
-
-      {/* Feature comparison table */}
-      <div className="max-w-4xl mx-auto px-4 pb-16">
-        <h2 className="text-2xl font-bold text-text-pri text-center mb-8">Compare Plans</h2>
-        <div className="bg-white border border-[#e0e0da] rounded-xl overflow-hidden">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-[#e0e0da]">
-                <th className="text-left px-5 py-4 text-sm font-semibold text-text-sec">Feature</th>
-                <th className="text-center px-4 py-4 text-sm font-semibold text-text-sec">Free</th>
-                <th className="text-center px-4 py-4 text-sm font-bold text-purple-accent">Pro</th>
-                <th className="text-center px-4 py-4 text-sm font-semibold text-text-sec">Unlimited</th>
-              </tr>
-            </thead>
-            <tbody>
-              {FEATURES.map((f, i) => (
-                <tr
-                  key={f.label}
-                  className={cn(
-                    'border-b border-[#e0e0da] last:border-b-0',
-                    i % 2 === 0 ? 'bg-transparent' : 'bg-[#f8fafc]',
-                  )}
-                >
-                  <td className="px-5 py-3.5 text-sm text-text-pri">{f.label}</td>
-                  <td className="px-4 py-3.5 text-center"><FeatureCell value={f.free} /></td>
-                  <td className="px-4 py-3.5 text-center bg-violet-50"><FeatureCell value={f.pro} /></td>
-                  <td className="px-4 py-3.5 text-center"><FeatureCell value={f.unlimited} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </div>
 
       {/* FAQ */}

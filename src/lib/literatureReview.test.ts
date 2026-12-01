@@ -85,12 +85,12 @@ describe('workflow', () => {
 })
 
 describe('registration', () => {
-  it('is one Write item after Systematic Review, a Beta tool hidden at launch', () => {
+  it('is one Write item after Systematic Review, a Beta tool live at launch', () => {
     const write = NAV_SECTIONS.find(s => s.section === 'Write')!.items.map(i => i.id)
     expect(write.indexOf('literature-review')).toBe(write.indexOf('systematic-review') + 1)
     expect(TOOLS['literature-review']).toMatchObject({ label: 'Literature Review', link: '/app/literature-review', badge: 'Beta' })
     expect(TOOLS['literature-review'].description.length).toBeLessThanOrEqual(30)
-    expect(LAUNCH_TOOLS.has('literature-review')).toBe(false)
+    expect(LAUNCH_TOOLS.has('literature-review')).toBe(true)
     expect(isToolEnabled('literature-review', true)).toBe(true)
   })
 

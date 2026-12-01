@@ -11,27 +11,21 @@ const STEPS = [
     icon: Wand2,
     iconColor: 'text-indigo-400',
     iconBg: 'bg-indigo-500/10',
+    // Copy rewritten 2026-12-01 to match the product: no detector-bypass claims, no regional audience, and no
+    // plan numbers (they live in the plans API and the sidebar's usage meter, so they cannot go stale here).
     title: 'Welcome to HumaniseAI',
     description:
-      'HumaniseAI rewrites AI-generated text so it reads naturally — and passes tools like GPTZero, Turnitin, and Copyleaks.',
-    tip: 'Used by students, writers, and professionals across South Africa.',
+      'One workspace to find sources, write with them, improve your wording and check your work before you submit.',
+    tip: 'Tools are grouped in the sidebar: Write, Find sources, Verify, Improve, Analyse and Study.',
   },
   {
     icon: Zap,
     iconColor: 'text-purple-400',
     iconBg: 'bg-purple-500/10',
-    title: 'Paste → Choose → Humanise',
+    title: 'Start with your topic',
     description:
-      'Paste your AI text on the left. Pick a tone (Casual, Professional, Academic) and strength. Hit Humanise.',
-    tip: (
-      <>
-        <span className="font-medium text-white">Shortcut:</span>{' '}
-        <kbd className="px-1.5 py-0.5 rounded bg-slate-700 text-xs font-mono">Ctrl</kbd>
-        {' + '}
-        <kbd className="px-1.5 py-0.5 rounded bg-slate-700 text-xs font-mono">Enter</kbd>
-        {' to humanise instantly.'}
-      </>
-    ),
+      'Search scholarly papers in Literature Search, or open a writing studio such as Proposal Studio or Research Paper with your topic.',
+    tip: 'Before you submit, run Verify Citations to check each reference against its source.',
   },
   {
     icon: ShieldCheck,
@@ -39,8 +33,8 @@ const STEPS = [
     iconBg: 'bg-emerald-500/10',
     title: "You're on the Free plan",
     description:
-      'You have 500 words per month — no credit card needed. Your word count resets on the 1st of every month.',
-    tip: 'Need more? Starter plan starts at $10/month with 50,000 words.',
+      'Every tool is included, with a monthly credit allowance. No card needed. Your usage shows at the bottom of the sidebar.',
+    tip: 'Need more? See plans and one-off top-ups under Billing.',
   },
 ]
 
