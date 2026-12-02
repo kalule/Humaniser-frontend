@@ -1,14 +1,24 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Search } from 'lucide-react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { adminApi } from '../../api/admin'
 import { Badge } from '../../components/ui/Badge'
 import { AdminShell } from '../../components/admin/AdminShell'
 import { Pagination } from '../../components/admin/Pagination'
+import { AdminDataTable, type AdminColumn } from '../../components/admin/table/AdminDataTable'
+import {
+  AdminDetailDrawer, AdminFilterBar, AdminListHeader, AdminListToolbar, CopyButton, DetailList, ExportPageCsv, FilterSearch, FilterSelect,
+  ResultCount,
+} from '../../components/admin/table/AdminListParts'
+import { useTableUrlState } from '../../hooks/useTableUrlState'
+import { formatDateTime } from '../../lib/adminTable'
 import { formatDate, formatNumber } from '../../lib/utils'
+import type { AdminUserListItem } from '../../types/admin'
 
 const PAGE_SIZE = 20
+// The users endpoint filters on search and plan only. Role, status and dates are not server filters yet (backend v2).
+const FILTERS = ['search', 'plan'] as const
+const PLAN_OPTIONS = ['Free', 'Pro', 'Unlimited'].map((p) => ({ value: p, label: p }))
 
 function PlanBadge({ plan }: { plan: string }) {
   const variant = plan === 'Pro' ? 'plan-pro' : plan === 'Unlimited' ? 'plan-unlimited' : ('plan-free' as const)
@@ -19,116 +29,110 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge variant={status === 'Active' ? 'success' : 'error'}>{status}</Badge>
 }
 
+const COLUMNS: AdminColumn<AdminUserListItem>[] = [
+  {
+    id: 'email',
+    header: 'Email',
+    cell: (u) => (
+      <>
+        <Link to={`/admin/users/${u.id}`} className="font-medium text-text-main hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm">
+          {u.email}
+        </Link>
+        {u.name && <p className="text-xs text-muted">{u.name}</p>}
+      </>
+    ),
+    csv: (u) => u.email,
+  },
+  { id: 'name', header: 'Name', csvOnly: true, cell: () => null, csv: (u) => u.name ?? '' },
+  { id: 'role', header: 'Role', cell: (u) => <Badge variant={u.role === 'Admin' ? 'plan-unlimited' : 'default'}>{u.role}</Badge>, csv: (u) => u.role },
+  { id: 'status', header: 'Status', cell: (u) => <StatusBadge status={u.accountStatus} />, csv: (u) => u.accountStatus },
+  { id: 'plan', header: 'Plan', cell: (u) => <PlanBadge plan={u.plan} />, csv: (u) => u.plan },
+  { id: 'subscription', header: 'Subscription', cell: (u) => <span className="text-muted">{u.subscriptionStatus ?? '—'}</span>, csv: (u) => u.subscriptionStatus ?? '' },
+  { id: 'words', header: 'Words used', numeric: true, cell: (u) => <span className="text-muted">{formatNumber(u.wordsUsed)}</span>, csv: (u) => u.wordsUsed },
+  { id: 'joined', header: 'Joined', cell: (u) => <span className="text-muted whitespace-nowrap">{formatDate(u.createdAt)}</span>, csv: (u) => u.createdAt },
+]
+
 export function AdminUsersPage() {
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [planFilter, setPlanFilter] = useState('')
+  const { page, filters, setPage, setFilter, clearFilters, activeCount } = useTableUrlState(FILTERS)
+  const [selected, setSelected] = useState<AdminUserListItem | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin-users', page, search, planFilter],
-    queryFn: () =>
-      adminApi.getUsers({ page, pageSize: PAGE_SIZE, search: search || undefined, plan: planFilter || undefined }).then((r) => r.data),
+  const params = { page, pageSize: PAGE_SIZE, search: filters.search || undefined, plan: filters.plan || undefined }
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ['admin-users', params],
+    queryFn: () => adminApi.getUsers(params).then((r) => r.data),
+    placeholderData: keepPreviousData,
   })
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setPage(1)
-    setSearch(searchInput.trim())
-  }
+  const rows = data?.items ?? []
 
   return (
     <AdminShell>
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
-          <h2 className="text-base font-semibold text-text-main">Users</h2>
-          <div className="flex gap-2">
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                type="text"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search by email or name…"
-                className="pl-8 pr-3 py-2 text-sm rounded-md bg-card border border-border text-text-main placeholder:text-muted focus:outline-none focus:border-primary w-64"
-              />
-            </form>
-            <select
-              value={planFilter}
-              onChange={(e) => {
-                setPlanFilter(e.target.value)
-                setPage(1)
-              }}
-              className="px-3 py-2 text-sm rounded-md bg-card border border-border text-text-main focus:outline-none focus:border-primary"
-            >
-              <option value="">All plans</option>
-              <option value="Free">Free</option>
-              <option value="Pro">Pro</option>
-              <option value="Unlimited">Unlimited</option>
-            </select>
-          </div>
-        </div>
+        <AdminListHeader title="Users" description="Newest first." />
 
-        <div className="bg-card border border-border rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border bg-white/[0.02]">
-                  {['Email', 'Role', 'Status', 'Plan', 'Subscription', 'Words Used', 'Joined'].map((h) => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-medium text-muted uppercase tracking-wider">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  Array.from({ length: 8 }).map((_, i) => (
-                    <tr key={i} className="border-b border-border/50">
-                      {Array.from({ length: 7 }).map((_, j) => (
-                        <td key={j} className="px-4 py-3">
-                          <div className="h-3 bg-white/10 rounded-full animate-pulse" style={{ width: `${50 + j * 8}%` }} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                ) : (data?.items ?? []).length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-10 text-sm text-muted">
-                      No users found.
-                    </td>
-                  </tr>
-                ) : (
-                  (data?.items ?? []).map((u) => (
-                    <tr key={u.id} className="border-b border-border/50 last:border-b-0 hover:bg-white/[0.02] transition-colors">
-                      <td className="px-4 py-3">
-                        <Link to={`/admin/users/${u.id}`} className="text-sm text-text-main font-medium hover:text-primary">
-                          {u.email}
-                        </Link>
-                        {u.name && <p className="text-xs text-muted">{u.name}</p>}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={u.role === 'Admin' ? 'plan-unlimited' : 'default'}>{u.role}</Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={u.accountStatus} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <PlanBadge plan={u.plan} />
-                      </td>
-                      <td className="px-4 py-3 text-sm text-muted">{u.subscriptionStatus ?? '—'}</td>
-                      <td className="px-4 py-3 text-sm text-muted">{formatNumber(u.wordsUsed)}</td>
-                      <td className="px-4 py-3 text-sm text-muted">{formatDate(u.createdAt)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <AdminFilterBar activeCount={activeCount} onClear={clearFilters}>
+          <FilterSearch label="Search" value={filters.search} onSearch={(v) => setFilter('search', v)} placeholder="Email or name" />
+          <FilterSelect label="Plan" value={filters.plan} onChange={(v) => setFilter('plan', v)} options={PLAN_OPTIONS} allLabel="All plans" />
+        </AdminFilterBar>
+
+        <AdminListToolbar>
+          <ResultCount page={page} pageSize={PAGE_SIZE} shown={rows.length} total={data?.total} noun="users" loading={isLoading} />
+          <ExportPageCsv columns={COLUMNS} rows={rows} filename={`users-page-${page}.csv`} />
+        </AdminListToolbar>
+
+        <AdminDataTable
+          caption="Users"
+          noun="users"
+          columns={COLUMNS}
+          rows={data?.items}
+          rowKey={(u) => u.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          error={error}
+          onRetry={() => refetch()}
+          emptyMessage={activeCount > 0 ? 'No users match these filters.' : 'No users yet.'}
+          onRowOpen={setSelected}
+        />
 
         {data && <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />}
       </div>
+
+      <AdminDetailDrawer open={selected !== null} title={selected?.email ?? 'User'} onClose={() => setSelected(null)}>
+        {selected && (
+          <div className="space-y-4">
+            <DetailList
+              items={[
+                { label: 'Email', value: selected.email },
+                { label: 'Name', value: selected.name },
+                { label: 'Role', value: selected.role },
+                { label: 'Account status', value: selected.accountStatus },
+                { label: 'Email verified', value: selected.isEmailVerified ? 'Yes' : 'No' },
+                { label: 'Plan', value: selected.plan },
+                { label: 'Subscription', value: selected.subscriptionStatus },
+                { label: 'Words used', value: <span className="tabular-nums">{formatNumber(selected.wordsUsed)} of {formatNumber(selected.wordsLimit)}</span> },
+                { label: 'Last login', value: selected.lastLoginAt ? formatDateTime(selected.lastLoginAt) : 'Never' },
+                { label: 'Joined', value: formatDateTime(selected.createdAt) },
+                {
+                  label: 'User ID',
+                  value: (
+                    <span className="inline-flex items-center gap-1">
+                      <span className="font-mono text-xs break-all">{selected.id}</span>
+                      <CopyButton value={selected.id} label="User ID" />
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium">
+              <Link to={`/admin/users/${selected.id}`} className="text-primary hover:underline underline-offset-2">
+                Open full profile
+              </Link>
+              <Link to={`/admin/payments?userId=${selected.id}`} className="text-primary hover:underline underline-offset-2">
+                Their payments
+              </Link>
+            </div>
+          </div>
+        )}
+      </AdminDetailDrawer>
     </AdminShell>
   )
 }

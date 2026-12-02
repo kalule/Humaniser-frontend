@@ -1,121 +1,149 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { adminApi } from '../../api/admin'
 import { Badge } from '../../components/ui/Badge'
 import { AdminShell } from '../../components/admin/AdminShell'
 import { Pagination } from '../../components/admin/Pagination'
+import { AdminDataTable, type AdminColumn } from '../../components/admin/table/AdminDataTable'
+import {
+  AdminDetailDrawer, AdminFilterBar, AdminListHeader, AdminListToolbar, CopyButton, DetailList, ExportPageCsv, FilterSelect, ResultCount,
+} from '../../components/admin/table/AdminListParts'
+import { useTableUrlState } from '../../hooks/useTableUrlState'
+import { EXPIRING_SOON_DAYS, formatDateTime, subscriptionPeriodFlag } from '../../lib/adminTable'
 import { formatDate } from '../../lib/utils'
+import type { AdminSubscription } from '../../types/admin'
 
 const PAGE_SIZE = 20
+const FILTERS = ['status', 'plan'] as const
+
+const STATUS_OPTIONS = [
+  { value: 'Active', label: 'Active' },
+  { value: 'Cancelled', label: 'Cancelled' },
+  { value: 'PastDue', label: 'Past due' },
+  { value: 'Trialing', label: 'Trialing' },
+]
+const PLAN_OPTIONS = ['Pro', 'Unlimited'].map((p) => ({ value: p, label: p }))
 
 function PlanBadge({ plan }: { plan: string }) {
   const variant = plan === 'Pro' ? 'plan-pro' : plan === 'Unlimited' ? 'plan-unlimited' : ('plan-free' as const)
   return <Badge variant={variant}>{plan}</Badge>
 }
 
-export function AdminSubscriptionsPage() {
-  const [page, setPage] = useState(1)
-  const [status, setStatus] = useState('')
-  const [plan, setPlan] = useState('')
+function PeriodEnd({ sub }: { sub: AdminSubscription }) {
+  const flag = subscriptionPeriodFlag(sub)
+  return (
+    <div className="space-y-1">
+      <span className={flag?.kind === 'expired' ? 'font-medium text-red-300 whitespace-nowrap' : 'font-medium text-text-main whitespace-nowrap'}>
+        {formatDate(sub.currentPeriodEnd)}
+      </span>
+      {flag && (
+        <div>
+          <Badge variant={flag.kind === 'expired' ? 'error' : flag.kind === 'ending' ? 'warning' : 'default'}>{flag.label}</Badge>
+        </div>
+      )}
+    </div>
+  )
+}
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin-subscriptions', page, status, plan],
-    queryFn: () =>
-      adminApi.getSubscriptions({ page, pageSize: PAGE_SIZE, status: status || undefined, plan: plan || undefined }).then((r) => r.data),
+const COLUMNS: AdminColumn<AdminSubscription>[] = [
+  {
+    id: 'user',
+    header: 'User',
+    cell: (s) => (
+      <Link to={`/admin/users/${s.userId}`} className="text-text-main hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm">
+        {s.userEmail ?? s.userId}
+      </Link>
+    ),
+    csv: (s) => s.userEmail ?? s.userId,
+  },
+  { id: 'plan', header: 'Plan', cell: (s) => <PlanBadge plan={s.plan} />, csv: (s) => s.plan },
+  {
+    id: 'status',
+    header: 'Status',
+    cell: (s) => <Badge variant={s.status === 'Active' ? 'success' : s.status === 'Cancelled' ? 'error' : 'warning'}>{s.status}</Badge>,
+    csv: (s) => s.status,
+  },
+  { id: 'provider', header: 'Provider', cell: (s) => <Badge variant="tone">{s.provider}</Badge>, csv: (s) => s.provider },
+  { id: 'start', header: 'Period start', cell: (s) => <span className="text-muted whitespace-nowrap">{formatDate(s.currentPeriodStart)}</span>, csv: (s) => s.currentPeriodStart },
+  { id: 'end', header: 'Period end', cell: (s) => <PeriodEnd sub={s} />, csv: (s) => s.currentPeriodEnd },
+  { id: 'flag', header: 'Period flag', csvOnly: true, cell: () => null, csv: (s) => subscriptionPeriodFlag(s)?.label ?? '' },
+  { id: 'renew', header: 'Auto-renew', cell: (s) => <span className="text-muted">{s.cancelAtPeriodEnd ? 'Off' : 'On'}</span>, csv: (s) => (s.cancelAtPeriodEnd ? 'Off' : 'On') },
+]
+
+export function AdminSubscriptionsPage() {
+  const { page, filters, setPage, setFilter, clearFilters, activeCount } = useTableUrlState(FILTERS)
+  const [selected, setSelected] = useState<AdminSubscription | null>(null)
+
+  const params = { page, pageSize: PAGE_SIZE, status: filters.status || undefined, plan: filters.plan || undefined }
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ['admin-subscriptions', params],
+    queryFn: () => adminApi.getSubscriptions(params).then((r) => r.data),
+    placeholderData: keepPreviousData,
   })
+  const rows = data?.items ?? []
 
   return (
     <AdminShell>
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
-          <h2 className="text-base font-semibold text-text-main">Subscriptions</h2>
-          <div className="flex gap-2">
-            <select
-              value={status}
-              onChange={(e) => { setStatus(e.target.value); setPage(1) }}
-              className="px-3 py-2 text-sm rounded-md bg-card border border-border text-text-main focus:outline-none focus:border-primary"
-            >
-              <option value="">All statuses</option>
-              <option value="Active">Active</option>
-              <option value="Cancelled">Cancelled</option>
-              <option value="PastDue">Past due</option>
-              <option value="Trialing">Trialing</option>
-            </select>
-            <select
-              value={plan}
-              onChange={(e) => { setPlan(e.target.value); setPage(1) }}
-              className="px-3 py-2 text-sm rounded-md bg-card border border-border text-text-main focus:outline-none focus:border-primary"
-            >
-              <option value="">All plans</option>
-              <option value="Pro">Pro</option>
-              <option value="Unlimited">Unlimited</option>
-            </select>
-          </div>
-        </div>
+        <AdminListHeader
+          title="Subscriptions"
+          description={`Newest first. Period end is flagged when it has passed on a live subscription (expired), or falls within ${EXPIRING_SOON_DAYS} days.`}
+        />
 
-        <div className="bg-card border border-border rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border bg-white/[0.02]">
-                  {['User', 'Plan', 'Status', 'Provider', 'Period', 'Auto-renew'].map((h) => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-medium text-muted uppercase tracking-wider">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  Array.from({ length: 6 }).map((_, i) => (
-                    <tr key={i} className="border-b border-border/50">
-                      {Array.from({ length: 6 }).map((_, j) => (
-                        <td key={j} className="px-4 py-3">
-                          <div className="h-3 bg-white/10 rounded-full animate-pulse" style={{ width: `${50 + j * 8}%` }} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                ) : (data?.items ?? []).length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="text-center py-10 text-sm text-muted">
-                      No subscriptions found.
-                    </td>
-                  </tr>
-                ) : (
-                  (data?.items ?? []).map((s) => (
-                    <tr key={s.id} className="border-b border-border/50 last:border-b-0 hover:bg-white/[0.02] transition-colors">
-                      <td className="px-4 py-3">
-                        <Link to={`/admin/users/${s.userId}`} className="text-sm text-text-main hover:text-primary">
-                          {s.userEmail}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">
-                        <PlanBadge plan={s.plan} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={s.status === 'Active' ? 'success' : s.status === 'Cancelled' ? 'error' : 'warning'}>
-                          {s.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant="tone">{s.provider}</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-muted">
-                        {formatDate(s.currentPeriodStart)} – {formatDate(s.currentPeriodEnd)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-muted">{s.cancelAtPeriodEnd ? 'Off' : 'On'}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <AdminFilterBar activeCount={activeCount} onClear={clearFilters}>
+          <FilterSelect label="Status" value={filters.status} onChange={(v) => setFilter('status', v)} options={STATUS_OPTIONS} allLabel="All statuses" />
+          <FilterSelect label="Plan" value={filters.plan} onChange={(v) => setFilter('plan', v)} options={PLAN_OPTIONS} allLabel="All plans" />
+        </AdminFilterBar>
+
+        <AdminListToolbar>
+          <ResultCount page={page} pageSize={PAGE_SIZE} shown={rows.length} total={data?.total} noun="subscriptions" loading={isLoading} />
+          <ExportPageCsv columns={COLUMNS} rows={rows} filename={`subscriptions-page-${page}.csv`} />
+        </AdminListToolbar>
+
+        <AdminDataTable
+          caption="Subscriptions"
+          noun="subscriptions"
+          columns={COLUMNS}
+          rows={data?.items}
+          rowKey={(s) => s.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          error={error}
+          onRetry={() => refetch()}
+          emptyMessage={activeCount > 0 ? 'No subscriptions match these filters.' : 'No subscriptions yet.'}
+          onRowOpen={setSelected}
+          rowClassName={(s) => (subscriptionPeriodFlag(s)?.kind === 'expired' ? 'bg-red-500/[0.05]' : undefined)}
+        />
 
         {data && <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />}
       </div>
+
+      <AdminDetailDrawer open={selected !== null} title="Subscription details" onClose={() => setSelected(null)}>
+        {selected && (
+          <DetailList
+            items={[
+              { label: 'User', value: <Link to={`/admin/users/${selected.userId}`} className="hover:text-primary hover:underline underline-offset-2">{selected.userEmail ?? selected.userId}</Link> },
+              { label: 'Plan', value: selected.plan },
+              { label: 'Status', value: selected.status },
+              { label: 'Provider', value: selected.provider },
+              {
+                label: 'Provider reference',
+                value: selected.providerSubscriptionId && (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="font-mono text-xs break-all">{selected.providerSubscriptionId}</span>
+                    <CopyButton value={selected.providerSubscriptionId} label="Provider reference" />
+                  </span>
+                ),
+              },
+              { label: 'Period start', value: formatDateTime(selected.currentPeriodStart) },
+              { label: 'Period end', value: <PeriodEnd sub={selected} /> },
+              { label: 'Auto-renew', value: selected.cancelAtPeriodEnd ? 'Off (cancels at period end)' : 'On' },
+              { label: 'Created', value: formatDateTime(selected.createdAt) },
+            ]}
+          />
+        )}
+      </AdminDetailDrawer>
     </AdminShell>
   )
 }
