@@ -26,6 +26,8 @@ export interface PointsTarget {
   email: string
 }
 
+/** Matches ResearchPointsLedger.UserNoteMaxLength on the server. */
+const USER_NOTE_MAX = 500
 const fieldCls =
   'w-full px-3 py-2 text-sm rounded-md bg-dark border border-border text-text-main placeholder:text-slate-500 focus:outline-none focus:border-primary'
 const labelCls = 'block text-xs font-medium text-slate-300 mb-1.5'
@@ -158,6 +160,7 @@ export function CreditPointsDialog({ target, open, onClose }: { target: PointsTa
   const [reason, setReason] = useState('')
   const [reference, setReference] = useState('')
   const [notes, setNotes] = useState('')
+  const [userNote, setUserNote] = useState('')
   const [expiry, setExpiry] = useState('')
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -167,7 +170,7 @@ export function CreditPointsDialog({ target, open, onClose }: { target: PointsTa
 
   useEffect(() => {
     if (!open) return
-    setStep('form'); setAmount(''); setReason(''); setReference(''); setNotes(''); setExpiry('')
+    setStep('form'); setAmount(''); setReason(''); setReference(''); setNotes(''); setUserNote(''); setExpiry('')
     setTouched(false); setBusy(false); setError(null); setResult(null); setRequestKey(newRequestKey())
   }, [open, userId])
 
@@ -177,7 +180,8 @@ export function CreditPointsDialog({ target, open, onClose }: { target: PointsTa
   const notesErr = notesError(notes, reason)
   const refErr = reference.length > REFERENCE_MAX ? `The reference can be at most ${REFERENCE_MAX} characters.` : null
   const reasonErr = reason ? null : 'Choose a reason.'
-  const valid = !parsed.error && !exp.error && !notesErr && !refErr && !reasonErr
+  const userNoteErr = userNote.trim().length > USER_NOTE_MAX ? `The note to the user can be at most ${USER_NOTE_MAX} characters.` : null
+  const valid = !parsed.error && !exp.error && !notesErr && !refErr && !reasonErr && !userNoteErr
   const available = summary.data?.availablePoints
   const projected = parsed.points !== null && available !== undefined ? available + parsed.points : null
   const needsApproval = parsed.points !== null ? approvalNeeded(parsed.points, limits.data) : null
@@ -195,6 +199,7 @@ export function CreditPointsDialog({ target, open, onClose }: { target: PointsTa
         externalReference: reference.trim() || undefined,
         expiresAt: exp.iso ?? undefined,
         idempotencyKey: requestKey,
+        userNote: userNote.trim() || undefined,
       })
       setResult(r)
       setStep('done')
@@ -221,6 +226,7 @@ export function CreditPointsDialog({ target, open, onClose }: { target: PointsTa
             <SummaryRow label="Reason">{reasonText}{reference.trim() && ` · ${reference.trim()}`}</SummaryRow>
             <SummaryRow label="Expires">{exp.iso ? `${expiry} (end of day, UTC)` : 'Never'}</SummaryRow>
             {notes.trim() && <SummaryRow label="Admin notes">{notes.trim()}</SummaryRow>}
+            {userNote.trim() && <SummaryRow label="Note in the user's email">{userNote.trim()}</SummaryRow>}
           </dl>
           <BalanceLine label="Available balance" before={available} after={needsApproval ? available ?? null : projected} />
           {needsApproval && (
@@ -285,6 +291,14 @@ export function CreditPointsDialog({ target, open, onClose }: { target: PointsTa
             </label>
             <textarea id="credit-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={NOTES_MAX + 100} className={fieldCls} />
             {touched && notesErr && <p className={errorCls}>{notesErr}</p>}
+          </div>
+
+          <div>
+            <label htmlFor="credit-user-note" className={labelCls}>Note to the user (optional, shown in their email)</label>
+            <textarea id="credit-user-note" rows={2} value={userNote} onChange={(e) => setUserNote(e.target.value)} maxLength={USER_NOTE_MAX + 50}
+              placeholder="e.g. Thanks for reporting the export bug." className={fieldCls} />
+            <p className="text-xs text-muted mt-1">The user gets a "points added" email with the amount, reason and new balance{userNote.trim() ? ', and this note' : ''}.</p>
+            {touched && userNoteErr && <p className={errorCls}>{userNoteErr}</p>}
           </div>
 
           <div>

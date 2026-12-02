@@ -19,7 +19,10 @@ import {
   TriangleAlert,
   Zap,
   ArrowRight,
+  Mail,
 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { EmailPreferencesTab } from '../../components/account/EmailPreferencesTab'
 import { cn, formatNumber, formatDate } from '../../lib/utils'
 import { useAuthStore } from '../../store/authStore'
 import { userApi } from '../../api/user'
@@ -28,11 +31,12 @@ import { Badge } from '../../components/ui/Badge'
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
 
-type Tab = 'profile' | 'security' | 'billing' | 'danger'
+type Tab = 'profile' | 'security' | 'email' | 'billing' | 'danger'
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'profile', label: 'Profile', icon: <User size={15} /> },
   { id: 'security', label: 'Security', icon: <Shield size={15} /> },
+  { id: 'email', label: 'Email', icon: <Mail size={15} /> },
   { id: 'billing', label: 'Billing', icon: <CreditCard size={15} /> },
   { id: 'danger', label: 'Danger Zone', icon: <AlertTriangle size={15} /> },
 ]
@@ -656,11 +660,15 @@ function DangerZoneTab() {
 // ─── Main AccountPage ─────────────────────────────────────────────────────────
 
 export function AccountPage() {
-  const [activeTab, setActiveTab] = useState<Tab>('profile')
+  // Email footers link to /app/account?tab=email.
+  const [params] = useSearchParams()
+  const requested = params.get('tab')
+  const [activeTab, setActiveTab] = useState<Tab>(TABS.some((t) => t.id === requested) ? (requested as Tab) : 'profile')
 
   const TAB_CONTENT: Record<Tab, React.ReactNode> = {
     profile: <ProfileTab />,
     security: <SecurityTab />,
+    email: <EmailPreferencesTab />,
     billing: <BillingTab />,
     danger: <DangerZoneTab />,
   }

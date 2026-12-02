@@ -117,6 +117,8 @@ export interface CreditPointsBody {
   externalReference?: string
   expiresAt?: string
   idempotencyKey: string
+  /** Personal note shown to the user in the "points added" email (unlike notes, which stay internal). */
+  userNote?: string
 }
 
 export interface DeductPointsBody {

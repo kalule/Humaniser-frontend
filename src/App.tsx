@@ -20,6 +20,10 @@ const LoginPage = lazy(() => import('./pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'))
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'))
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'))
+const UnsubscribePage = lazy(() => import('./pages/UnsubscribePage'))
+const SharedDocumentPage = lazy(() => import('./pages/SharedDocumentPage'))
+const AdminCommunicationsPage = lazy(() => import('./pages/admin/AdminCommunicationsPage'))
 const HumaniserPage = lazy(() => import('./pages/app/HumaniserPage'))
 const HistoryPage = lazy(() => import('./pages/app/HistoryPage'))
 const AccountPage = lazy(() => import('./pages/app/AccountPage'))
@@ -223,6 +227,11 @@ function AppInner() {
         <Route path="/popia" element={<PopiaPage />} />
         <Route path="/cookies" element={<CookiePolicyPage />} />
 
+        {/* Reached from email links: work signed in or out */}
+        <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
+        <Route path="/unsubscribe" element={<UnsubscribePage />} />
+        <Route path="/shared/:token" element={<SharedDocumentPage />} />
+
         {/* Guest only */}
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<LoginPage />} />
@@ -367,6 +376,7 @@ function AppInner() {
           <Route path="/admin/plans" element={<AdminPlansPage />} />
           <Route path="/admin/points" element={<AdminPointsPage />} />
               <Route path="/admin/audit-log" element={<AdminAuditLogPage />} />
+              <Route path="/admin/communications/:section?" element={<AdminCommunicationsPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

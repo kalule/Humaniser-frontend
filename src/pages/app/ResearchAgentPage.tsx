@@ -26,6 +26,7 @@ import { exportSummary } from '../../lib/exportSummary'
 import { abstractGuidance } from '../../lib/sectionGuidance'
 import { openViewId, railRowKind } from '../../lib/railHighlight'
 import { ExportButton } from '../../components/research-agent/ExportButton'
+import { ShareDocumentButton } from '../../components/sharing/ShareDocumentDialog'
 import { RewriteConfirm } from '../../components/research-agent/RewriteConfirm'
 import { RewriteUndoToast } from '../../components/research-agent/RewriteUndoToast'
 import { countBodyWords } from '../../lib/wordCount'
@@ -5687,11 +5688,18 @@ export default function ResearchAgentPage() {
             const exporting = docView ? documentActionsState.isExporting : chapterActionsState.isExporting
             const thesis = docView ? documentActionsState.isThesisOrDissertation : chapterActionsState.isThesisOrDissertation
             return (
-              <ExportButton
-                summary={exportInfo(thesis)}
-                exporting={exporting}
-                onExport={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
-              />
+              <>
+                <ExportButton
+                  summary={exportInfo(thesis)}
+                  exporting={exporting}
+                  onExport={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
+                />
+                <ShareDocumentButton
+                  kind={project.documentType === 'Thesis' || project.documentType === 'Dissertation' ? 'Thesis' : 'Proposal'}
+                  documentId={project.id}
+                  variant="ghost"
+                />
+              </>
             )
           })()}
 

@@ -14,6 +14,14 @@ export const authApi = {
   resetPassword: (token: string, newPassword: string) =>
     client.post<void>('/api/v1/auth/reset-password', { token, newPassword }),
 
+  /** Confirms the address from the link in the verification email (single use, 7 days). */
+  verifyEmail: (token: string) =>
+    client.get<void>(`/api/v1/auth/verify-email/${encodeURIComponent(token)}`),
+
+  /** Emails the signed-in user a fresh verification link (older links stop working). */
+  resendVerification: () =>
+    client.post<void>('/api/v1/auth/resend-verification', {}),
+
   // No body — the server reads the refresh token from the httpOnly cookie.
   // The X-Requested-With header is required for CSRF defense-in-depth.
   refreshToken: () =>
