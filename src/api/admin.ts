@@ -12,23 +12,54 @@ import type {
   UpdatePlanRequest,
 } from '../types/admin'
 
+/** One overview section: "ok" with data, or "error" with a message and no data. Never a silent zero. */
+export interface StatSection<T> {
+  status: 'ok' | 'error'
+  error: string | null
+  data: T | null
+}
+
+export interface PointsOverview {
+  totalAllocated: number
+  subscriptionAllocated: number
+  freeAllocated: number
+  topUps: number
+  totalConsumed: number
+  outstandingAvailable: number
+  outstandingReserved: number
+  adminCreditsIssued: number
+  bugGoodwillCreditsIssued: number
+  adminDeductions: number
+  expired: number
+  pendingApprovals: number
+  walletMismatches: number
+  enforcementMode: string
+}
+
+/**
+ * GET /api/v1/admin/stats. Every window is UTC: "today" starts at 00:00 UTC, 7/30 days are rolling, payment,
+ * cancelled-subscription and points totals are all-time. users.free + users.paid always equals users.total.
+ */
 export interface AdminStats {
-  totalUsers: number
-  newUsersToday: number
-  newUsersThisWeek: number
-  wordsToday: number
-  totalWordsThisMonth: number
-  activeSubscriptions: number
-  cancelledSubscriptions: number
-  usersByPlan: {
+  asOf: string
+  users: StatSection<{
+    total: number
     free: number
-    pro: number
-    unlimited: number
-  }
-  paymentsByStatus: { status: string; count: number }[]
-  recentUsers: AdminUser[]
-  signupsByDay: DayCount[]
-  toneUsage: ToneCount[]
+    paid: number
+    starter: number
+    professional: number
+    active: number
+    newToday: number
+    newLast7Days: number
+  }>
+  subscriptions: StatSection<{ active: number; cancelled: number }>
+  payments: StatSection<{ succeeded: number; failed: number; pending: number; cancelled: number }>
+  usage: StatSection<{ wordsToday: number; wordsLast7Days: number; wordsLast30Days: number; lastUsageAt: string | null }>
+  points: StatSection<PointsOverview>
+  /** 30 entries, oldest first, zero-filled. */
+  signupsByDay: StatSection<DayCount[]>
+  wordsByTone: StatSection<ToneWords[]>
+  recentUsers: StatSection<AdminUser[]>
 }
 
 export interface AdminUser {
@@ -38,17 +69,18 @@ export interface AdminUser {
   wordsUsed: number
   createdAt: string
   isEmailVerified: boolean
-  lastLoginAt?: string
 }
 
 export interface DayCount {
+  /** yyyy-MM-dd, UTC */
   date: string
   count: number
 }
 
-export interface ToneCount {
+export interface ToneWords {
   tone: string
-  count: number
+  words: number
+  requests: number
 }
 
 export interface AdminUsersParams {
@@ -91,7 +123,8 @@ function toQueryString(params: object): string {
 }
 
 export const adminApi = {
-  getStats: () => client.get<AdminStats>('/api/v1/admin/stats'),
+  getStats: (refresh = false) =>
+    client.get<AdminStats>(`/api/v1/admin/stats${refresh ? '?refresh=true' : ''}`),
   getUsage: () => client.get('/api/v1/admin/usage'),
 
   getUsers: (params: AdminUsersParams = {}) =>

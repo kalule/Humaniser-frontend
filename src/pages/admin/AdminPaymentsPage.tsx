@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi } from '../../api/admin'
 import { Badge } from '../../components/ui/Badge'
@@ -11,7 +11,8 @@ const PAGE_SIZE = 20
 
 export function AdminPaymentsPage() {
   const [page, setPage] = useState(1)
-  const [status, setStatus] = useState('')
+  const [searchParams] = useSearchParams()
+  const [status, setStatus] = useState(() => searchParams.get('status') ?? '')
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-payments', page, status],
