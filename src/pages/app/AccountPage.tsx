@@ -25,6 +25,7 @@ import { useAuthStore } from '../../store/authStore'
 import { userApi } from '../../api/user'
 import { subscriptionApi } from '../../api/subscription'
 import { Badge } from '../../components/ui/Badge'
+import { planDisplayName } from '../../lib/planNames'
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
 
@@ -405,8 +406,8 @@ function BillingTab() {
           <div>
             <p className="text-xs text-text-sec uppercase tracking-wider font-medium mb-1">Current Plan</p>
             <div className="flex items-center gap-2">
-              <span className="text-lg font-bold text-text-pri">{planLabel}</span>
-              <Badge variant={planBadgeVariant}>{planLabel}</Badge>
+              <span className="text-lg font-bold text-text-pri">{planDisplayName(planLabel)}</span>
+              <Badge variant={planBadgeVariant}>{planDisplayName(planLabel)}</Badge>
             </div>
             <p className="text-sm text-text-sec mt-0.5">{planPrice}</p>
           </div>

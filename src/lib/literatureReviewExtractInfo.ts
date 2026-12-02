@@ -20,7 +20,7 @@ export function creditNote(o: { creditsPerStudy: number; count: number; creditsL
   const max = o.count * o.creditsPerStudy
   let line = `${credits(o.creditsPerStudy)} per source. This run: up to ${credits(max)}.`
   if (o.creditsLeft !== null) line += ` You have ${credits(Math.max(0, o.creditsLeft))} left this month.`
-  if (o.unlimitedWords) line += ' Your Unlimited plan covers words, not credits.'
+  if (o.unlimitedWords) line += ' Your Professional plan covers words, not credits.'
   const short = o.creditsLeft !== null && max > Math.max(0, o.creditsLeft)
   return { line, warning: short ? 'That is more than you have left. The run stops when credits run out, and a source it did not read is not charged.' : null }
 }

@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect, useCallback, useMemo, lazy, Suspense, type ReactNode } from 'react'
+import { hasUnlimitedCredits } from '../../lib/usageMeter'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -2395,7 +2396,7 @@ function ConversationPanel({
   const user = useAuthStore((s) => s.user)
   const queryCost = CREDIT_COSTS.dataAnalystQuery
   const hasEnoughCredits = user
-    ? user.plan === 'Unlimited' || user.creditsLimit - user.creditsUsed >= queryCost
+    ? hasUnlimitedCredits(user.creditsLimit) || user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed >= queryCost
     : true
 
   const [text, setText]   = useState('')
@@ -2573,7 +2574,7 @@ function ConversationPanel({
             onClick={submit}
             disabled={!text.trim() || isQuerying}
             aria-label="Send question"
-            title={user?.plan === 'Unlimited' ? 'Send' : hasEnoughCredits ? `Uses ${queryCost} credits` : 'Not enough credits — click to see plans'}
+            title={hasUnlimitedCredits(user?.creditsLimit) ? 'Send' : hasEnoughCredits ? `Uses ${queryCost} credits` : 'Not enough credits — click to see plans'}
             className={cn(
               'shrink-0 w-8 h-8 rounded-xl hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors',
               hasEnoughCredits ? 'bg-violet-600' : 'bg-amber-500 hover:bg-amber-400',
@@ -2584,7 +2585,7 @@ function ConversationPanel({
           )}
         </div>
         <p className="text-xs text-slate-600 mt-2 text-center">
-          Press Enter to send · Shift+Enter for new line{user?.plan === 'Unlimited' ? '' : ` · ${queryCost} credits per question`}
+          Press Enter to send · Shift+Enter for new line{hasUnlimitedCredits(user?.creditsLimit) ? '' : ` · ${queryCost} credits per question`}
           {!hasEnoughCredits && <span className="text-amber-600 font-medium"> · Not enough credits</span>}
         </p>
       </div>

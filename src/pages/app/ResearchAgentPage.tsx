@@ -73,6 +73,7 @@ import { PastedReferencesInput } from '../../components/research-agent/PastedRef
 import { countLiterature, hasApprovedSections, isSavedSource, tabCounts, webLines } from '../../lib/literatureSummary'
 import { QualityReportCard } from '../../components/research-agent/QualityReportCard'
 import { FixIssuesPanel } from '../../components/research-agent/FixIssuesPanel'
+import { hasUnlimitedCredits } from '../../lib/usageMeter'
 // STEPS and SECTION_PROMPTS live in src/data/proposalOutline.ts — shared with
 // AutonomousProposalTools' autonomous generation flow, which needs the same
 // chapter list and prompts without pulling in this whole page's module.
@@ -3738,8 +3739,8 @@ function ChapterWriterView({
   const sectionGenerationCost = CREDIT_COSTS.proposalSectionGeneration
   const hasEnoughCreditsForSection = () => {
     if (!user) return true
-    if (user.plan === 'Unlimited') return true
-    if (user.creditsLimit - user.creditsUsed >= sectionGenerationCost) return true
+    if (hasUnlimitedCredits(user.creditsLimit)) return true
+    if (user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed >= sectionGenerationCost) return true
     useUiStore.getState().openCreditLimitModal({
       used: user.creditsUsed,
       limit: user.creditsLimit,

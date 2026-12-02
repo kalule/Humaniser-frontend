@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 // Numbers are formatted for the user's locale ("3,706" or "3 706"), so expectations use the same formatter.
 const f = (v: number) => v.toLocaleString()
-import { isDetectorMeterVisible, isPlanUnlimited, showUsageBar, usagePercent, usageSummaryText } from './usageMeter'
+import { hasUnlimitedCredits, isDetectorMeterVisible, isPlanUnlimited, showUsageBar, usagePercent, usageSummaryText } from './usageMeter'
 
 describe('usageSummaryText', () => {
   it('shows "used / limit words" when the plan has a limit', () => {
@@ -63,5 +63,16 @@ describe('bar and threshold rules', () => {
     expect(isDetectorMeterVisible(526, 750)).toBe(true)
     expect(isDetectorMeterVisible(750, 750)).toBe(true)
     expect(isDetectorMeterVisible(5, 0)).toBe(false)
+  })
+})
+
+describe('hasUnlimitedCredits', () => {
+  it('treats the Professional 35,000 credit limit as a real cap', () => {
+    expect(hasUnlimitedCredits(35_000)).toBe(false)
+    expect(hasUnlimitedCredits(10_000)).toBe(false)
+  })
+  it('only treats the backend "no cap" stand-in as unlimited', () => {
+    expect(hasUnlimitedCredits(2_147_483_647)).toBe(true)
+    expect(hasUnlimitedCredits(undefined)).toBe(false)
   })
 })

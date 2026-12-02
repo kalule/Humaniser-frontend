@@ -115,7 +115,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
           className="flex items-center gap-2.5 px-3 py-2 text-sm text-[#7c3aed] hover:text-[#4c1d95] hover:bg-[#ede9fe] transition-colors"
         >
           <Zap size={14} />
-          Upgrade to Pro
+          Upgrade to Starter
         </Link>
       )}
 

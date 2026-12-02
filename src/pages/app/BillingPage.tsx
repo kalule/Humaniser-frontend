@@ -25,6 +25,8 @@ import { useAuthStore } from '../../store/authStore'
 import { useUiStore } from '../../store/uiStore'
 import { userApi } from '../../api/user'
 import { subscriptionApi } from '../../api/subscription'
+import { checkoutRedirectUrl } from '../../lib/checkoutRedirect'
+import { useFreshPlan } from '../../hooks/useFreshPlan'
 import type { Plan, PlanDefinitionDto } from '../../types'
 
 // ─── Plan presentation config ──────────────────────────────────────────────────
@@ -92,7 +94,7 @@ function UsageRing({ pct, color }: { pct: number; color: string }) {
 
 // ─── Plan pill badge ──────────────────────────────────────────────────────────
 
-function PlanBadge({ plan }: { plan: Plan }) {
+function PlanBadge({ plan, label }: { plan: Plan; label?: string }) {
   const styles: Record<Plan, { bg: string; border: string; color: string }> = {
     Free:      { bg: '#f5f5f3', border: '#d1d5db', color: '#555555' },
     Pro:       { bg: '#ede9fe', border: '#c4b5fd', color: '#5b21b6' },
@@ -104,7 +106,7 @@ function PlanBadge({ plan }: { plan: Plan }) {
       className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
       style={{ background: s.bg, border: `1px solid ${s.border}`, color: s.color }}
     >
-      {plan}
+      {label ?? plan}
     </span>
   )
 }
@@ -138,7 +140,7 @@ const FAQS = [
   },
   {
     q: 'Is there a money-back guarantee?',
-    a: 'Pro and Unlimited plans come with a 7-day money-back guarantee. Contact support within 7 days of subscribing for a full refund.',
+    a: 'Starter and Professional plans come with a 7-day money-back guarantee. Contact support within 7 days of subscribing for a full refund.',
   },
   {
     q: 'What happens when I hit my word limit?',
@@ -193,13 +195,19 @@ export function BillingPage() {
   const user = useAuthStore((s) => s.user)
   const currentPlan = (user?.plan ?? 'Free') as Plan
   const queryClient = useQueryClient()
+  useFreshPlan()
 
   useEffect(() => {
     const checkout = params.get('checkout')
-    if (checkout === 'success') toast.success('Payment successful — your plan is now active.')
-    else if (checkout === 'failed') toast.error('Payment could not be completed. No subscription was activated.')
-    else if (checkout === 'cancelled') toast('Payment cancelled. You have not been charged.', { icon: '↩' })
-  }, [params])
+    if (checkout) {
+      for (const key of ['profile', 'usage', 'subscription', 'payments']) {
+        queryClient.invalidateQueries({ queryKey: [key] })
+      }
+    }
+    if (checkout === 'success') toast.success('Payment successful — your plan is now active.', { id: 'checkout-result' })
+    else if (checkout === 'failed') toast.error('Payment could not be completed. No subscription was activated.', { id: 'checkout-result' })
+    else if (checkout === 'cancelled') toast('Payment cancelled. You have not been charged.', { icon: '↩', id: 'checkout-result' })
+  }, [params, queryClient])
 
   const { data: usage, isLoading: usageLoading } = useQuery({
     queryKey: ['usage'],
@@ -242,7 +250,7 @@ export function BillingPage() {
           `${window.location.origin}/app/billing?checkout=cancelled`,
         )
         .then((r) => r.data),
-    onSuccess: (d) => { window.location.href = d.url },
+    onSuccess: (d) => { window.location.href = checkoutRedirectUrl(d) },
     onError: (err: any) => {
       toast.error(err?.message ?? 'Failed to start checkout')
       setCheckoutPlan(null)
@@ -337,7 +345,7 @@ export function BillingPage() {
                 >
                   Current Plan
                 </p>
-                <PlanBadge plan={currentPlan} />
+                <PlanBadge plan={currentPlan} label={groupedPlans.find((g) => g.tier === currentPlan)?.name} />
               </div>
 
               <p className="text-xl font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
@@ -407,7 +415,7 @@ export function BillingPage() {
                   ) : (
                     <Zap size={13} />
                   )}
-                  Upgrade to Pro
+                  Upgrade to Starter
                 </button>
               ) : (
                 <button
@@ -539,10 +547,10 @@ export function BillingPage() {
               <InfinityIcon size={22} style={{ color: '#0ea5e9' }} />
             </div>
             <p className="text-base font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
-              You're on Unlimited — our highest tier
+              You're on Professional — our highest plan
             </p>
             <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
-              All features, no word cap. Use the billing portal to manage invoices, update payment
+              No word cap and our largest credit allowance. Use the billing portal to manage invoices, update payment
               details, or cancel.
             </p>
             <button
@@ -772,19 +780,9 @@ export function BillingPage() {
                         Current plan
                       </div>
                     ) : plan.id === 'Free' ? (
-                      <button
-                        type="button"
-                        onClick={() => portalMutation.mutate()}
-                        disabled={portalMutation.isPending}
-                        className="w-full py-2 rounded-lg text-xs font-medium border transition-colors disabled:opacity-50"
-                        style={{
-                          borderColor: 'var(--border-hairline)',
-                          color: 'var(--text-muted)',
-                          background: 'var(--surface-card)',
-                        }}
-                      >
-                        Downgrade via portal
-                      </button>
+                      <p className="w-full py-2 text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
+                        Cancel your plan above to return to Free when your paid period ends.
+                      </p>
                     ) : (
                       <button
                         type="button"
@@ -809,7 +807,7 @@ export function BillingPage() {
                           <Loader2 size={12} className="animate-spin" />
                         ) : (
                           <>
-                            {plan.id === 'Pro' ? 'Upgrade to Pro' : 'Go Unlimited'}
+                            {`Upgrade to ${plan.name}`}
                             <ArrowRight size={11} />
                           </>
                         )}

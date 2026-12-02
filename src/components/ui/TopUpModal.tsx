@@ -6,6 +6,7 @@ import { X, Zap, Loader2 } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { subscriptionApi } from '../../api/subscription'
 import { currencySymbol } from '../../lib/currency'
+import { checkoutRedirectUrl } from '../../lib/checkoutRedirect'
 
 // One-time top-up purchase — separate from the recurring plan cards on /pricing. Adds to the
 // user's rollover Bonus balance (never expires, never reset monthly) rather than changing their
@@ -28,7 +29,7 @@ export function TopUpModal() {
           `${window.location.origin}/app/billing?checkout=cancelled`,
         )
         .then((r) => r.data),
-    onSuccess: (d) => { window.location.href = d.url },
+    onSuccess: (d) => { window.location.href = checkoutRedirectUrl(d) },
     onError: () => toast.error('Failed to start checkout'),
   })
 

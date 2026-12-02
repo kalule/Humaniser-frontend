@@ -9,7 +9,7 @@ describe('creditNote', () => {
     expect(n.warning).toBeNull()
   })
   it('explains that an Unlimited plan is about words, not credits', () => {
-    expect(creditNote({ creditsPerStudy: 3, count: 61, creditsLeft: 9000, unlimitedWords: true }).line).toContain('Your Unlimited plan covers words, not credits.')
+    expect(creditNote({ creditsPerStudy: 3, count: 61, creditsLeft: 9000, unlimitedWords: true }).line).toContain('Your Professional plan covers words, not credits.')
   })
   it('warns, without blocking, when the run could cost more than is left', () => {
     const n = creditNote({ creditsPerStudy: 3, count: 61, creditsLeft: 120 })

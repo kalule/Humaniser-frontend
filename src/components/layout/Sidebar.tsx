@@ -9,7 +9,7 @@ import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { visibleNavSections, isNavItemActive, type NavItem } from '../../config/navigation';
 import { useIsToolEnabled } from '../../config/features';
-import { isDetectorMeterVisible, isPlanUnlimited, showUsageBar, usageSummaryText, UNLIMITED_LIMIT_THRESHOLD } from '../../lib/usageMeter';
+import { hasUnlimitedCredits, isDetectorMeterVisible, isPlanUnlimited, showUsageBar, usageSummaryText } from '../../lib/usageMeter';
 import { NewMenu } from './NewMenu';
 
 interface SidebarProps {
@@ -130,7 +130,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
 
   const creditsUsed      = user?.creditsUsed  ?? 0;
   const creditsLimit     = user?.creditsLimit ?? 20;
-  const creditsUnlimited = plan === 'Unlimited' || creditsLimit >= UNLIMITED_LIMIT_THRESHOLD;
+  const creditsUnlimited = hasUnlimitedCredits(creditsLimit);
   const creditsPct       = creditsUnlimited ? 0 : creditsLimit > 0 ? (creditsUsed / creditsLimit) * 100 : 0;
   const creditsColor = creditsPct > 90
     ? 'var(--color-red)'
@@ -484,7 +484,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                       onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-purple-deep)')}
                       onMouseLeave={e => (e.currentTarget.style.background = 'var(--color-purple)')}
                     >
-                      ⬆ Upgrade to Pro
+                      ⬆ Upgrade to Starter
                     </button>
                   </Link>
                 )}
@@ -496,7 +496,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                   onClick={onMobileClose}
                   className="w-full h-10 flex items-center justify-center rounded-lg transition-colors"
                   style={{ background: 'var(--color-purple-tint)', color: 'var(--color-purple)' }}
-                  title="Upgrade to Pro"
+                  title="Upgrade to Starter"
                   onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-purple-tint)')}
                 >
                   <Sparkles size={18} />

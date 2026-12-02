@@ -23,6 +23,9 @@ import { Navbar } from '../components/layout/Navbar'
 import { Footer } from '../components/layout/Footer'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import type { Plan, PlanDefinitionDto } from '../types'
+import { checkoutRedirectUrl } from '../lib/checkoutRedirect'
+import { useFreshPlan } from '../hooks/useFreshPlan'
+import { planDisplayName } from '../lib/planNames'
 
 // ─── Plan grouping ────────────────────────────────────────────────────────────
 // Pricing itself always comes from GET /subscription/plans — never hardcoded here.
@@ -56,7 +59,7 @@ function groupPlansByTier(plans: PlanDefinitionDto[]): GroupedPlan[] {
 const FAQS = [
   {
     q: 'How does billing work?',
-    a: 'You are billed at the start of each billing period — monthly or annually. Annual plans are charged upfront for the full year at a discounted rate.',
+    a: 'You are billed at the start of each billing period — monthly or annually. Annual plans are charged upfront for the full year at a discounted rate, and your word and credit allowance still resets every month.',
   },
   {
     q: 'Can I cancel my subscription?',
@@ -68,7 +71,7 @@ const FAQS = [
   },
   {
     q: 'Can I upgrade or downgrade my plan?',
-    a: 'Absolutely. You can upgrade or downgrade at any time. When upgrading, the price difference is prorated. When downgrading, changes take effect at the next billing cycle.',
+    a: 'You can upgrade at any time: the bigger plan starts straight away with its full allowance and a new billing period. To move to a smaller plan, cancel from Billing. You keep your current plan until the end of the period you have paid for, then choose the smaller one.',
   },
   {
     q: 'What happens when I use up my monthly credits?',
@@ -137,6 +140,8 @@ interface PlanCardProps {
   isFree?: boolean
   ctaLink?: string
   isCurrent?: boolean
+  /** Signed in on a bigger plan: this one is already included, so there is nothing to buy. */
+  includedLabel?: string
 }
 
 function PlanCard({
@@ -155,6 +160,7 @@ function PlanCard({
   isFree,
   ctaLink,
   isCurrent,
+  includedLabel,
 }: PlanCardProps) {
   // Show per-month cost regardless of billing period
   const monthlyEquivalent = isAnnual ? Math.round(priceAnnual / 12) : priceMonthly
@@ -245,6 +251,10 @@ function PlanCard({
         <div className="w-full py-3 rounded-md text-sm font-semibold text-center border border-[#e0e0da] text-text-sec bg-[#f5f5f3] cursor-default">
           Your current plan
         </div>
+      ) : includedLabel ? (
+        <div className="w-full py-3 rounded-md text-sm font-medium text-center border border-[#e0e0da] text-text-sec cursor-default">
+          {includedLabel}
+        </div>
       ) : isFree || ctaLink ? (
         <Link
           to={ctaLink ?? '/register'}
@@ -301,6 +311,15 @@ export function PricingPage() {
   // Show public Navbar + Footer only when accessed as standalone public page
   const isPublicRoute = location.pathname === '/pricing'
   const currentPlan = user?.plan ?? null
+  useFreshPlan(isAuthenticated)
+  // Signed-in users get buttons that match their plan: bigger plans say "Upgrade to", smaller plans
+  // are already included (moving down goes through cancellation, which the server enforces).
+  const RANK: Record<string, number> = { Free: 0, Pro: 1, Unlimited: 2 }
+  const signedInPlan = isAuthenticated ? currentPlan : null
+  const includedIn = (tier: string) =>
+    signedInPlan && RANK[tier] < RANK[signedInPlan] ? `Included in ${planDisplayName(signedInPlan)}` : undefined
+  const ctaFor = (tier: string, name: string) =>
+    signedInPlan && RANK[tier] > RANK[signedInPlan] ? `Upgrade to ${name}` : `Choose ${name}`
 
   const { data: plans } = useQuery({
     queryKey: ['plans'],
@@ -325,10 +344,10 @@ export function PricingPage() {
         )
         .then((r) => r.data),
     onSuccess: (data) => {
-      window.location.href = data.url
+      window.location.href = checkoutRedirectUrl(data)
     },
-    onError: () => {
-      toast.error('Failed to start checkout. Please try again.')
+    onError: (err: { message?: string }) => {
+      toast.error(err?.message ?? 'Failed to start checkout. Please try again.')
       setCheckoutPlan(null)
     },
   })
@@ -389,7 +408,7 @@ export function PricingPage() {
             Simple, Transparent Pricing
           </h1>
           <p className="text-lg text-text-sec max-w-xl mx-auto mb-8">
-            Choose the plan that fits your writing needs. Upgrade or downgrade at any time.
+            Choose the plan that fits your research and writing. Upgrade any time, cancel any time.
           </p>
 
           {/* Monthly / Annual toggle */}
@@ -441,7 +460,8 @@ export function PricingPage() {
             onSelect={() => {}}
             isFree
             ctaLink="/register"
-            isCurrent={currentPlan === 'Free'}
+            isCurrent={signedInPlan === 'Free'}
+            includedLabel={includedIn('Free')}
           />
 
           <PlanCard
@@ -452,12 +472,13 @@ export function PricingPage() {
             currency={proPlans?.monthly?.currency ?? proPlans?.annual?.currency ?? 'USD'}
             description={planDescription(proPlans)}
             features={(isAnnual ? proPlans?.annual : proPlans?.monthly)?.features ?? []}
-            cta={`Choose ${planName(proPlans, 'Starter')}`}
+            cta={ctaFor('Pro', planName(proPlans, 'Starter'))}
             featured
             isAnnual={isAnnual}
             onSelect={handleProCheckout}
             isLoading={checkoutPlan === 'pro' && checkoutMutation.isPending}
-            isCurrent={currentPlan === 'Pro'}
+            isCurrent={signedInPlan === 'Pro'}
+            includedLabel={includedIn('Pro')}
           />
 
           <PlanCard
@@ -468,11 +489,11 @@ export function PricingPage() {
             currency={unlimitedPlans?.monthly?.currency ?? unlimitedPlans?.annual?.currency ?? 'USD'}
             description={planDescription(unlimitedPlans)}
             features={(isAnnual ? unlimitedPlans?.annual : unlimitedPlans?.monthly)?.features ?? []}
-            cta={`Choose ${planName(unlimitedPlans, 'Professional')}`}
+            cta={ctaFor('Unlimited', planName(unlimitedPlans, 'Professional'))}
             isAnnual={isAnnual}
             onSelect={handleUnlimitedCheckout}
             isLoading={checkoutPlan === 'unlimited' && checkoutMutation.isPending}
-            isCurrent={currentPlan === 'Unlimited'}
+            isCurrent={signedInPlan === 'Unlimited'}
           />
         </div>
 

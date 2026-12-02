@@ -1,5 +1,6 @@
 import { useAuthStore } from '../store/authStore'
 import { useUiStore } from '../store/uiStore'
+import { hasUnlimitedCredits } from '../lib/usageMeter'
 
 /**
  * Client-side pre-flight check before a credit-costing action. Returns a function that, given
@@ -13,7 +14,7 @@ export function useCreditGate() {
 
   return function hasEnoughCredits(cost: number): boolean {
     if (!user) return true
-    if (user.plan === 'Unlimited') return true
+    if (hasUnlimitedCredits(user.creditsLimit)) return true
     if (user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed >= cost) return true
 
     useUiStore.getState().openCreditLimitModal({

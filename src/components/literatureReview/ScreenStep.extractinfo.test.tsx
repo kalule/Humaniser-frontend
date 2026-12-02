@@ -66,7 +66,7 @@ describe('what it costs', () => {
   it('explains the credit figure, with what is left, and says an Unlimited plan covers words, not credits', async () => {
     useAuthStore.setState({ user: user({ plan: 'Unlimited', creditsLimit: 1000, creditsUsed: 100 }) })
     open()
-    expect(await screen.findByText('3 credits per source. This run: up to 9 credits. You have 900 credits left this month. Your Unlimited plan covers words, not credits.')).toBeTruthy()
+    expect(await screen.findByText('3 credits per source. This run: up to 9 credits. You have 900 credits left this month. Your Professional plan covers words, not credits.')).toBeTruthy()
   })
 
   it('warns, without blocking, when the run could cost more than is left', async () => {
