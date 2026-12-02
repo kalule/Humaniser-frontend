@@ -1,19 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import toast from 'react-hot-toast'
 import { GitFork, Loader2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { PIPELINE_STEPS, isStepId, nextBlockedReason, stepState, type StepId } from '../../lib/systematicReviewSteps'
 import { useSystematicReviewStore } from '../../store/systematicReviewStore'
-import type { SystematicReviewDetail } from '../../types/systematicReview'
 import PrismaView from '../../components/prisma/PrismaView'
-import ExtractionStep from './ExtractionStep'
+import { ExtractionStep } from '../../components/systematicReview/extraction/ExtractionStep'
 import { ChainingStep } from '../../components/systematicReview/chaining/ChainingStep'
 import { computeStepStaleness } from '../../lib/reviewStaleness'
-import RiskOfBiasStep from './RiskOfBiasStep'
-import RobinsIStep from './RobinsIStep'
-import EvidenceGradingStep from './EvidenceGradingStep'
-import WriteSlrStep from './WriteSlrStep'
+import { AppraisalStep } from '../../components/systematicReview/appraisal/AppraisalStep'
+import { GradingStep } from '../../components/systematicReview/grading/GradingStep'
+import { WriteSlrStep } from '../../components/systematicReview/writeSlr/WriteSlrStep'
 import ReviewSummaryBar from './ReviewSummaryBar'
 import { StudioStepRail, type StudioStep } from '../../components/literatureReview/StudioStepRail'
 import { StepFooter } from '../../components/literatureReview/StepFooter'
@@ -26,71 +23,6 @@ import { DedupStep } from '../../components/systematicReview/dedup/DedupStep'
 import { TitleAbstractStep } from '../../components/systematicReview/screening/TitleAbstractStep'
 import { FullTextStep } from '../../components/systematicReview/fullText/FullTextStep'
 import { SaveTrackerProvider, useSaveTrackerState } from '../../components/systematicReview/saveTracker'
-
-// ── Risk of Bias tool selector + step switch ───────────────────────────────
-// RoB 2 is the default for every review (unchanged behavior). ROBINS-I is an opt-in alternative
-// for non-randomized/observational studies — see RiskOfBiasTool's backend doc comment. Switching
-// is blocked server-side once any assessment has started, so this UI doesn't need to precompute
-// that itself; it just surfaces whatever error the API returns.
-
-function RiskOfBiasSection({ reviewId, detail, onSaved }: {
-  reviewId: string
-  detail:   SystematicReviewDetail
-  onSaved:  () => void
-}) {
-  const setRiskOfBiasTool = useSystematicReviewStore(s => s.setRiskOfBiasTool)
-  const [switching, setSwitching] = useState(false)
-
-  const handleSwitch = async (tool: 'RobTwo' | 'RobinsI') => {
-    if (tool === detail.riskOfBiasTool) return
-    setSwitching(true)
-    try {
-      await setRiskOfBiasTool(reviewId, tool)
-    } catch {
-      toast.error("Can't switch tools once assessment has started for this review.")
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0 px-6 pt-4 flex items-center gap-2">
-        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Quality appraisal tool</span>
-        <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-0.5">
-          <button
-            onClick={() => handleSwitch('RobTwo')}
-            disabled={switching}
-            className={cn(
-              'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
-              detail.riskOfBiasTool === 'RobTwo' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700',
-            )}
-          >
-            Cochrane RoB 2 (RCTs)
-          </button>
-          <button
-            onClick={() => handleSwitch('RobinsI')}
-            disabled={switching}
-            className={cn(
-              'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
-              detail.riskOfBiasTool === 'RobinsI' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700',
-            )}
-          >
-            ROBINS-I (non-randomized)
-          </button>
-        </div>
-      </div>
-      {detail.riskOfBiasToolNote && (
-        <p className="px-6 pt-2 text-[11px] text-slate-500 leading-relaxed">{detail.riskOfBiasToolNote}</p>
-      )}
-      <div className="flex-1 min-h-0">
-        {detail.riskOfBiasTool === 'RobinsI'
-          ? <RobinsIStep reviewId={reviewId} detail={detail} onSaved={onSaved} />
-          : <RiskOfBiasStep reviewId={reviewId} detail={detail} onSaved={onSaved} />}
-      </div>
-    </div>
-  )
-}
 
 // ── Main page ────────────────────────────────────────────────────────────────
 // Shell shared with Literature Review: the step list on the left (StudioStepRail, with an explicit state per step), the step in
@@ -108,6 +40,7 @@ export default function SystematicReviewWorkspacePage() {
 
   const [loadError, setLoadError] = useState(false)
   const [scrollToFilters, setScrollToFilters] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -155,10 +88,9 @@ export default function SystematicReviewWorkspacePage() {
     )
   }
 
-  const handleSaved = tracker.markSaved
   const steps: StudioStep[] = PIPELINE_STEPS.map(s => {
     const st = stepState(s.id, detail)
-    return { id: s.id, label: s.label, count: st.count, state: st.state, reason: st.reason }
+    return { id: s.id, label: s.label, count: st.count, state: st.state, reason: st.reason, reviewed: !!detail.checkpoints[s.id] }
   })
   const current = stepState(currentStepId, detail)
   const blocked = nextBlockedReason(currentStepId, detail)
@@ -199,6 +131,15 @@ export default function SystematicReviewWorkspacePage() {
               </button>
             </div>
           </div>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* A soft edge under the header once content has scrolled beneath it, so cut-off cards read as "more above". */}
+          <div
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-0 z-10 h-4 bg-gradient-to-b from-slate-900/[0.07] to-transparent transition-opacity duration-150',
+              scrolled ? 'opacity-100' : 'opacity-0',
+            )}
+          />
           {prismaView ? (
             <div className="min-h-0 flex-1">
               <PrismaView
@@ -209,12 +150,15 @@ export default function SystematicReviewWorkspacePage() {
               />
             </div>
           ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+          <div
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+            onScroll={e => { const s = e.currentTarget.scrollTop > 4; if (s !== scrolled) setScrolled(s) }}
+          >
             <div className="flex flex-1 flex-col xl:flex-row">
               <div className="min-w-0 flex-1">
                 {currentIdx >= PIPELINE_STEPS.findIndex(s => s.id === 'screening-ft') && <ReviewSummaryBar reviewId={detail.id} />}
                 {currentStepId === 'eligibility' && (
-                  <div className="max-w-5xl px-4 py-5 sm:px-6"><EligibilityStep detail={detail} /></div>
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><EligibilityStep detail={detail} /></div>
                 )}
                 {currentStepId === 'search-strings' && (
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><SearchStringsStep detail={detail} onEditCriteria={() => goToStep('eligibility')} /></div>
@@ -236,17 +180,28 @@ export default function SystematicReviewWorkspacePage() {
                 {currentStepId === 'snowball' && (
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><ChainingStep detail={detail} onGoToStep={goToStep} /></div>
                 )}
-                {currentStepId === 'extraction' && <ExtractionStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
-                {currentStepId === 'risk-of-bias' && <RiskOfBiasSection reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
-                {currentStepId === 'evidence-grading' && <EvidenceGradingStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
-                {currentStepId === 'write-slr' && <WriteSlrStep reviewId={detail.id} detail={detail} onSaved={handleSaved} />}
+                {currentStepId === 'extraction' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><ExtractionStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
+                {currentStepId === 'risk-of-bias' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><AppraisalStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
+                {currentStepId === 'evidence-grading' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><GradingStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
+                {currentStepId === 'write-slr' && (
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><WriteSlrStep detail={detail} onGoToStep={goToStep} /></div>
+                )}
               </div>
-              <div className="shrink-0 border-t border-slate-200 bg-slate-50/60 p-4 xl:w-80 xl:border-l xl:border-t-0">
-                <WorkspaceContextRail
-                  detail={detail}
-                  onEditFilters={() => { goToStep('eligibility'); setScrollToFilters(true) }}
-                  onLockProtocol={() => tracker.track(() => lockProtocol(detail.id))}
-                />
+              {/* The rail scrolls with the page (one scrollbar) and stays pinned beside the step on wide screens. */}
+              <div className="shrink-0 border-t border-slate-200 bg-slate-50/60 xl:w-80 xl:border-l xl:border-t-0">
+                <div className="p-4 xl:sticky xl:top-0">
+                  <WorkspaceContextRail
+                    detail={detail}
+                    onEditFilters={() => { goToStep('eligibility'); setScrollToFilters(true) }}
+                    onLockProtocol={() => tracker.track(() => lockProtocol(detail.id))}
+                  />
+                </div>
               </div>
             </div>
             <StepFooter
@@ -264,11 +219,18 @@ export default function SystematicReviewWorkspacePage() {
                 // Next is unavailable while records are undecided, so the screening controls hold the one purple button.
                 // Records the search added are waiting at screening, so the step's own "Screen the new records" holds the one purple button.
                 || (currentStepId === 'snowball' && computeStepStaleness(detail).screeningPending > 0)
+                // Values the model could not back with a quote wait for the student: opening them is the step's one purple action.
+                || (currentStepId === 'extraction' && (detail.extractionSummary?.toCheck ?? 0) > 0)
+                // Ratings with no supporting quote wait for the student: opening them is the step's one purple action.
+                || (currentStepId === 'risk-of-bias' && (detail.appraisalSummary?.toCheck ?? 0) > 0)
+                // Outcomes graded before their inputs changed wait for the student: grading them again is the step's one purple action.
+                || (currentStepId === 'evidence-grading' && (detail.gradingSummary?.stale ?? 0) > 0)
                 || ((currentStepId === 'screening-ta' || currentStepId === 'screening-ft') && blocked !== null) ? 'secondary' : 'primary'}
               onPrimary={() => (nextStep ? goToStep(nextStep.id) : navigate('/app/systematic-review'))}
             />
           </div>
           )}
+          </div>
         </div>
       </div>
     </SaveTrackerProvider>

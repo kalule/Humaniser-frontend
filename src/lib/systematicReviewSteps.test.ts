@@ -117,3 +117,116 @@ describe('Citation chaining (optional)', () => {
     expect(stepState('snowball', chain({ snowballSkipped: false })).state).toBe('not-started')
   })
 })
+
+describe('Data extraction', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const summary = (over: Record<string, unknown> = {}) => ({ total: 3, extracted: 3, needsPdf: 0, abstractOnly: 0, noUsableText: 0, ...over }) as never
+
+  it('is locked until full text screening has produced included studies', () => {
+    expect(stepState('extraction', makeDetail({})).state).toBe('locked')
+  })
+
+  it('says how many studies are extracted and how many values still need a look', () => {
+    expect(stepState('extraction', base({ extractionSummary: summary({ extracted: 2 }) }))).toEqual({ state: 'in-progress', count: '2 extracted' })
+    expect(stepState('extraction', base({ extractionSummary: summary({ toCheck: 4 }) }))).toEqual({ state: 'complete', count: '3 extracted · 4 to check' })
+  })
+
+  it('does not hold the step open for values to check, or for studies with no text', () => {
+    const d = base({ extractionVariables: [{ id: 'v' }], extractionSummary: summary({ extracted: 2, noUsableText: 1, toCheck: 3 }) })
+    expect(nextBlockedReason('extraction', d)).toBeNull()
+  })
+
+  it('is complete and unblocked once skipped', () => {
+    expect(stepState('extraction', base({ extractionSkipped: true }))).toEqual({ state: 'complete', count: 'Skipped' })
+    expect(nextBlockedReason('extraction', base({ extractionSkipped: true, extractionVariables: [{ id: 'v' }] }))).toBeNull()
+  })
+})
+
+describe('Risk of bias (both tools)', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const rob2 = (over: Record<string, unknown> = {}) => ({ total: 3, pending: 3, low: 0, someConcerns: 0, high: 0, needsPdf: 0, abstractOnly: 0, noUsableText: 0, ...over }) as never
+  const appraisal = (over: Record<string, unknown> = {}) => ({
+    tool: 'RobinsI', total: 3, pending: 0, assessed: 3, levels: {}, needsPdf: 0, abstractOnly: 0, noUsableText: 0, readyToRun: 0, toCheck: 0, checked: 0,
+    edited: 0, ratingsTotal: 21, fromFullText: 0, fromAbstract: 3, aiModel: null, ...over,
+  }) as never
+
+  it('lets a ROBINS-I review finish: the tool in use is what counts, not the untouched RoB 2 table', () => {
+    const d = base({ riskOfBiasTool: 'RobinsI', riskOfBiasSummary: rob2(), appraisalSummary: appraisal() })
+    expect(stepState('risk-of-bias', d)).toEqual({ state: 'complete', count: '3 assessed' })
+    expect(nextBlockedReason('risk-of-bias', d)).toBeNull()
+  })
+
+  it('still blocks a review with studies left to assess, and says how many ratings need a look', () => {
+    const d = base({ appraisalSummary: appraisal({ pending: 1, assessed: 2, toCheck: 4 }) })
+    expect(stepState('risk-of-bias', d)).toEqual({ state: 'in-progress', count: '2 assessed · 4 to check' })
+    expect(nextBlockedReason('risk-of-bias', d)).toBe('Finish assessing the included studies to continue.')
+  })
+
+  it('does not hold the step open for studies with no text, and is unblocked once skipped', () => {
+    expect(nextBlockedReason('risk-of-bias', base({ appraisalSummary: appraisal({ pending: 1, assessed: 2, noUsableText: 1 }) }))).toBeNull()
+    expect(stepState('risk-of-bias', base({ riskOfBiasSkipped: true }))).toEqual({ state: 'complete', count: 'Skipped' })
+    expect(nextBlockedReason('risk-of-bias', base({ riskOfBiasSkipped: true, appraisalSummary: appraisal({ pending: 3, assessed: 0 }) }))).toBeNull()
+  })
+
+  it('falls back to the RoB 2 counts when the server has not sent the tool-aware ones', () => {
+    expect(stepState('risk-of-bias', base({ riskOfBiasSummary: rob2({ pending: 1, low: 2 }) }))).toEqual({ state: 'in-progress', count: '2 assessed' })
+  })
+})
+
+describe('Evidence grading', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const grading = (over: Record<string, unknown> = {}) => ({
+    tool: 'RobTwo', observational: false, totalOutcomes: 3, pending: 0, veryLow: 0, low: 1, moderate: 2, high: 0, noEvidence: 0, stale: 0, readyToRun: 0,
+    calculated: 0, byModel: 0, setByYou: 0, checked: 0, ratingsTotal: 0, aiModel: null, ...over,
+  }) as never
+
+  it('does not hold the step open for an outcome nobody reported on', () => {
+    const d = base({ gradingSummary: grading({ pending: 1, noEvidence: 1 }) })
+    expect(stepState('evidence-grading', d).state).toBe('complete')
+    expect(nextBlockedReason('evidence-grading', d)).toBeNull()
+  })
+
+  it('still blocks while an outcome with evidence is ungraded, and counts the outcomes to update', () => {
+    const d = base({ gradingSummary: grading({ pending: 2, noEvidence: 1, stale: 1 }) })
+    expect(stepState('evidence-grading', d)).toEqual({ state: 'in-progress', count: '3 outcomes · 1 to update' })
+    expect(nextBlockedReason('evidence-grading', d)).toBe('Finish grading the outcomes to continue.')
+  })
+
+  it('is unblocked once skipped, and falls back to the old counts when the server has not sent the new ones', () => {
+    expect(nextBlockedReason('evidence-grading', base({ evidenceGradingSkipped: true, gradingSummary: grading({ pending: 3 }) }))).toBeNull()
+    expect(nextBlockedReason('evidence-grading', base({ evidenceGradingSummary: { totalOutcomes: 2, pending: 1, veryLow: 0, low: 0, moderate: 1, high: 0 } as never })))
+      .toBe('Finish grading the outcomes to continue.')
+  })
+})
+
+describe('Write SLR', () => {
+  const base = (over: Record<string, unknown> = {}) => makeDetail({
+    criteria: [makeCriterion()], fullTextScreeningSummary: { total: 3, included: 3, excluded: 0, needsManualReview: 0, pending: 0 } as never, ...over,
+  })
+  const status = (over: Record<string, unknown> = {}) => ({ sections: 9, expectedSections: 9, generating: false, done: 0, total: 0, error: null, staleCount: 0, editedSections: 0, ...over }) as never
+
+  it('is locked until full text screening has produced included studies', () => {
+    expect(stepState('write-slr', makeDetail({})).state).toBe('locked')
+  })
+
+  it('is complete only when every section exists and the review has not changed since', () => {
+    expect(stepState('write-slr', base({ manuscriptStatus: status() }))).toEqual({ state: 'complete', count: 'Draft ready' })
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ staleCount: 2 }) }))).toEqual({ state: 'in-progress', count: 'Draft ready · 2 changes to review' })
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ sections: 7 }) }))).toEqual({ state: 'in-progress', count: '7 of 9 sections' })
+  })
+
+  it('says it is writing, and that there is no draft yet', () => {
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ sections: 0, generating: true }) }))).toEqual({ state: 'in-progress', count: 'Writing…' })
+    expect(stepState('write-slr', base({ manuscriptStatus: status({ sections: 0 }) }))).toEqual({ state: 'not-started', count: 'Draft pending' })
+  })
+
+  it('falls back to the old text when the server has not sent a status', () => {
+    expect(stepState('write-slr', base())).toEqual({ state: 'not-started', count: 'Draft pending' })
+  })
+})

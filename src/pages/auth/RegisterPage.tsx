@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -9,8 +9,10 @@ import toast from 'react-hot-toast'
 import { authApi } from '../../api/auth'
 import { useAuthStore } from '../../store/authStore'
 import { OtpInput } from '../../components/ui/OtpInput'
-import { GoogleButton } from '../../components/ui/GoogleButton'
+import { GoogleButton, GOOGLE_SIGN_IN_ENABLED } from '../../components/ui/GoogleButton'
 import { cn } from '../../lib/utils'
+import { track } from '../../lib/analytics'
+import { readPendingIntent } from '../../lib/pendingIntent'
 
 // ── Step 1: Email ──────────────────────────────────────────────────────────
 const emailSchema = z.object({
@@ -62,7 +64,8 @@ const slideVariants = {
 }
 
 export function RegisterPage() {
-  const navigate = useNavigate()
+  // Carried to the login link so a saved destination survives switching pages. After sign-up, GuestRoute redirects.
+  const location = useLocation()
   const loginStore = useAuthStore((s) => s.login)
 
   const [step, setStep] = useState<Step>('email')
@@ -94,6 +97,7 @@ export function RegisterPage() {
   }, [])
 
   const handleEmailSubmit = emailForm.handleSubmit(async (data) => {
+    track({ name: 'registration_start', method: 'email', fromHomepage: readPendingIntent() !== null })
     setIsSubmitting(true)
     try {
       await authApi.sendOtp(data.email)
@@ -157,8 +161,8 @@ export function RegisterPage() {
         verificationToken,
       })
       loginStore(res.data)
+      track({ name: 'registration_complete', method: 'email' })
       toast.success('Account created! Welcome to HumaniseAI.')
-      navigate('/app')
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message ?? 'Registration failed. Please try again.'
       toast.error(msg)
@@ -256,13 +260,17 @@ export function RegisterPage() {
                 exit="exit"
                 transition={{ duration: 0.25, ease: 'easeInOut' }}
               >
-                <GoogleButton label="Sign up with Google" />
+                {GOOGLE_SIGN_IN_ENABLED ? (
+                  <>
+                    <GoogleButton label="Sign up with Google" onStart={() => track({ name: 'registration_start', method: 'google', fromHomepage: readPendingIntent() !== null })} />
 
-                <div className="flex items-center gap-3 my-5">
-                  <div className="flex-1 border-t border-border-h" />
-                  <span className="text-xs text-text-sec font-medium uppercase tracking-wider">or with email</span>
-                  <div className="flex-1 border-t border-border-h" />
-                </div>
+                    <div className="flex items-center gap-3 my-5">
+                      <div className="flex-1 border-t border-border-h" />
+                      <span className="text-xs text-text-sec font-medium uppercase tracking-wider">or with email</span>
+                      <div className="flex-1 border-t border-border-h" />
+                    </div>
+                  </>
+                ) : null}
 
                 <form onSubmit={handleEmailSubmit} className="space-y-4">
                   <div>
@@ -324,6 +332,7 @@ export function RegisterPage() {
                   Already have an account?{' '}
                   <Link
                     to="/login"
+                    state={location.state}
                     className="font-medium text-purple-accent hover:text-purple-text transition-colors"
                   >
                     Sign in
@@ -394,10 +403,10 @@ export function RegisterPage() {
                 </div>
 
                 {/* Google fallback */}
-                <div className="pt-4 border-t border-border-h">
+                {GOOGLE_SIGN_IN_ENABLED ? <div className="pt-4 border-t border-border-h">
                   <p className="text-xs text-text-sec text-center mb-3">Or skip verification entirely</p>
-                  <GoogleButton label="Sign up with Google" />
-                </div>
+                  <GoogleButton label="Sign up with Google" onStart={() => track({ name: 'registration_start', method: 'google', fromHomepage: readPendingIntent() !== null })} />
+                </div> : null}
               </motion.div>
             )}
 

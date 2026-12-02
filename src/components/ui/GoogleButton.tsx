@@ -1,16 +1,34 @@
-import { useGoogleLogin } from '@react-oauth/google'
+import { GoogleOAuthProvider, useGoogleLogin } from '@react-oauth/google'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { authApi } from '../../api/auth'
 
 interface GoogleButtonProps {
   label?: string
+  /** Called when the user starts Google sign-in (analytics on the register page). */
+  onStart?: () => void
 }
 
-export function GoogleButton({ label = 'Continue with Google' }: GoogleButtonProps) {
-  const navigate = useNavigate()
+const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
+
+/** False when the build has no Google client id: the button and its "or" divider are not shown at all. */
+export const GOOGLE_SIGN_IN_ENABLED = !!CLIENT_ID
+
+/**
+ * Google sign-in. The provider lives here, not at the app root, so Google's script (about 100 KB) loads only on
+ * the pages that show this button. Without a client id the library throws on first use, so nothing renders.
+ */
+export function GoogleButton(props: GoogleButtonProps) {
+  if (!CLIENT_ID) return null
+  return (
+    <GoogleOAuthProvider clientId={CLIENT_ID}>
+      <GoogleButtonInner {...props} />
+    </GoogleOAuthProvider>
+  )
+}
+
+function GoogleButtonInner({ label = 'Continue with Google', onStart }: GoogleButtonProps) {
   const login = useAuthStore((s) => s.login)
 
   const mutation = useMutation({
@@ -20,8 +38,8 @@ export function GoogleButton({ label = 'Continue with Google' }: GoogleButtonPro
     },
     onSuccess: (data) => {
       login(data)
+      // GuestRoute takes the user on to postAuthDestination once they are signed in.
       toast.success('Signed in with Google!')
-      navigate('/app')
     },
     onError: () => {
       toast.error('Google sign-in failed. Please try again.')
@@ -43,7 +61,7 @@ export function GoogleButton({ label = 'Continue with Google' }: GoogleButtonPro
   return (
     <button
       type="button"
-      onClick={() => googleLogin()}
+      onClick={() => { onStart?.(); googleLogin() }}
       disabled={mutation.isPending}
       className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md
                  bg-white text-gray-800 font-medium text-sm border border-gray-300

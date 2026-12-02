@@ -72,6 +72,12 @@ export interface SystematicReviewDetail extends SystematicReview {
   riskOfBiasTool:           RiskOfBiasTool
   /** Why the appraisal tool is what it is, from the included studies' designs; null when they say nothing either way. */
   riskOfBiasToolNote?:      string | null
+  /** The risk-of-bias counts for the tool the review uses (riskOfBiasSummary is the RoB 2 table only). */
+  appraisalSummary?:        AppraisalSummary | null
+  /** The grading counts with no-evidence and stale outcomes separated out (evidenceGradingSummary counts them as pending). */
+  gradingSummary?:          GradingSummary | null
+  /** Where the manuscript stands: how many sections, whether it is being written, whether the review changed since. */
+  manuscriptStatus?:        ManuscriptStatus | null
   /** The student chose not to do citation chaining (it is optional). Reversible. */
   snowballSkipped?:         boolean
   /** Where citation chaining stands; null until there are included studies or found records. */
@@ -403,6 +409,8 @@ export interface ExtractionVariable {
   isOutcome:    boolean
   sortOrder:    number
   createdAt:    string
+  /** What to read and how to write it (unit, format). Sent to the model with the name. */
+  description?: string | null
 }
 
 export type ExtractionSourceType = 'Abstract' | 'FullText'
@@ -417,6 +425,14 @@ export interface ExtractedValueItem {
   attempted:        boolean
   aiModel?:         string | null
   promptVersion?:   string | null
+  /** The model read the text and the variable is not in it. */
+  notReported?:     boolean
+  /** Whether the quote was found in the text that was read. Null when there is no quote. */
+  quoteVerified?:   boolean | null
+  /** When the reviewer confirmed or edited this value. */
+  checkedAt?:       string | null
+  /** What the model first read, kept when the reviewer edits the value. */
+  aiValue?:         string | null
 }
 
 export interface ExtractionRecord {
@@ -452,6 +468,16 @@ export interface ExtractionSummary {
   // decision made yet): these have one, and it resolves to nothing readable, so no re-run can
   // ever extract them. Counted separately so the step can name the problem instead of waiting.
   noUsableText: number
+  /** Studies with readable text that still have a value the model has not tried: what a run would read. */
+  readyToRun?:   number
+  /** Values whose quote was not found in the text and that the reviewer has not checked. */
+  toCheck?:      number
+  checked?:      number
+  valuesTotal?:  number
+  edited?:       number
+  fromFullText?: number
+  fromAbstract?: number
+  aiModel?:      string | null
 }
 
 export type ExtractionFilter = 'all' | 'needsPdf' | 'abstractOnly'
@@ -464,12 +490,34 @@ export interface PaginatedExtraction {
   summary:  ExtractionSummary
 }
 
+export interface ExtractionFailure { paperId: string; title: string; reason: string }
+
+/** What the last run did. Kept until the next run writes its own. */
+export interface ExtractionRunResult {
+  attempted: number
+  extracted: number
+  failed:    ExtractionFailure[]
+  noText:    number
+  cancelled: boolean
+  ranAt:     string | null
+  truncated: number
+}
+
 export interface ExtractionRunStatus {
   isRunning: boolean
   done:      number
   total:     number
   skipped:   number
+  result?:   ExtractionRunResult | null
+  error?:    string | null
 }
+
+export interface ExtractionVariableImpact { values: number; edited: number; gradeAssessments: number; effectData: number }
+
+export interface ExtractionVariableDraft { name: string; isAiSuggested?: boolean; isOutcome?: boolean; description?: string | null }
+
+/** Edit a value (value), confirm it as read (confirm), or put back what the model read (restoreAi). */
+export interface ExtractedValueUpdate { value?: string | null; confirm?: boolean; restoreAi?: boolean }
 
 // ── Risk of Bias Assessment step ─────────────────────────────────────────────
 // One rating per (ImportedPaper × fixed RoB 2 domain) — mirrors ScreeningDecision/verdict shape,
@@ -538,6 +586,105 @@ export interface RiskOfBiasRunStatus {
 }
 
 export type RiskOfBiasTool = 'RobTwo' | 'RobinsI'
+
+// ── Risk of bias step, both tools through one set of shapes ──────────────────
+// Ratings are named by level ("Low", "SomeConcerns", "Serious", ...) and domains by key; which tool applies is the review's riskOfBiasTool.
+
+export interface AppraisalRating {
+  id:               string
+  domain:           string
+  domainLabel:      string
+  domainIndex:      number
+  rating:           string
+  /** What the model rated, kept when the reviewer changed the rating. */
+  aiRating:         string | null
+  aiRationale:      string | null
+  supportingQuote:  string | null
+  /** False also when the most favourable rating has no quote behind it. */
+  quoteVerified:    boolean | null
+  isManualOverride: boolean
+  checkedAt:        string | null
+  /** True when the model read the full text, false when only the abstract. */
+  readFromFullText: boolean | null
+  aiModel:          string | null
+  promptVersion:    string | null
+}
+
+export interface AppraisalRecord {
+  paperId:             string
+  title:               string
+  authors:             string
+  publicationDate:     string
+  journal:             string
+  doi:                 string
+  source:              string
+  typeBadge:           string
+  citations:           number
+  abstract:            string
+  fullTextStatus:      FullTextStatus
+  useAbstractFallback: boolean
+  overall:             string
+  overallReason:       string
+  overallAdvice:       string | null
+  ratings:             AppraisalRating[]
+}
+
+export interface AppraisalSummary {
+  tool:         RiskOfBiasTool
+  total:        number
+  pending:      number
+  assessed:     number
+  /** Studies at each overall level, by level name (Pending included). */
+  levels:       Record<string, number>
+  needsPdf:     number
+  abstractOnly: number
+  noUsableText: number
+  /** Studies with readable text that still have a domain the model has not tried: what a run would read. */
+  readyToRun:   number
+  /** Ratings whose quote was not found in the text and that the reviewer has not checked. */
+  toCheck:      number
+  checked:      number
+  edited:       number
+  ratingsTotal: number
+  fromFullText: number
+  fromAbstract: number
+  aiModel:      string | null
+}
+
+export interface PaginatedAppraisal {
+  items:    AppraisalRecord[]
+  total:    number
+  page:     number
+  pageSize: number
+  summary:  AppraisalSummary
+  toolDesignMismatchWarning: string | null
+}
+
+export interface AppraisalFailure { paperId: string; title: string; reason: string }
+
+export interface AppraisalRunResult {
+  attempted: number
+  assessed:  number
+  failed:    AppraisalFailure[]
+  noText:    number
+  cancelled: boolean
+  ranAt:     string | null
+  truncated: number
+}
+
+export interface AppraisalRunStatus {
+  isRunning: boolean
+  done:      number
+  total:     number
+  skipped:   number
+  result?:   AppraisalRunResult | null
+  error?:    string | null
+}
+
+/** Set a rating (rating), confirm it as read (confirm), or put back the model's rating (restoreAi). */
+export interface AppraisalRatingUpdate { rating?: string; confirm?: boolean; restoreAi?: boolean }
+
+export interface AppraisalClearImpact { tool: RiskOfBiasTool; ratings: number; edited: number; studies: number; gradeAssessments: number }
 
 // ── ROBINS-I (Risk of Bias Assessment step, alternative tool) ────────────────
 // Opt-in alternative to the RoB 2 set above, for reviews of non-randomized/observational studies
@@ -652,6 +799,86 @@ export interface EvidenceGradeRecord {
   upgradeRatings:    GradeUpgradeRatingRecord[]
 }
 
+// ── Evidence grading, one set of shapes for downgrade domains and upgrade factors ──
+
+export type GradingSource = 'Calculated' | 'Model' | 'You' | 'None'
+
+export interface GradingRating {
+  id:               string
+  /** "Domain" (a downgrade) or "Upgrade". */
+  kind:             'Domain' | 'Upgrade'
+  key:              string
+  label:            string
+  index:            number
+  rating:           string
+  /** What the model or the calculation rated, kept when the reviewer changed the rating. */
+  aiRating:         string | null
+  aiRationale:      string | null
+  source:           GradingSource
+  isManualOverride: boolean
+  checkedAt:        string | null
+}
+
+export interface GradingRecord {
+  outcomeVariableId: string
+  outcomeName:       string
+  studyCount:        number
+  overall:           string
+  starting:          'High' | 'Low'
+  certaintyReason:   string
+  /** A study's value or risk-of-bias rating changed after this outcome was last graded. */
+  stale:             boolean
+  /** No included study reported a value for the outcome. */
+  noEvidence:        boolean
+  ratings:           GradingRating[]
+  upgradeRatings:    GradingRating[]
+}
+
+export interface GradingSummary {
+  tool:          RiskOfBiasTool
+  observational: boolean
+  totalOutcomes: number
+  pending:       number
+  veryLow:       number
+  low:           number
+  moderate:      number
+  high:          number
+  noEvidence:    number
+  stale:         number
+  /** Outcomes with evidence that still have a rating nobody has made: what a run would grade. */
+  readyToRun:    number
+  calculated:    number
+  byModel:       number
+  setByYou:      number
+  checked:       number
+  ratingsTotal:  number
+  aiModel:       string | null
+}
+
+export interface GradingRecordsResponse { items: GradingRecord[]; summary: GradingSummary }
+
+export interface GradingFailure { outcomeId: string; name: string; reason: string }
+
+export interface GradingRunResult {
+  attempted: number
+  graded:    number
+  failed:    GradingFailure[]
+  noEvidence: number
+  cancelled: boolean
+  ranAt:     string | null
+}
+
+export interface GradingRunStatus {
+  isRunning: boolean
+  done:      number
+  total:     number
+  result?:   GradingRunResult | null
+  error?:    string | null
+}
+
+/** Set a rating (rating), confirm it as read (confirm), or put back the model's rating (restoreAi). */
+export interface GradingRatingUpdate { rating?: string; confirm?: boolean; restoreAi?: boolean }
+
 export interface EvidenceGradingSummary {
   totalOutcomes: number
   pending:       number
@@ -680,7 +907,8 @@ export interface EvidenceGradingRunStatus {
 // retrieved paper metadata.
 
 export type ManuscriptSectionKey =
-  | 'Abstract' | 'Introduction' | 'Methods' | 'Results' | 'Discussion' | 'Limitations' | 'Conclusion'
+  | 'Abstract' | 'Introduction' | 'Methods' | 'StudyCharacteristics' | 'RiskOfBiasByDomain'
+  | 'Results' | 'Discussion' | 'Limitations' | 'Conclusion'
 
 export interface ManuscriptSection {
   key:         ManuscriptSectionKey
@@ -690,6 +918,16 @@ export interface ManuscriptSection {
   sortOrder:   number
   generatedAt: string | null
   updatedAt:   string
+  /** "Written" (the model wrote it) or "Built" (made from the review's data; free to refresh). */
+  kind?:       'Written' | 'Built'
+  /** The reviewer changed the text by hand. */
+  isEdited?:   boolean
+  /** A regenerate or refresh replaced earlier text that can be brought back. */
+  hasPrevious?: boolean
+  /** The text differs from what the system wrote, and what it wrote is still held. */
+  canRestoreWritten?: boolean
+  /** The section's target length in words (0 for built sections). */
+  targetWords?: number
 }
 
 export interface ManuscriptCitation {
@@ -708,6 +946,25 @@ export interface Manuscript {
   citations:   ManuscriptCitation[]
   generatedAt: string | null
   wordCount:   number
+  /** What changed in the review after this was generated, in words. Empty when the manuscript still matches the review. */
+  staleReasons?: string[] | null
+}
+
+export interface ManuscriptStatus {
+  sections:         number
+  expectedSections: number
+  generating:       boolean
+  done:             number
+  total:            number
+  error:            string | null
+  staleCount:       number
+  editedSections:   number
+}
+
+export interface ManuscriptChecks {
+  readinessBlockers: { type: string; detail: string }[]
+  prismaIssues:      string[]
+  issues:            { type: string; section: string; detail: string }[]
 }
 
 // ── Export step ──────────────────────────────────────────────────────────────

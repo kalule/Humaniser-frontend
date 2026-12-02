@@ -5,6 +5,7 @@ import {
   type EvidenceDocument, type Report, type ReportContent,
 } from '../../lib/authorshipEvidence'
 import { ErrorNote, LabelBadge, Note, dangerButton, primaryButton, secondaryButton } from './ui'
+import { ShareDocumentButton } from '../sharing/ShareDocumentDialog'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -233,6 +234,7 @@ export function ReportTab({ doc, reportCredits, onReload, onOpenDeclaration }: {
                     <button type="button" onClick={() => { void open(r.id) }} disabled={busy !== null} className={secondaryButton}>{busy === 'open:' + r.id ? 'Opening…' : 'View'}</button>
                     <button type="button" onClick={() => { void download(r.id, r.reportNumber, 'pdf') }} disabled={busy !== null} className={secondaryButton}>{busy === 'pdf:' + r.id ? 'Preparing…' : 'PDF'}</button>
                     <button type="button" onClick={() => { void download(r.id, r.reportNumber, 'docx') }} disabled={busy !== null} className={secondaryButton}>{busy === 'docx:' + r.id ? 'Preparing…' : 'Word'}</button>
+                    <ShareDocumentButton kind="AuthorshipEvidenceReport" documentId={r.id} />
                     <button type="button" onClick={() => setConfirmDelete(r.id)} disabled={busy !== null} className="rounded px-1 text-[13px] font-semibold text-red-700 underline outline-none focus-visible:ring-2 focus-visible:ring-red-700/40">Delete</button>
                   </div>
                 )}

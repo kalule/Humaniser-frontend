@@ -332,6 +332,30 @@ export const systematicReviewApi = {
       `/api/v1/systematicreview/${id}/extraction-variables/suggest-outcomes`,
     )),
 
+  addExtractionVariables: async (
+    id: string, variables: import('../types/systematicReview').ExtractionVariableDraft[]
+  ): Promise<import('../types/systematicReview').ExtractionVariable[]> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').ExtractionVariable[]>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/batch`, { variables },
+    )),
+
+  updateExtractionVariable: async (
+    id: string, variableId: string, patch: { name?: string; description?: string; isOutcome?: boolean }
+  ): Promise<import('../types/systematicReview').ExtractionVariable> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').ExtractionVariable>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/${variableId}`, patch,
+    )),
+
+  reorderExtractionVariables: async (id: string, variableIds: string[]): Promise<import('../types/systematicReview').ExtractionVariable[]> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').ExtractionVariable[]>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/order`, { variableIds },
+    )),
+
+  getExtractionVariableImpact: async (id: string, variableId: string): Promise<import('../types/systematicReview').ExtractionVariableImpact> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').ExtractionVariableImpact>>(
+      `/api/v1/systematicreview/${id}/extraction-variables/${variableId}/impact`,
+    )),
+
   deleteExtractionVariable: async (id: string, variableId: string): Promise<void> => {
     await client.delete(`/api/v1/systematicreview/${id}/extraction-variables/${variableId}`)
   },
@@ -364,20 +388,29 @@ export const systematicReviewApi = {
       `/api/v1/systematicreview/${id}/extraction/run-status`,
     )),
 
-  rerunExtractionForPaper: async (id: string, paperId: string): Promise<import('../types/systematicReview').ExtractionRecord> =>
+  stopExtraction: async (id: string): Promise<void> => {
+    await client.post(`/api/v1/systematicreview/${id}/extraction/stop`)
+  },
+
+  rerunExtractionForPaper: async (id: string, paperId: string, keepEdits = true): Promise<import('../types/systematicReview').ExtractionRecord> =>
     unwrap(await client.post<Wrap<import('../types/systematicReview').ExtractionRecord>>(
-      `/api/v1/systematicreview/${id}/papers/${paperId}/extraction/rerun`,
+      `/api/v1/systematicreview/${id}/papers/${paperId}/extraction/rerun`, { keepEdits },
     )),
 
   updateExtractedValue: async (
-    id: string, valueId: string, value: string | null
+    id: string, valueId: string, update: string | null | import('../types/systematicReview').ExtractedValueUpdate
   ): Promise<import('../types/systematicReview').ExtractedValueItem> =>
     unwrap(await client.put<Wrap<import('../types/systematicReview').ExtractedValueItem>>(
-      `/api/v1/systematicreview/${id}/extraction/values/${valueId}`, { value },
+      `/api/v1/systematicreview/${id}/extraction/values/${valueId}`,
+      update !== null && typeof update === 'object' ? update : { value: update },
     )),
 
   skipExtraction: async (id: string): Promise<void> => {
     await client.post(`/api/v1/systematicreview/${id}/extraction/skip`)
+  },
+
+  setExtractionSkipped: async (id: string, skipped: boolean): Promise<void> => {
+    await client.put(`/api/v1/systematicreview/${id}/extraction/skip`, { skipped })
   },
 
   // ── Risk of Bias Assessment step ─────────────────────────────────────────────
@@ -409,6 +442,70 @@ export const systematicReviewApi = {
     unwrap(await client.put<Wrap<import('../types/systematicReview').RiskOfBiasDomainRating>>(
       `/api/v1/systematicreview/${id}/risk-of-bias/ratings/${ratingId}`, { rating },
     )),
+
+  // ── Risk of bias, both tools (one set of endpoints; the review's tool says which) ──
+
+  getAppraisalRecords: async (
+    id: string, params?: { search?: string; filter?: 'all' | 'toCheck' | 'pending'; page?: number; pageSize?: number }
+  ): Promise<import('../types/systematicReview').PaginatedAppraisal> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').PaginatedAppraisal>>(`/api/v1/systematicreview/${id}/appraisal/records`, { params })),
+
+  runAppraisal: async (id: string): Promise<{ jobId: string }> =>
+    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/appraisal/run`)),
+
+  getAppraisalStatus: async (id: string): Promise<import('../types/systematicReview').AppraisalRunStatus> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').AppraisalRunStatus>>(`/api/v1/systematicreview/${id}/appraisal/status`)),
+
+  stopAppraisal: async (id: string): Promise<void> => {
+    await client.post(`/api/v1/systematicreview/${id}/appraisal/stop`)
+  },
+
+  rerunAppraisalForPaper: async (id: string, paperId: string, keepEdits = true): Promise<import('../types/systematicReview').AppraisalRecord> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').AppraisalRecord>>(
+      `/api/v1/systematicreview/${id}/appraisal/papers/${paperId}/rerun`, { keepEdits })),
+
+  updateAppraisalRating: async (
+    id: string, ratingId: string, update: import('../types/systematicReview').AppraisalRatingUpdate
+  ): Promise<import('../types/systematicReview').AppraisalRating> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').AppraisalRating>>(`/api/v1/systematicreview/${id}/appraisal/ratings/${ratingId}`, update)),
+
+  setAppraisalSkipped: async (id: string, skipped: boolean): Promise<void> => {
+    await client.put(`/api/v1/systematicreview/${id}/appraisal/skip`, { skipped })
+  },
+
+  getAppraisalClearImpact: async (id: string): Promise<import('../types/systematicReview').AppraisalClearImpact> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').AppraisalClearImpact>>(`/api/v1/systematicreview/${id}/appraisal/clear-impact`)),
+
+  clearAppraisal: async (id: string): Promise<import('../types/systematicReview').AppraisalClearImpact> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').AppraisalClearImpact>>(`/api/v1/systematicreview/${id}/appraisal/clear`)),
+
+  // ── Evidence grading (one set of endpoints for domains and upgrade factors) ──
+
+  getGradingRecords: async (id: string): Promise<import('../types/systematicReview').GradingRecordsResponse> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').GradingRecordsResponse>>(`/api/v1/systematicreview/${id}/grading/records`)),
+
+  runGrading: async (id: string): Promise<{ jobId: string }> =>
+    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/grading/run`)),
+
+  getGradingStatus: async (id: string): Promise<import('../types/systematicReview').GradingRunStatus> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').GradingRunStatus>>(`/api/v1/systematicreview/${id}/grading/status`)),
+
+  stopGrading: async (id: string): Promise<void> => {
+    await client.post(`/api/v1/systematicreview/${id}/grading/stop`)
+  },
+
+  rerunGradingOutcome: async (id: string, outcomeId: string, keepEdits = true): Promise<import('../types/systematicReview').GradingRecord> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').GradingRecord>>(
+      `/api/v1/systematicreview/${id}/grading/outcomes/${outcomeId}/rerun`, { keepEdits })),
+
+  updateGradingRating: async (
+    id: string, ratingId: string, update: import('../types/systematicReview').GradingRatingUpdate
+  ): Promise<import('../types/systematicReview').GradingRating> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').GradingRating>>(`/api/v1/systematicreview/${id}/grading/ratings/${ratingId}`, update)),
+
+  setGradingSkipped: async (id: string, skipped: boolean): Promise<void> => {
+    await client.put(`/api/v1/systematicreview/${id}/grading/skip`, { skipped })
+  },
 
   skipRiskOfBias: async (id: string): Promise<void> => {
     await client.post(`/api/v1/systematicreview/${id}/risk-of-bias/skip`)
@@ -503,6 +600,26 @@ export const systematicReviewApi = {
       `/api/v1/systematicreview/${id}/write-slr/generate`, null,
       { timeout: 240_000, params: { acknowledgeIncomplete } },
     )),
+
+  /** Writes the whole manuscript in the background; poll getManuscriptStatus. Same gates as generateManuscript (409 when not ready). */
+  startManuscript: async (id: string, acknowledgeIncomplete = false): Promise<{ jobId: string }> =>
+    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/write-slr/start`, null, { params: { acknowledgeIncomplete } })),
+
+  getManuscriptStatus: async (id: string): Promise<import('../types/systematicReview').ManuscriptStatus> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').ManuscriptStatus>>(`/api/v1/systematicreview/${id}/write-slr/status`)),
+
+  /** Rebuilds the sections made from the review's data (free), against the manuscript's own citation numbering. */
+  refreshManuscriptTables: async (id: string): Promise<import('../types/systematicReview').Manuscript> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').Manuscript>>(`/api/v1/systematicreview/${id}/write-slr/refresh-tables`)),
+
+  restoreManuscriptSection: async (
+    id: string, sectionKey: import('../types/systematicReview').ManuscriptSectionKey, which: 'written' | 'previous'
+  ): Promise<import('../types/systematicReview').ManuscriptSection> =>
+    unwrap(await client.post<Wrap<import('../types/systematicReview').ManuscriptSection>>(
+      `/api/v1/systematicreview/${id}/write-slr/sections/${sectionKey}/restore`, { which })),
+
+  getManuscriptChecks: async (id: string): Promise<import('../types/systematicReview').ManuscriptChecks> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').ManuscriptChecks>>(`/api/v1/systematicreview/${id}/write-slr/checks`)),
 
   regenerateManuscriptSection: async (
     id: string, sectionKey: import('../types/systematicReview').ManuscriptSectionKey

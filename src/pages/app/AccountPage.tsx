@@ -19,20 +19,25 @@ import {
   TriangleAlert,
   Zap,
   ArrowRight,
+  Mail,
 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { EmailPreferencesTab } from '../../components/account/EmailPreferencesTab'
 import { cn, formatNumber, formatDate } from '../../lib/utils'
 import { useAuthStore } from '../../store/authStore'
 import { userApi } from '../../api/user'
 import { subscriptionApi } from '../../api/subscription'
 import { Badge } from '../../components/ui/Badge'
+import { planDisplayName } from '../../lib/planNames'
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
 
-type Tab = 'profile' | 'security' | 'billing' | 'danger'
+type Tab = 'profile' | 'security' | 'email' | 'billing' | 'danger'
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'profile', label: 'Profile', icon: <User size={15} /> },
   { id: 'security', label: 'Security', icon: <Shield size={15} /> },
+  { id: 'email', label: 'Email', icon: <Mail size={15} /> },
   { id: 'billing', label: 'Billing', icon: <CreditCard size={15} /> },
   { id: 'danger', label: 'Danger Zone', icon: <AlertTriangle size={15} /> },
 ]
@@ -405,8 +410,8 @@ function BillingTab() {
           <div>
             <p className="text-xs text-text-sec uppercase tracking-wider font-medium mb-1">Current Plan</p>
             <div className="flex items-center gap-2">
-              <span className="text-lg font-bold text-text-pri">{planLabel}</span>
-              <Badge variant={planBadgeVariant}>{planLabel}</Badge>
+              <span className="text-lg font-bold text-text-pri">{planDisplayName(planLabel)}</span>
+              <Badge variant={planBadgeVariant}>{planDisplayName(planLabel)}</Badge>
             </div>
             <p className="text-sm text-text-sec mt-0.5">{planPrice}</p>
           </div>
@@ -656,11 +661,15 @@ function DangerZoneTab() {
 // ─── Main AccountPage ─────────────────────────────────────────────────────────
 
 export function AccountPage() {
-  const [activeTab, setActiveTab] = useState<Tab>('profile')
+  // Email footers link to /app/account?tab=email.
+  const [params] = useSearchParams()
+  const requested = params.get('tab')
+  const [activeTab, setActiveTab] = useState<Tab>(TABS.some((t) => t.id === requested) ? (requested as Tab) : 'profile')
 
   const TAB_CONTENT: Record<Tab, React.ReactNode> = {
     profile: <ProfileTab />,
     security: <SecurityTab />,
+    email: <EmailPreferencesTab />,
     billing: <BillingTab />,
     danger: <DangerZoneTab />,
   }

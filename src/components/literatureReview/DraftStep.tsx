@@ -18,6 +18,7 @@ import { useRunPoll } from '../../hooks/useRunPoll'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { TextLevelBadge, TextLevelSummary } from './TextLevel'
 import { StepFooter } from './StepFooter'
+import { hasUnlimitedCredits } from '../../lib/usageMeter'
 
 /** What the server charges for one model-written section (LiteratureReviewStudio:DraftCreditsPerSection). */
 const CREDITS_PER_SECTION = 4
@@ -48,7 +49,7 @@ const secId = (code: string) => `lr-sec-${code}`
 export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: {
   review: Review; onChanged: () => void; onNext: () => void; onBack?: () => void; onAddEvidence?: () => void
 }) {
-  const unlimited = useAuthStore(s => s.user?.plan) === 'Unlimited'
+  const unlimited = useAuthStore(s => hasUnlimitedCredits(s.user?.creditsLimit))
   const [outline, setOutline] = useState<Outline | null | undefined>(undefined)
   const [sections, setSections] = useState<Section[]>([])
   const [pool, setPool] = useState<PoolSource[]>([])

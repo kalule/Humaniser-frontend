@@ -53,3 +53,11 @@ export function usageSummaryText(m: UsageMetric, planIsUnlimited: boolean): stri
 
 /** A progress bar only makes sense against a real cap. */
 export const showUsageBar = (m: Pick<UsageMetric, 'unlimited'>) => !m.unlimited
+
+/**
+ * Whether credits have no cap. Unlike words, no plan gets unlimited credits — Professional has a
+ * 35,000 monthly credit limit that the server enforces — so this goes by the limit alone, never
+ * by the plan name.
+ */
+export const hasUnlimitedCredits = (creditsLimit: number | undefined | null) =>
+  (creditsLimit ?? 0) >= UNLIMITED_LIMIT_THRESHOLD

@@ -17,6 +17,20 @@ const config: Config = {
         'text-main': '#F8FAFC',
         muted: '#94A3B8',
 
+        /* Marketing palette (homepage) — CSS custom properties in index.css */
+        brand: {
+          navy:          'var(--brand-navy)',
+          teal:          'var(--brand-teal)',
+          'teal-hover':  'var(--brand-teal-hover)',
+          'teal-tint':   'var(--brand-teal-tint)',
+          page:          'var(--brand-page)',
+          grey:          'var(--brand-grey)',
+          'border-input': 'var(--brand-border-input)',
+          slate:         'var(--brand-slate)',
+          'slate-muted': 'var(--brand-slate-muted)',
+          gold:          'var(--brand-gold)',
+        },
+
         /* Light-theme design tokens — map to CSS custom properties */
         'surface-page':    'var(--surface-page)',
         'surface-rail':    'var(--surface-rail)',

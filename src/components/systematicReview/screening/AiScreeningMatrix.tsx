@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { hasUnlimitedCredits } from '../../../lib/usageMeter'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Scale, Search, Sparkles } from 'lucide-react'
 import { cn, disambiguateLabels } from '../../../lib/utils'
@@ -331,7 +332,7 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRunningJob, reviewId])
 
-  const creditsAvailable = !user || user.plan === 'Unlimited' ? null : user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed
+  const creditsAvailable = !user || hasUnlimitedCredits(user.creditsLimit) ? null : user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed
   const estimate = aiScreeningEstimate(mode, summary?.pending ?? 0, creditsAvailable)
 
   const handleRunAiScreening = async () => {

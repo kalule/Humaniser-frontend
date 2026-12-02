@@ -6,6 +6,7 @@ import { useLibraryStore } from '../../store/libraryStore';
 import { useEditorFlushStore } from '../../store/editorFlushStore';
 import { resolvePageTitle, resolvePageSubtitle, matchEditorDocumentId, resolveEditorHeaderTitle } from '../../config/navigation';
 import { AccountMenu } from './AccountMenu';
+import { NotificationBell } from './NotificationBell';
 
 export function AppNavbar({ onMobileMenuClick }: { onMobileMenuClick?: () => void }) {
   const location = useLocation();
@@ -108,7 +109,10 @@ export function AppNavbar({ onMobileMenuClick }: { onMobileMenuClick?: () => voi
       </div>
 
       {/* Right side */}
-      <AccountMenu />
+      <div className="flex items-center gap-1">
+        <NotificationBell />
+        <AccountMenu />
+      </div>
     </header>
   );
 }

@@ -80,7 +80,7 @@ export function TermsPage() {
       <StaticSection heading="Subscription plans and billing">
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            Services are offered under Free, Pro, and Unlimited plans, each with specified usage limits
+            Services are offered under Free, Starter and Professional plans, each with specified usage limits
             (words, credits, or task allowances as applicable to the relevant Service) — see our{' '}
             <a href="/pricing" className={linkClass}>Pricing page</a>.
           </li>

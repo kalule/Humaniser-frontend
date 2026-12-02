@@ -37,6 +37,9 @@ self.addEventListener('fetch', (event) => {
     url.hostname !== self.location.hostname ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/health') ||
+    // Homepage media keep fixed names and are re-captured in place; video is fetched in ranges (206), which the
+    // Cache API refuses. Let the browser's normal HTTP cache handle them.
+    url.pathname.startsWith('/home/') ||
     request.method !== 'GET'
   ) {
     return

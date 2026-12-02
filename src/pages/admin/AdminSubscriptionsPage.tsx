@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi } from '../../api/admin'
 import { Badge } from '../../components/ui/Badge'
@@ -16,8 +16,9 @@ function PlanBadge({ plan }: { plan: string }) {
 
 export function AdminSubscriptionsPage() {
   const [page, setPage] = useState(1)
-  const [status, setStatus] = useState('')
-  const [plan, setPlan] = useState('')
+  const [searchParams] = useSearchParams()
+  const [status, setStatus] = useState(() => searchParams.get('status') ?? '')
+  const [plan, setPlan] = useState(() => searchParams.get('plan') ?? '')
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-subscriptions', page, status, plan],

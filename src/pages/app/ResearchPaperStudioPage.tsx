@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useTopicPrefill } from '../../hooks/useTopicPrefill'
 import { FileText, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { researchPaperApi } from '../../api/researchPaper'
 import { ComingSoon } from '../../components/app/ToolGate'
@@ -60,7 +61,10 @@ function PaperList() {
   const [list, setList] = useState<Load<PaperSummary[]>>({ state: 'loading' })
   const [options, setOptions] = useState<PaperOptions | null>(null)
   const [search, setSearch] = useState('')
-  const [creating, setCreating] = useState(false)
+  // A topic handed over from the homepage opens the new-paper form with it filled in.
+  const handoffTopic = useTopicPrefill()
+  const [prefill, setPrefill] = useState(handoffTopic)
+  const [creating, setCreating] = useState(handoffTopic !== null)
   const load = useCallback(() => {
     researchPaperApi.list().then(value => setList({ state: 'ready', value })).catch(e => setList({ state: 'error', message: errorMessage(e, 'Your papers could not be loaded.') }))
   }, [])
@@ -92,7 +96,7 @@ function PaperList() {
         Go from a topic to an evidence-grounded paper: approve your research question, find and screen sources, compare the evidence, then draft
         and check a paper in which every claim is tied to a source. Results are written only from results you supply.
       </p>
-      {creating && options ? <NewPaperForm options={options} onCancel={() => setCreating(false)} onCreated={p => navigate(`/app/research-paper/${p.id}`)} /> : null}
+      {creating && options ? <NewPaperForm options={options} initialTopic={prefill ?? ''} onCancel={() => { setCreating(false); setPrefill(null) }} onCreated={p => navigate(`/app/research-paper/${p.id}`)} /> : null}
       <DocumentList
         entries={entries}
         totalCount={list.state === 'ready' ? list.value.length : 0}
@@ -109,8 +113,8 @@ function PaperList() {
   )
 }
 
-function NewPaperForm({ options, onCreated, onCancel }: { options: PaperOptions; onCreated: (p: Paper) => void; onCancel: () => void }) {
-  const [topic, setTopic] = useState('')
+function NewPaperForm({ options, onCreated, onCancel, initialTopic = '' }: { options: PaperOptions; onCreated: (p: Paper) => void; onCancel: () => void; initialTopic?: string }) {
+  const [topic, setTopic] = useState(initialTopic)
   const [paperType, setPaperType] = useState(options.paperTypes[0]?.type ?? 'LiteratureReview')
   const [level, setLevel] = useState('Masters')
   const [studentMode, setStudentMode] = useState(true)

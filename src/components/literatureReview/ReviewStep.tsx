@@ -12,6 +12,7 @@ import {
 import { Chip, Loading, Notice, Panel, RunBanner } from './ui'
 import { btn, inputClass } from './styles'
 import { useRunPoll } from '../../hooks/useRunPoll'
+import { ShareDocumentButton } from '../sharing/ShareDocumentDialog'
 
 /**
  * Step 6: the check, the issues and the export. The server refuses export and the editor hand-off while anything
@@ -89,6 +90,7 @@ export function ReviewStep({ review, onChanged }: { review: Review; onChanged: (
           <button type="button" onClick={() => void openInEditor()} disabled={!ready || busy} className={btn.primary}><FileText size={16} aria-hidden /> Open in editor</button>
           <button type="button" onClick={() => void download('docx')} disabled={!ready || busy} className={btn.secondary}><Download size={16} aria-hidden /> Word</button>
           <button type="button" onClick={() => void download('pdf')} disabled={!ready || busy} className={btn.secondary}><Download size={16} aria-hidden /> PDF</button>
+          {ready ? <ShareDocumentButton kind="LiteratureReview" documentId={review.id} /> : null}
         </div>
         {!ready && showIssues ? <p className="mt-2 text-[12px] text-slate-600">Export opens once nothing blocking is left and every section has been checked as it now reads.</p> : null}
         <p className="mt-2 text-[12px] text-slate-600">In the editor the text is yours to change; the studio's checks apply to what you export from here.</p>

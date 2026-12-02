@@ -5,112 +5,25 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- Primary Meta -->
-    <title>HumaniseAI — AI Humanizer, Detector, Paraphraser, Grammar Checker & Summariser</title>
-    <meta name="description" content="Five focused AI writing tools in one place: humanise AI text, detect AI-generated content, paraphrase, check grammar, and summarise long text. Free plan available, built in South Africa." />
-    <meta name="keywords" content="AI humanizer, AI humaniser, AI text humanizer, humanize AI text, humanise AI text, AI detector, AI content detector, paraphrasing tool, AI paraphraser, grammar checker, AI grammar checker, AI summarizer, AI summariser, text summarizer, online writing tools South Africa" />
-    <meta name="author" content="HumaniseAI" />
+    <!-- Shell for every route. The homepage is served from home.html (prerendered, with its own canonical URL,
+         social tags and structured data: scripts/prerender-home.mjs). No canonical here: one canonical on every
+         route would tell search engines they are all copies of the homepage. -->
+    <title>Humaniser: AI research assistant for students</title>
+    <meta name="description" content="Find scholarly sources, write with them, check every citation against its source, and get examiner-style feedback, in one workspace for students." />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://humaniseai.co.za/" />
-
-    <!-- Open Graph (Facebook, LinkedIn, WhatsApp) -->
+    <meta name="theme-color" content="#183b56" />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://humaniseai.co.za/" />
-    <meta property="og:title" content="HumaniseAI — AI Humanizer, Detector, Paraphraser, Grammar Checker & Summariser" />
-    <meta property="og:description" content="Five focused AI writing tools in one place: humanise AI text, detect AI-generated content, paraphrase, check grammar, and summarise long text." />
-    <meta property="og:image" content="https://humaniseai.co.za/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:site_name" content="HumaniseAI" />
-    <meta property="og:locale" content="en_ZA" />
-
-    <!-- Twitter Card -->
+    <meta property="og:site_name" content="Humaniser" />
+    <meta property="og:title" content="Humaniser: AI research assistant for students" />
+    <meta property="og:description" content="Find scholarly sources, write with them, and check every citation against its source, in one workspace." />
+    <meta property="og:image" content="https://humaniseai.co.za/og-home.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:url" content="https://humaniseai.co.za/" />
-    <meta name="twitter:title" content="HumaniseAI — AI Humanizer, Detector, Paraphraser, Grammar Checker & Summariser" />
-    <meta name="twitter:description" content="Five focused AI writing tools in one place: humanise AI text, detect AI-generated content, paraphrase, check grammar, and summarise long text." />
-    <meta name="twitter:image" content="https://humaniseai.co.za/og-image.png" />
-
-    <!-- Geo targeting -->
-    <meta name="geo.region" content="ZA" />
-    <meta name="geo.placename" content="South Africa" />
-
-    <!-- Schema.org: SoftwareApplication -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      "name": "HumaniseAI",
-      "url": "https://humaniseai.co.za",
-      "logo": "https://humaniseai.co.za/favicon.svg",
-      "operatingSystem": "All",
-      "applicationCategory": "BusinessApplication",
-      "offers": {
-        "@type": "AggregateOffer",
-        "priceCurrency": "USD",
-        "lowPrice": "0",
-        "highPrice": "192",
-        "offerCount": "3"
-      },
-      "description": "Five focused AI writing tools in one workspace: an AI Humaniser, AI Detector, Paraphraser, Grammar Checker, and Summariser.",
-      "featureList": [
-        "AI Text Humaniser",
-        "AI Content Detector",
-        "Paraphrasing Tool",
-        "Grammar Checker",
-        "Text Summariser"
-      ],
-      "applicationSubCategory": "Writing Assistant",
-      "inLanguage": "en-ZA"
-    }
-    </script>
-
-    <!-- Schema.org: Organization -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "Organization",
-      "name": "HumaniseAI",
-      "url": "https://humaniseai.co.za",
-      "logo": "https://humaniseai.co.za/favicon.svg",
-      "sameAs": [],
-      "contactPoint": {
-        "@type": "ContactPoint",
-        "contactType": "customer support",
-        "email": "support@humaniseai.co.za"
-      }
-    }
-    </script>
-
-    <!-- Schema.org: WebSite (enables sitelinks searchbox) -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "HumaniseAI",
-      "url": "https://humaniseai.co.za",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": {
-          "@type": "EntryPoint",
-          "urlTemplate": "https://humaniseai.co.za/app/humaniser?q={search_term_string}"
-        },
-        "query-input": "required name=search_term_string"
-      }
-    }
-    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap"
-      onload="this.onload=null;this.rel='stylesheet'"
-    />
-    <noscript>
-      <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    </noscript>
+    <!-- Web fonts load without blocking the first paint: text shows in the system font, then swaps. -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Syne:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Syne:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" /></noscript>
   </head>
   <body>
     <div id="root"></div>

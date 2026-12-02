@@ -21,7 +21,9 @@ const MANUAL_TYPES = ['Thematic', 'Scoping', 'Integrative', 'ThesisChapter'] as 
  * Every creation goes through `submit(question, type)`, so the payload is the type and question the student sees.
  * `existing` (optional) lets the form warn before creating a near-duplicate review.
  */
-export function NewReviewForm({ onCreated, onCancel, existing = [], onOpenExisting }: {
+export function NewReviewForm({ onCreated, onCancel, existing = [], onOpenExisting, initialQuestion = '' }: {
+  /** Prefills the question, e.g. from the homepage research input (?topic=). */
+  initialQuestion?: string
   onCreated: (r: Review) => void
   /** Omitted when the form is the page's empty state and there is nothing to go back to. */
   onCancel?: () => void
@@ -29,7 +31,7 @@ export function NewReviewForm({ onCreated, onCancel, existing = [], onOpenExisti
   onOpenExisting?: (r: ReviewSummary) => void
 }) {
   const navigate = useNavigate()
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(initialQuestion)
   const [rec, setRec] = useState<TypeRecommendation | null>(null)
   const [busy, setBusy] = useState<'analyse' | 'create' | null>(null)
   const [error, setError] = useState<string | null>(null)

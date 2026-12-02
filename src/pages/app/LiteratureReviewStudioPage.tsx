@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useTopicPrefill } from '../../hooks/useTopicPrefill'
 import { BookOpenCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import { literatureReviewApi } from '../../api/literatureReview'
 import { researchApi } from '../../api/research'
@@ -88,7 +89,10 @@ function ReviewList() {
   const [list, setList] = useState<Load<ReviewSummary[]>>({ state: 'loading' })
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<ReviewFilter>('all')
-  const [creating, setCreating] = useState(false)
+  // A question handed over from the homepage opens the new-review form with it filled in.
+  const handoffTopic = useTopicPrefill()
+  const [prefill, setPrefill] = useState(handoffTopic)
+  const [creating, setCreating] = useState(handoffTopic !== null)
   const [renaming, setRenaming] = useState<ReviewSummary | null>(null)
   const load = useCallback(() => {
     literatureReviewApi.list().then(value => setList({ state: 'ready', value })).catch(e => setList({ state: 'error', message: errorMessage(e, 'Your reviews could not be loaded.') }))
@@ -139,9 +143,10 @@ function ReviewList() {
     <>
       {formOpen ? (
         <NewReviewForm
+          initialQuestion={prefill ?? ''}
           existing={reviews}
           onOpenExisting={r => open(r)}
-          onCancel={none ? undefined : () => setCreating(false)}
+          onCancel={none ? undefined : () => { setCreating(false); setPrefill(null) }}
           onCreated={r => { setCreating(false); navigate(`/app/literature-review/${r.id}`) }}
         />
       ) : (

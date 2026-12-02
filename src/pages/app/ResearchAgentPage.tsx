@@ -73,6 +73,8 @@ import { PastedReferencesInput } from '../../components/research-agent/PastedRef
 import { countLiterature, hasApprovedSections, isSavedSource, tabCounts, webLines } from '../../lib/literatureSummary'
 import { QualityReportCard } from '../../components/research-agent/QualityReportCard'
 import { FixIssuesPanel } from '../../components/research-agent/FixIssuesPanel'
+import { hasUnlimitedCredits } from '../../lib/usageMeter'
+
 // STEPS and SECTION_PROMPTS live in src/data/proposalOutline.ts — shared with
 // AutonomousProposalTools' autonomous generation flow, which needs the same
 // chapter list and prompts without pulling in this whole page's module.
@@ -87,6 +89,7 @@ import { apiErrorMessage } from '../../lib/deepResearch'
 import { recommendMethodology, methodologyInputFingerprint, type MethodologyRecommendation } from '../../lib/methodologyRecommendation'
 import { useConfirm } from '../../components/ui/ConfirmDialog'
 import { DATA_COLLECTION_OPTIONS } from '../../lib/methodologyOptions'
+import { ShareDocumentButton } from '../../components/sharing/ShareDocumentDialog'
 
 export { STEPS }
 
@@ -3738,8 +3741,8 @@ function ChapterWriterView({
   const sectionGenerationCost = CREDIT_COSTS.proposalSectionGeneration
   const hasEnoughCreditsForSection = () => {
     if (!user) return true
-    if (user.plan === 'Unlimited') return true
-    if (user.creditsLimit - user.creditsUsed >= sectionGenerationCost) return true
+    if (hasUnlimitedCredits(user.creditsLimit)) return true
+    if (user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed >= sectionGenerationCost) return true
     useUiStore.getState().openCreditLimitModal({
       used: user.creditsUsed,
       limit: user.creditsLimit,
@@ -5687,11 +5690,18 @@ export default function ResearchAgentPage() {
             const exporting = docView ? documentActionsState.isExporting : chapterActionsState.isExporting
             const thesis = docView ? documentActionsState.isThesisOrDissertation : chapterActionsState.isThesisOrDissertation
             return (
-              <ExportButton
-                summary={exportInfo(thesis)}
-                exporting={exporting}
-                onExport={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
-              />
+              <>
+                <ExportButton
+                  summary={exportInfo(thesis)}
+                  exporting={exporting}
+                  onExport={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
+                />
+                <ShareDocumentButton
+                  kind={project.documentType === 'Thesis' || project.documentType === 'Dissertation' ? 'Thesis' : 'Proposal'}
+                  documentId={project.id}
+                  variant="ghost"
+                />
+              </>
             )
           })()}
 

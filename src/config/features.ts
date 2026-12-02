@@ -11,15 +11,18 @@ export type ToolId =
   | 'literature-search' | 'saved-sources' | 'deep-research' | 'document-chat' | 'lecture-notes' | 'flashcards'
   | 'data-analyst' | 'study-design' | 'feedback-tracker' | 'literature-matrix' | 'qualitative-analysis' | 'authorship-evidence' | 'literature-review' | 'research-paper'
 
+// Every tool is live at launch (decision 2026-12-01, homepage rebuild): the homepage presents all
+// sidebar tools as available, so the app must not show any of them as "Coming soon". To hold a tool
+// back again, remove its id here; the homepage reads this same set and drops it too.
 export const LAUNCH_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
-  'documents',
-  'editor',
-  'humanise',
-  'ai-content-check',
-  'paraphraser',
-  'grammar',
-  'summariser',
-  'verify-citations',
+  'documents', 'editor', 'proposal-studio', 'thesis-studio', 'systematic-review', 'literature-review', 'research-paper', 'citation-generator',
+  'literature-search', 'saved-sources', 'deep-research',
+  'verify-citations', 'ai-content-check', 'similarity-check', 'reviewer', 'feedback-tracker', 'authorship-evidence',
+  'humanise', 'paraphraser', 'grammar', 'summariser',
+  'study-design', 'qualitative-analysis', 'data-analyst',
+  'document-chat', 'lecture-notes', 'flashcards',
+  // Not sidebar items, but reached from them: Proposal Studio opens Research Agent projects, Literature Review opens the matrix.
+  'research-agent', 'literature-matrix',
 ])
 
 const ALL_TOOLS_ENV = import.meta.env.VITE_ENABLE_ALL_TOOLS === 'true'

@@ -199,12 +199,12 @@ describe('Declaration', () => {
 })
 
 describe('Navigation and messages', () => {
-  it('lists Authorship Evidence under Verify as a Beta tool that is not in the launch set', () => {
+  it('lists Authorship Evidence under Verify as a Beta tool in the launch set', () => {
     const tool = TOOLS['authorship-evidence']
     expect(tool.link).toBe('/app/authorship-evidence')
     expect(tool.badge).toBe('Beta')
     expect(NAV_SECTIONS.find(s => s.section === 'Verify')?.items.map(i => i.id)).toContain('authorship-evidence')
-    expect(LAUNCH_TOOLS.has('authorship-evidence')).toBe(false)
+    expect(LAUNCH_TOOLS.has('authorship-evidence')).toBe(true)
   })
 
   it('turns failures into one sentence, and says nothing was charged when credits ran out', () => {

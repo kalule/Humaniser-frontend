@@ -1,4 +1,8 @@
 import type { SystematicReviewDetail } from '../types/systematicReview'
+import { stepCount } from './extractionAids'
+import { stepCount as appraisalStepCount } from './appraisalAids'
+import { stepCount as gradingStepCount } from './gradingAids'
+import { stepCount as writeStepCount } from './writeSlrAids'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
 import { validateQuery, volumeEstimate } from './searchQuery'
@@ -129,25 +133,37 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       const s = d.extractionSummary
       if (!s) return { state: 'not-started', count: '0 extracted' }
       const done = s.total > 0 && s.extracted + s.noUsableText >= s.total
-      return { state: done ? 'complete' : s.extracted > 0 ? 'in-progress' : 'not-started', count: `${s.extracted} extracted` }
+      return { state: done ? 'complete' : s.extracted > 0 ? 'in-progress' : 'not-started', count: stepCount(s) }
     }
     case 'risk-of-bias': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
       if (d.riskOfBiasSkipped) return { state: 'complete', count: 'Skipped' }
-      const s = d.riskOfBiasSummary
+      // The counts for the tool the review uses. riskOfBiasSummary is the RoB 2 table only, so a ROBINS-I review never finished on it.
+      const s = d.appraisalSummary ?? d.riskOfBiasSummary
       if (!s) return { state: 'not-started', count: '0 assessed' }
       const assessed = s.total - s.pending
-      return { state: s.pending <= s.noUsableText ? 'complete' : assessed > 0 ? 'in-progress' : 'not-started', count: `${assessed} assessed` }
+      const count = d.appraisalSummary ? appraisalStepCount(d.appraisalSummary) : `${assessed} assessed`
+      return { state: s.pending <= s.noUsableText ? 'complete' : assessed > 0 ? 'in-progress' : 'not-started', count }
     }
     case 'evidence-grading': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
       if (d.evidenceGradingSkipped) return { state: 'complete', count: 'Skipped' }
+      // Outcomes no study reported on can never be graded, so they do not hold the step open (the step says why).
+      const g = d.gradingSummary
+      if (g) return { state: g.pending > g.noEvidence ? 'in-progress' : 'complete', count: gradingStepCount(g) }
       const s = d.evidenceGradingSummary
       if (!s) return { state: 'not-started', count: '0 outcomes' }
       return { state: s.pending > 0 ? 'in-progress' : 'complete', count: plural(s.totalOutcomes, 'outcome') }
     }
     case 'write-slr': {
       if (!d.fullTextScreeningSummary) return lock('Needs full text screening')
+      // The manuscript's own status: it is finished only when every section exists and the review has not changed since it was written.
+      const m = d.manuscriptStatus
+      if (m) {
+        if (m.generating) return { state: 'in-progress', count: writeStepCount(m) }
+        if (m.sections === 0) return { state: 'not-started', count: writeStepCount(m) }
+        return { state: m.sections >= m.expectedSections && m.staleCount === 0 ? 'complete' : 'in-progress', count: writeStepCount(m) }
+      }
       if (!d.manuscript) return { state: 'not-started', count: 'Draft pending' }
       return { state: 'in-progress', count: `${plural(d.manuscript.sections.length, 'section')} drafted` }
     }
@@ -196,10 +212,12 @@ export function nextBlockedReason(id: StepId, d: SystematicReviewDetail): string
       return null
     }
     case 'risk-of-bias': {
-      const s = d.riskOfBiasSummary
+      const s = d.appraisalSummary ?? d.riskOfBiasSummary
       return !d.riskOfBiasSkipped && !!s && s.pending > s.noUsableText ? 'Finish assessing the included studies to continue.' : null
     }
     case 'evidence-grading': {
+      const g = d.gradingSummary
+      if (g) return !d.evidenceGradingSkipped && g.pending > g.noEvidence ? 'Finish grading the outcomes to continue.' : null
       const s = d.evidenceGradingSummary
       return !d.evidenceGradingSkipped && !!s && s.pending > 0 ? 'Finish grading the outcomes to continue.' : null
     }

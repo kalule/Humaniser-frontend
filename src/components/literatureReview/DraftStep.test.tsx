@@ -22,7 +22,8 @@ const api = {
 }
 vi.mock('../../api/literatureReview', () => ({ literatureReviewApi: api }))
 let plan = 'Pro'
-vi.mock('../../store/authStore', () => ({ useAuthStore: (sel: (s: unknown) => unknown) => sel({ user: { plan } }) }))
+let creditsLimit = 10_000
+vi.mock('../../store/authStore', () => ({ useAuthStore: (sel: (s: unknown) => unknown) => sel({ user: { plan, creditsLimit } }) }))
 
 const { DraftStep } = await import('./DraftStep')
 const review = { id: 'r1', researchProjectId: 'p1' } as unknown as Review
@@ -38,7 +39,7 @@ const fourteen = () => [
   sec('e', { kind: 'Evidence', title: 'Characteristics and quality of the sources' }),
 ]
 
-beforeEach(() => { localStorage.clear(); plan = 'Pro'; sections = fourteen(); outline = outlineOf(sections) })
+beforeEach(() => { localStorage.clear(); plan = 'Pro'; creditsLimit = 10_000; sections = fourteen(); outline = outlineOf(sections) })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('Draft step summary and footer', () => {
@@ -48,8 +49,13 @@ describe('Draft step summary and footer', () => {
     expect(screen.getByTestId('credit-summary').textContent).toContain('not charged: Search and selection; Characteristics and quality of the sources.')
     expect(screen.getByTestId('word-total').textContent).toMatch(/^Total [\d\s,\u00a0\u202f]+ words · outline target ~/)
   })
-  it('shows "Included in your plan" instead of credits on Unlimited', async () => {
-    plan = 'Unlimited'
+  it('charges credits on Professional, which has a 35,000 credit limit', async () => {
+    plan = 'Unlimited'; creditsLimit = 35_000
+    await mount()
+    expect(screen.getByTestId('credit-summary').textContent).toContain('(48 credits)')
+  })
+  it('shows "Included in your plan" only when credits are truly uncapped', async () => {
+    creditsLimit = 2_147_483_647
     await mount()
     expect(screen.getByTestId('credit-summary').textContent).not.toMatch(/\d+ credits/)
     expect(screen.getByTestId('credit-summary').textContent).toContain('included in your plan')

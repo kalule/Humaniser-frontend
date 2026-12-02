@@ -5,7 +5,8 @@ import { Sparkles, Settings, CreditCard, LogOut, History, ChevronDown, ShieldChe
 import { cn } from '../../lib/utils';
 import { useAuthStore } from '../../store/authStore';
 import { authApi } from '../../api/auth';
-import { isPlanUnlimited } from '../../lib/usageMeter';
+import { hasUnlimitedCredits, isPlanUnlimited } from '../../lib/usageMeter';
+import { planDisplayName } from '../../lib/planNames';
 
 function getInitials(name?: string, email?: string): string {
   if (name && name.trim()) {
@@ -64,7 +65,7 @@ export function AccountMenu({ className }: { className?: string }) {
 
   const creditsUsed = user?.creditsUsed ?? 0;
   const creditsLimit = user?.creditsLimit ?? 1;
-  const creditsPct = isUnlimited ? 0 : Math.min((creditsUsed / creditsLimit) * 100, 100);
+  const creditsPct = hasUnlimitedCredits(creditsLimit) ? 0 : Math.min((creditsUsed / creditsLimit) * 100, 100);
   const nearAnyLimit = usagePct >= 80 || creditsPct >= 80;
 
   const planBadgeStyle =
@@ -80,9 +81,9 @@ export function AccountMenu({ className }: { className?: string }) {
       <span
         className="hidden md:inline-flex px-2 py-1 rounded-full text-xs font-semibold"
         style={planBadgeStyle}
-        title={`${plan} plan`}
+        title={`${planDisplayName(plan)} plan`}
       >
-        {plan} Plan
+        {planDisplayName(plan)} Plan
       </span>
 
       {/* Upgrade button */}
@@ -144,7 +145,7 @@ export function AccountMenu({ className }: { className?: string }) {
                   {user?.name ?? 'User'}
                 </p>
                 <p className="text-xs truncate mb-1 text-slate-500">{user?.email}</p>
-                <p className="text-xs font-medium" style={{ color: 'var(--color-purple-text)' }}>{plan} Plan</p>
+                <p className="text-xs font-medium" style={{ color: 'var(--color-purple-text)' }}>{planDisplayName(plan)} Plan</p>
               </div>
 
               {/* Menu items */}
@@ -181,7 +182,7 @@ export function AccountMenu({ className }: { className?: string }) {
                     onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                   >
                     <Sparkles size={16} />
-                    Upgrade to Pro
+                    Upgrade to Starter
                   </Link>
                 </div>
               )}

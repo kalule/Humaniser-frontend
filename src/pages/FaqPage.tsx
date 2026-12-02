@@ -36,7 +36,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         q: 'Does it work for essays, articles, emails, or just short text?',
-        a: 'HumaniseAI works across all formats — essays, research papers, blog posts, emails, professional reports, and social content. The Free plan supports up to 500 words per submission. Pro and Unlimited plans support longer documents up to your monthly word limit.',
+        a: 'HumaniseAI works across all formats — essays, research papers, blog posts, emails, professional reports, and social content. The Free plan supports up to 500 words per submission. Starter and Professional plans support longer documents up to your monthly word limit.',
       },
       {
         q: 'Does it preserve my formatting (headings, bullet points, etc.)?',
@@ -113,7 +113,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
     items: [
       {
         q: 'What are the word limits on each plan?',
-        a: 'Free: 500 words per month — enough to try the tool on shorter texts. Pro: 50,000 words per month — suited for students, writers, and regular users. Unlimited: no word cap — for power users and professionals who need unrestricted access.',
+        a: 'Free: 1,500 words and 1,000 credits a month — enough to try every tool. Starter: 50,000 words and 10,000 credits a month — suited to regular coursework. Professional: no word cap and 35,000 credits a month — for theses and heavy research.',
       },
       {
         q: 'Do re-humanisations and detector scans count against my word limit?',
@@ -121,7 +121,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         q: 'Can I create a new free account to get more usage?',
-        a: 'No — creating multiple accounts to bypass plan limits violates our Terms of Service and may result in a permanent ban. If you need more words, upgrading to Pro or Unlimited is the right path.',
+        a: 'No — creating multiple accounts to bypass plan limits violates our Terms of Service and may result in a permanent ban. If you need more words, upgrading to Starter or Professional is the right path.',
       },
       {
         q: 'What happens if I hit my word limit mid-document?',

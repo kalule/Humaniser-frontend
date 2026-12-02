@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { GoogleButton } from '../../components/ui/GoogleButton'
+import { useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { GoogleButton, GOOGLE_SIGN_IN_ENABLED } from '../../components/ui/GoogleButton'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -21,30 +21,15 @@ const loginSchema = z.object({
 type LoginFormData = z.infer<typeof loginSchema>
 
 export function LoginPage() {
-  const navigate = useNavigate()
   const location = useLocation()
   const login = useAuthStore((state) => state.login)
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [shakeKey, setShakeKey] = useState(0)
   const [apiError, setApiError] = useState<string | null>(null)
 
-  // Authentication is the source of truth for leaving this page. Keeping the
-  // redirect reactive covers email login, Google login, and a session restored
-  // while /login is already mounted; it also avoids coupling navigation to the
-  // lifetime of one submit callback.
-  useEffect(() => {
-    if (!isAuthenticated) return
-
-    const requestedPath = (location.state as { from?: unknown } | null)?.from
-    const destination = typeof requestedPath === 'string' &&
-      (requestedPath === '/app' || requestedPath.startsWith('/app/'))
-      ? requestedPath
-      : '/app'
-
-    navigate(destination, { replace: true })
-  }, [isAuthenticated, location.state, navigate])
+  // Leaving this page after sign-in (email, Google, or a session restored while it is open) is GuestRoute's
+  // job: it sends the user to postAuthDestination, so every sign-in path lands in the same place.
 
   const {
     register,
@@ -110,16 +95,20 @@ export function LoginPage() {
           </div>
 
           {/* Social sign-in — kept first per UX pattern */}
-          <GoogleButton label="Continue with Google" />
+          {GOOGLE_SIGN_IN_ENABLED ? (
+            <>
+              <GoogleButton label="Continue with Google" />
 
-          {/* Divider */}
-          <div className="flex items-center gap-3 my-5">
-            <div className="flex-1 border-t border-border-h" />
-            <span className="text-xs text-text-sec font-medium uppercase tracking-wider">
-              or email
-            </span>
-            <div className="flex-1 border-t border-border-h" />
-          </div>
+              {/* Divider */}
+              <div className="flex items-center gap-3 my-5">
+                <div className="flex-1 border-t border-border-h" />
+                <span className="text-xs text-text-sec font-medium uppercase tracking-wider">
+                  or email
+                </span>
+                <div className="flex-1 border-t border-border-h" />
+              </div>
+            </>
+          ) : null}
 
           {/* Credentials form */}
           <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
@@ -262,6 +251,7 @@ export function LoginPage() {
             Don&apos;t have an account?{' '}
             <Link
               to="/register"
+              state={location.state}
               className="font-medium text-purple-accent hover:text-purple-text transition-colors"
             >
               Sign up
