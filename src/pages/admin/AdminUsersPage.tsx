@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { adminApi } from '../../api/admin'
@@ -7,6 +7,9 @@ import { Badge } from '../../components/ui/Badge'
 import { AdminShell } from '../../components/admin/AdminShell'
 import { Pagination } from '../../components/admin/Pagination'
 import { formatDate, formatNumber } from '../../lib/utils'
+import { PointsRowMenu } from '../../components/admin/points/PointsRowMenu'
+import { CreditPointsDialog, DeductPointsDialog } from '../../components/admin/points/PointsDialogs'
+import type { PointsTarget } from '../../components/admin/points/PointsDialogs'
 
 const PAGE_SIZE = 20
 
@@ -23,7 +26,9 @@ export function AdminUsersPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
-  const [planFilter, setPlanFilter] = useState('')
+  const [searchParams] = useSearchParams()
+  const [planFilter, setPlanFilter] = useState(() => searchParams.get('plan') ?? '')
+  const [pointsDialog, setPointsDialog] = useState<{ kind: 'credit' | 'deduct'; user: PointsTarget } | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-users', page, search, planFilter],
@@ -74,8 +79,8 @@ export function AdminUsersPage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-border bg-white/[0.02]">
-                  {['Email', 'Role', 'Status', 'Plan', 'Subscription', 'Words Used', 'Joined'].map((h) => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-medium text-muted uppercase tracking-wider">
+                  {['Email', 'Role', 'Status', 'Plan', 'Subscription', 'Points', 'Words Used', 'Joined', ''].map((h, i) => (
+                    <th key={i} className="text-left px-4 py-3 text-xs font-medium text-muted uppercase tracking-wider">
                       {h}
                     </th>
                   ))}
@@ -85,7 +90,7 @@ export function AdminUsersPage() {
                 {isLoading ? (
                   Array.from({ length: 8 }).map((_, i) => (
                     <tr key={i} className="border-b border-border/50">
-                      {Array.from({ length: 7 }).map((_, j) => (
+                      {Array.from({ length: 9 }).map((_, j) => (
                         <td key={j} className="px-4 py-3">
                           <div className="h-3 bg-white/10 rounded-full animate-pulse" style={{ width: `${50 + j * 8}%` }} />
                         </td>
@@ -94,7 +99,7 @@ export function AdminUsersPage() {
                   ))
                 ) : (data?.items ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-10 text-sm text-muted">
+                    <td colSpan={9} className="text-center py-10 text-sm text-muted">
                       No users found.
                     </td>
                   </tr>
@@ -117,8 +122,17 @@ export function AdminUsersPage() {
                         <PlanBadge plan={u.plan} />
                       </td>
                       <td className="px-4 py-3 text-sm text-muted">{u.subscriptionStatus ?? '—'}</td>
+                      <td className="px-4 py-3 text-sm text-text-main tabular-nums" title="Available Research Points">{formatNumber(u.availablePoints ?? 0)}</td>
                       <td className="px-4 py-3 text-sm text-muted">{formatNumber(u.wordsUsed)}</td>
                       <td className="px-4 py-3 text-sm text-muted">{formatDate(u.createdAt)}</td>
+                      <td className="px-2 py-2 text-right">
+                        <PointsRowMenu
+                          userId={u.id}
+                          email={u.email}
+                          onCredit={() => setPointsDialog({ kind: 'credit', user: { id: u.id, email: u.email } })}
+                          onDeduct={() => setPointsDialog({ kind: 'deduct', user: { id: u.id, email: u.email } })}
+                        />
+                      </td>
                     </tr>
                   ))
                 )}
@@ -129,6 +143,8 @@ export function AdminUsersPage() {
 
         {data && <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />}
       </div>
+      <CreditPointsDialog target={pointsDialog?.user ?? null} open={pointsDialog?.kind === 'credit'} onClose={() => setPointsDialog(null)} />
+      <DeductPointsDialog target={pointsDialog?.user ?? null} open={pointsDialog?.kind === 'deduct'} onClose={() => setPointsDialog(null)} />
     </AdminShell>
   )
 }

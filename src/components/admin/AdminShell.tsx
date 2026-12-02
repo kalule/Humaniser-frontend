@@ -8,6 +8,7 @@ const TABS = [
   { label: 'Users', to: '/admin/users' },
   { label: 'Subscriptions', to: '/admin/subscriptions' },
   { label: 'Payments', to: '/admin/payments' },
+  { label: 'Points', to: '/admin/points' },
   { label: 'Plans', to: '/admin/plans' },
   { label: 'Audit Log', to: '/admin/audit-log' },
 ]

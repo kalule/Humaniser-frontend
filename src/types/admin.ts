@@ -24,6 +24,8 @@ export interface AdminUserListItem {
   isEmailVerified: boolean
   lastLoginAt?: string
   createdAt: string
+  /** Research Points the user can spend now. */
+  availablePoints: number
 }
 
 export interface AdminSubscription {
@@ -71,6 +73,7 @@ export interface AdminUserDetail {
   recentPayments: AdminPayment[]
   historyCount: number
   researchProjectCount: number
+  availablePoints: number
 }
 
 export interface AdminPlan {

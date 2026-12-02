@@ -32,6 +32,7 @@ const AdminSubscriptionsPage = lazy(() => import('./pages/admin/AdminSubscriptio
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'))
 const AdminPlansPage = lazy(() => import('./pages/admin/AdminPlansPage'))
 const AdminAuditLogPage = lazy(() => import('./pages/admin/AdminAuditLogPage'))
+const AdminPointsPage = lazy(() => import('./pages/admin/AdminPointsPage'))
 const DetectorPage = lazy(() => import('./pages/DetectorPage'))
 const DetectorHistoryPage = lazy(() => import('./pages/DetectorHistoryPage'))
 const FaqPage = lazy(() => import('./pages/FaqPage'))
@@ -364,7 +365,8 @@ function AppInner() {
           <Route path="/admin/subscriptions" element={<AdminSubscriptionsPage />} />
           <Route path="/admin/payments" element={<AdminPaymentsPage />} />
           <Route path="/admin/plans" element={<AdminPlansPage />} />
-          <Route path="/admin/audit-log" element={<AdminAuditLogPage />} />
+          <Route path="/admin/points" element={<AdminPointsPage />} />
+              <Route path="/admin/audit-log" element={<AdminAuditLogPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

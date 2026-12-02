@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -8,6 +8,7 @@ import { Badge } from '../../components/ui/Badge'
 import { AdminShell } from '../../components/admin/AdminShell'
 import ConfirmActionModal from '../../components/app/ConfirmActionModal'
 import { formatDate, formatNumber } from '../../lib/utils'
+import { UserPointsPanel } from '../../components/admin/points/UserPointsPanel'
 
 function PlanBadge({ plan }: { plan: string }) {
   const variant = plan === 'Pro' ? 'plan-pro' : plan === 'Unlimited' ? 'plan-unlimited' : ('plan-free' as const)
@@ -26,6 +27,12 @@ export function AdminUserDetailPage() {
   })
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['admin-user', id] })
+
+  // "View points history" links here with #points; scroll once the page has rendered.
+  useEffect(() => {
+    if (!user || window.location.hash !== '#points') return
+    document.getElementById('points')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [user])
 
   const actionConfig: Record<
     NonNullable<typeof confirmAction>,
@@ -188,6 +195,8 @@ export function AdminUserDetailPage() {
             Reset word usage
           </button>
         </div>
+
+        <UserPointsPanel user={{ id: user.id, email: user.email }} />
 
         {/* Usage */}
         <div className="bg-card border border-border rounded-lg p-5">
