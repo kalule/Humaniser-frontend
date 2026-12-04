@@ -75,6 +75,8 @@ export function capNote(run: DiscoveryDatabaseRun | undefined): { short: string;
 }
 
 export const DATABASE_NOTES: Record<string, string> = {
+  // The Literature Search page's own search, run as one database of the review (OpenAlex and Semantic Scholar titles and abstracts).
+  literaturesearch: 'The Literature Search page’s search: reads your question’s subject and place, ranked by relevance',
   consensus: 'Broad coverage across disciplines, ranked by relevance',
   semanticscholar: 'Large general index with citation counts',
   openalex: 'Open index of scholarly works across all fields',
