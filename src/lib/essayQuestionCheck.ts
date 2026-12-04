@@ -1,5 +1,5 @@
 import type { EssayQuestionAssessment, EssayQuestionCheckResult } from '../api/essayQuestionCheck'
-import type { QuestionHints } from '../types/workbench'
+import type { EssaySubType, QuestionHints } from '../types/workbench'
 
 /** Plain-language labels for the check's flags and gate reasons. Unknown codes are hidden rather than shown raw. */
 export const FLAG_LABELS: Record<string, string> = {
@@ -46,6 +46,30 @@ export function questionHintsFrom(assessment: EssayQuestionAssessment | null | u
   const clean = (values: string[]) => [...new Set(values.map(v => v.trim()).filter(v => v.length > 0 && v.length <= 120))]
   const hints = { concepts: clean(assessment.centralConcepts).slice(0, 8), searchKeywords: clean(assessment.searchKeywords.map(k => k.term)).slice(0, 5) }
   return hints.concepts.length + hints.searchKeywords.length > 0 ? hints : undefined
+}
+
+export const ESSAY_SUB_TYPES: EssaySubType[] = ['Argumentative', 'Expository', 'CompareAndContrast', 'CriticalEvaluation', 'Discussion', 'Reflective', 'LiteratureBased']
+
+/** How the essay-type dropdown names a type ("CompareAndContrast" -> "Compare And Contrast", Expository is shown as Analytical). */
+export function essayTypeLabel(type: EssaySubType): string {
+  return type.replace(/([A-Z])/g, ' $1').trim().replace('Expository', 'Analytical')
+}
+
+export interface EssayTypeSuggestion { type: EssaySubType; reason: string }
+
+/** The question check's reading of the essay type, when it named a known one. A second opinion on the keyword rule, never applied on its own. */
+export function essayTypeSuggestionFrom(assessment: EssayQuestionAssessment | null | undefined): EssayTypeSuggestion | undefined {
+  const type = ESSAY_SUB_TYPES.find(t => t === assessment?.suggestedEssayType)
+  return type ? { type, reason: (assessment?.essayTypeReason ?? '').trim() } : undefined
+}
+
+/**
+ * Whether the writer shows the check's essay type: it names a type, the question is still exactly the one checked, it differs from
+ * the type now selected, and the student has not picked a type themselves (their choice is final).
+ */
+export function isEssayTypeSuggestionShown(suggestion: EssayTypeSuggestion | undefined, topic: string, checkedTopic: string | undefined,
+  selected: EssaySubType, chosenByUser: boolean): boolean {
+  return Boolean(suggestion && !chosenByUser && checkedTopic !== undefined && topic.trim() === checkedTopic.trim() && suggestion.type !== selected)
 }
 
 export function bandTone(percent: number | null): 'good' | 'mid' | 'poor' {

@@ -12,7 +12,7 @@ import type { FormatStyle } from '../../types/citation'
 import type { DocumentGenre } from '../../types/library'
 import { essayQuestionCheckApi } from '../../api/essayQuestionCheck'
 import type { EssayQuestionCheckResult } from '../../api/essayQuestionCheck'
-import { DIMENSIONS, applySuggestion, bandTone, flagLabels, questionHintsFrom, shouldShowResult } from '../../lib/essayQuestionCheck'
+import { DIMENSIONS, applySuggestion, bandTone, essayTypeSuggestionFrom, flagLabels, questionHintsFrom, shouldShowResult } from '../../lib/essayQuestionCheck'
 import { cn } from '../../lib/utils'
 
 // New-document flow prompt #3 — replaces the old "Name your document" modal. Captures document
@@ -109,8 +109,10 @@ export function CreationCard({ onClose }: CreationCardProps) {
       })
       if (withDraft && hasPrompt) {
         const checked = lastCheckRef.current
-        const questionHints = checked?.question === topic.trim() ? questionHintsFrom(checked.result?.assessment) : undefined
-        setPendingDraft({ documentId: doc.id, topic: topic.trim(), documentType, citationStyle, questionHints })
+        const sameQuestion = checked?.question === topic.trim()
+        const questionHints = sameQuestion ? questionHintsFrom(checked.result?.assessment) : undefined
+        const essayTypeSuggestion = sameQuestion ? essayTypeSuggestionFrom(checked.result?.assessment) : undefined
+        setPendingDraft({ documentId: doc.id, topic: topic.trim(), documentType, citationStyle, questionHints, essayTypeSuggestion })
       }
       onClose()
       navigate(`/app/editor/${doc.id}`)

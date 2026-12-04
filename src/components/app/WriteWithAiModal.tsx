@@ -1,7 +1,7 @@
 import { cancelPaperRun, clearPaper, pendingPaper, planResearchPaper } from '../../lib/researchPaperRuns'
 import type { ResearchPaperPlanSection } from '../../types/workbench'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Sparkles, Globe, FolderOpen, Layers, Loader2, X, ArrowRight, ArrowLeft, Check } from 'lucide-react'
+import { Globe, FolderOpen, Layers, Loader2, X, ArrowRight, ArrowLeft, Check } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { cn, tiptapJsonToText } from '../../lib/utils'
 import { useLibraryStore } from '../../store/libraryStore'
@@ -22,6 +22,8 @@ import { EssayProgressPanel } from './EssayProgressPanel'
 import { assertWritableDraft } from '../../lib/writeWithAiOutcome'
 import { essayQualitySummary, isEssayQualityNote } from '../../lib/essayQualityNotes'
 import { inferEssaySubType } from '../../lib/essayTypeInference'
+import { ESSAY_SUB_TYPES, essayTypeLabel, essayTypeSuggestionFrom, type EssayTypeSuggestion } from '../../lib/essayQuestionCheck'
+import { essayQuestionCheckApi } from '../../api/essayQuestionCheck'
 
 const STAGE_LABEL: Record<string, string> = {
   drafting: 'Drafting your essay…',
@@ -54,6 +56,8 @@ interface WriteWithAiModalProps {
   initialTopic?:         string
   /** From the question check on the new-essay card; sent with the request only while the topic is still exactly initialTopic. */
   initialQuestionHints?: QuestionHints
+  /** The question check's essay type for initialTopic (from the New document card). Offered, never applied without a click. */
+  initialEssayTypeSuggestion?: EssayTypeSuggestion
   initialDocumentType?:  WriteWithAiDocumentType
   initialThesisChapter?: ThesisChapterKind
   initialCitationStyle?: EssayCitationStyle
@@ -126,9 +130,14 @@ const STEP1_SUBTITLE: Record<WriteWithAiDocumentType, string> = {
   ThesisChapter: 'Step 1 of 2 · Thesis chapter setup',
 }
 
+/** Shorter questions are left to the keyword rule: too little for the AI to read a task from. */
+const ESSAY_TYPE_CHECK_MIN_LENGTH = 15
+/** Wait this long after the last keystroke before asking the AI. */
+const ESSAY_TYPE_CHECK_DEBOUNCE_MS = 1200
+
 export function WriteWithAiModal({
   isOpen, onClose, onGenerated, onDraftReady, onFailure, onBusyChange, excludeDocumentId,
-  initialTopic, initialDocumentType, initialThesisChapter, initialCitationStyle, initialQuestionHints,
+  initialTopic, initialDocumentType, initialThesisChapter, initialCitationStyle, initialQuestionHints, initialEssayTypeSuggestion,
 }: WriteWithAiModalProps) {
   const [wizardStep, setWizardStep] = useState<1 | 2>(1)
   const [topic, setTopic] = useState('')
@@ -155,6 +164,46 @@ export function WriteWithAiModal({
     if (inferred && inferred.type !== essaySubType) { setEssaySubType(inferred.type); setPlan(null) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic])
+  // Then the AI reads the whole question (the question check) and sets the type, replacing the keyword guess. A type the student picked
+  // is never changed. One check per exact question: answers are cached here and the New document card's check seeds the cache, so typing
+  // does not use up the daily limit. When the check is off, over the limit or fails, the keyword guess stands.
+  const aiTypeCache = useRef(new Map<string, EssayTypeSuggestion | null>())
+  const [aiType, setAiType] = useState<(EssayTypeSuggestion & { question: string }) | null>(null)
+  const [aiTypeChecking, setAiTypeChecking] = useState(false)
+  useEffect(() => {
+    if (initialTopic?.trim() && initialEssayTypeSuggestion) aiTypeCache.current.set(initialTopic.trim(), initialEssayTypeSuggestion)
+  }, [initialTopic, initialEssayTypeSuggestion])
+  useEffect(() => {
+    const question = topic.trim()
+    setAiType(prev => (prev && prev.question === question ? prev : null))
+    if (documentType !== 'Essay' || question.length < ESSAY_TYPE_CHECK_MIN_LENGTH || subTypeChosenByUser.current) { setAiTypeChecking(false); return }
+    const apply = (suggestion: EssayTypeSuggestion | null | undefined) => {
+      if (!suggestion || subTypeChosenByUser.current) return
+      setAiType({ ...suggestion, question })
+      setEssaySubType(suggestion.type)
+      setPlan(null)
+    }
+    if (aiTypeCache.current.has(question)) { setAiTypeChecking(false); apply(aiTypeCache.current.get(question)); return }
+    let cancelled = false
+    setAiTypeChecking(true)
+    const timer = setTimeout(async () => {
+      try {
+        const result = await essayQuestionCheckApi.check({ question, academicLevel, discipline, wordCount })
+        if (!result.available) return
+        const suggestion = essayTypeSuggestionFrom(result.assessment) ?? null
+        aiTypeCache.current.set(question, suggestion)
+        if (!cancelled) apply(suggestion)
+      } catch {
+        // The keyword guess stands.
+      } finally {
+        if (!cancelled) setAiTypeChecking(false)
+      }
+    }, ESSAY_TYPE_CHECK_DEBOUNCE_MS)
+    return () => { cancelled = true; clearTimeout(timer) }
+    // Only a new question asks again; level, discipline and length are sent as context but do not re-run the check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topic, documentType])
+  const aiTypeShown = aiType && aiType.question === topic.trim() && aiType.type === essaySubType && !subTypeChosenByUser.current ? aiType : null
   // The backend plans from the original question. Request a separate preview only when the user opts in.
   const [reviewOutline, setReviewOutline] = useState(false)
   const [assignmentText, setAssignmentText] = useState('')
@@ -519,6 +568,33 @@ export function WriteWithAiModal({
         </p>
       ) : null}
 
+      {/* Topic first: the question is what the student came to type; essay type and context are read from it. */}
+      <div>
+        <label className="block text-[15px] font-semibold text-slate-700 mb-2">
+          {isCaseStudy ? 'Assignment or case brief' : TOPIC_QUESTION[documentType as Exclude<WriteWithAiDocumentType, 'CaseStudy'>].label}
+        </label>
+        {isCaseStudy ? (
+          <textarea
+            autoFocus
+            value={assignmentText}
+            onChange={e => { setAssignmentText(e.target.value); setCasePlan(null) }}
+            placeholder="Paste the assignment instructions and/or case brief (the organisation, situation, and question you need to address)."
+            rows={5}
+            className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20"
+          />
+        ) : (
+          <textarea
+            autoFocus
+            value={topic}
+            onChange={e => setTopic(e.target.value)}
+            placeholder={TOPIC_QUESTION[documentType as Exclude<WriteWithAiDocumentType, 'CaseStudy'>].placeholder}
+            rows={3}
+            className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20"
+          />
+        )}
+        <p className="mt-1.5 text-[12px] text-slate-400">Be specific — the more detail you give, the better the output.</p>
+      </div>
+
       {/* Essay type + academic context */}
       {isEssay && (
         <div className="space-y-3">
@@ -529,13 +605,21 @@ export function WriteWithAiModal({
               onChange={e => { subTypeChosenByUser.current = true; setSubTypeCue(null); setEssaySubType(e.target.value as EssaySubType); setPlan(null) }}
               className="w-full rounded-lg border border-slate-200 p-2.5 text-[13px] text-slate-700 bg-white"
             >
-              {(['Argumentative','Expository','CompareAndContrast','CriticalEvaluation','Discussion','Reflective','LiteratureBased'] as EssaySubType[]).map(type => (
-                <option key={type} value={type}>{type.replace(/([A-Z])/g, ' $1').trim().replace('Expository', 'Analytical')}</option>
+              {ESSAY_SUB_TYPES.map(type => (
+                <option key={type} value={type}>{essayTypeLabel(type)}</option>
               ))}
             </select>
-            {subTypeCue && (
+            {aiTypeShown ? (
+              <p className="mt-1.5 text-[12px] text-slate-500">
+                Chosen by AI from your question{aiTypeShown.reason ? <>: {aiTypeShown.reason.replace(/\.?$/, '.')}</> : '.'} You can change it.
+              </p>
+            ) : aiTypeChecking ? (
+              <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-slate-400" aria-live="polite">
+                <Loader2 size={12} className="animate-spin" /> Reading your question to choose the essay type…
+              </p>
+            ) : subTypeCue ? (
               <p className="mt-1.5 text-[12px] text-slate-400">Chosen from &ldquo;{subTypeCue}&rdquo; in your question. You can change it.</p>
-            )}
+            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -693,33 +777,6 @@ export function WriteWithAiModal({
           )}
         </div>
       )}
-
-      {/* Topic — visual focal point */}
-      <div>
-        <label className="block text-[15px] font-semibold text-slate-700 mb-2">
-          {isCaseStudy ? 'Assignment or case brief' : TOPIC_QUESTION[documentType as Exclude<WriteWithAiDocumentType, 'CaseStudy'>].label}
-        </label>
-        {isCaseStudy ? (
-          <textarea
-            autoFocus
-            value={assignmentText}
-            onChange={e => { setAssignmentText(e.target.value); setCasePlan(null) }}
-            placeholder="Paste the assignment instructions and/or case brief (the organisation, situation, and question you need to address)."
-            rows={5}
-            className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20"
-          />
-        ) : (
-          <textarea
-            autoFocus
-            value={topic}
-            onChange={e => setTopic(e.target.value)}
-            placeholder={TOPIC_QUESTION[documentType as Exclude<WriteWithAiDocumentType, 'CaseStudy'>].placeholder}
-            rows={3}
-            className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/20"
-          />
-        )}
-        <p className="mt-1.5 text-[12px] text-slate-400">Be specific — the more detail you give, the better the output.</p>
-      </div>
 
       {/* Target length: slider for the range, number box for an exact figure, preset marks to snap */}
       <div>
@@ -1192,7 +1249,7 @@ export function WriteWithAiModal({
                     : 'bg-purple-accent/40 cursor-not-allowed shadow-none',
                 )}
               >
-                {isEssay ? <><Sparkles size={14} /> Write essay</> : <>Continue<ArrowRight size={14} /></>}
+                {isEssay ? <>Write essay</> : <>Continue<ArrowRight size={14} /></>}
               </button>
             </div>
           </>
@@ -1226,7 +1283,7 @@ export function WriteWithAiModal({
                     : 'bg-purple-accent/40 cursor-not-allowed shadow-none',
               )}
             >
-              {loading ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {loading ? <Loader2 size={14} className="animate-spin" /> : null}
               {ctaLabel}
             </button>
           </>

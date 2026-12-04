@@ -30,6 +30,7 @@ import { useCitation } from '../../hooks/useCitation'
 import type { CitationDto, FormatStyle } from '../../types/citation'
 import { FORMAT_LABELS, FORMAT_STYLES } from '../../types/citation'
 import type { CoWriteSession, WriteWithAiResponse, WriteWithAiReference, EssayCitationStyle, WriteWithAiDocumentType, ReviewDocumentResponse, ThesisChapterKind, QuestionHints } from '../../types/workbench'
+import type { EssayTypeSuggestion } from '../../lib/essayQuestionCheck'
 import { useDraftHandoffStore } from '../../store/draftHandoffStore'
 import { documentGenreToWriteWithAiDocumentType, formatStyleToEssayCitationStyle } from '../../lib/draftHandoffMapping'
 import { WriteWithAiModal } from '../../components/app/WriteWithAiModal'
@@ -433,6 +434,7 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
   const [draftPrefill, setDraftPrefill] = useState<{
     topic: string; documentType: WriteWithAiDocumentType; citationStyle: EssayCitationStyle; thesisChapter?: ThesisChapterKind
     questionHints?: QuestionHints
+    essayTypeSuggestion?: EssayTypeSuggestion
   } | null>(null)
   const [writeOnLoading, setWriteOnLoading]     = useState(false)
   const [reviewLoading,  setReviewLoading]      = useState(false)
@@ -501,6 +503,7 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
       citationStyle: formatStyleToEssayCitationStyle(pending.citationStyle),
       thesisChapter: pending.thesisChapter,
       questionHints: pending.questionHints,
+      essayTypeSuggestion: pending.essayTypeSuggestion,
     })
     setShowWriteAiModal(true)
   }, [documentId])
@@ -1621,6 +1624,7 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
         initialThesisChapter={draftPrefill?.thesisChapter}
         initialCitationStyle={draftPrefill?.citationStyle}
         initialQuestionHints={draftPrefill?.questionHints}
+        initialEssayTypeSuggestion={draftPrefill?.essayTypeSuggestion}
       />
       <ReviewResultsModal
         isOpen={showReviewModal}

@@ -35,6 +35,9 @@ export interface EssayQuestionAssessment {
   readinessExplanation: string
   requiresClarification: boolean
   clarificationQuestion: string | null
+  /** v3 (2026-12-04): the essay type the model reads from the whole task, '' when it gave none. Older answers lack it. */
+  suggestedEssayType?: string
+  essayTypeReason?: string
 }
 
 /** available = false when the check is off, over the daily limit or failed: the student writes as before. */
