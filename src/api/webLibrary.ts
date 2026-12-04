@@ -35,6 +35,15 @@ export interface WebLibrarySearchResponse {
   sort?:         PaperSearchSort
   /** Continents or regions the topic named, and whether their countries were searched too. Empty when none (or the server does not expand). */
   regions?:      SearchRegion[]
+  /** The OpenAlex topics the results fall under, most results first, counted before any topic filter. */
+  topics?:       SearchTopic[]
+}
+
+/** An OpenAlex topic among a search's results: "Artificial intelligence in education", its field, and how many results it covers. */
+export interface SearchTopic {
+  name:  string
+  field: string | null
+  count: number
 }
 
 /** A region a topic named: "Africa", 54 countries, and whether papers naming only a country (Kenya, Ghana) were searched as well. */

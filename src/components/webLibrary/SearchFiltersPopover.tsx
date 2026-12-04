@@ -46,6 +46,9 @@ export function SearchFiltersPopover({ value, onApply }: { value: PaperSearchFil
     if (draft.type) clean.type = draft.type
     if (draft.minCitations != null && draft.minCitations > 0) clean.minCitations = draft.minCitations
     if (draft.field?.trim()) clean.field = draft.field.trim()
+    if (draft.titleContains?.trim()) clean.titleContains = draft.titleContains.trim()
+    // The topic is picked from the overview row, not here; applying the panel keeps it.
+    if (draft.topic?.trim()) clean.topic = draft.topic.trim()
     onApply(clean)
     setOpen(false)
     buttonRef.current?.focus()
@@ -99,6 +102,13 @@ export function SearchFiltersPopover({ value, onApply }: { value: PaperSearchFil
                 <option value="">Any type</option>
                 {(Object.keys(TYPE_FILTER_LABELS) as PaperTypeFilter[]).map(t => <option key={t} value={t}>{TYPE_FILTER_LABELS[t]}</option>)}
               </Select>
+            </div>
+
+            <div>
+              <label htmlFor={`${id}-title`} className={label}>Title must contain</label>
+              <input id={`${id}-title`} className={input} placeholder="e.g. assessment" maxLength={120} value={draft.titleContains ?? ''}
+                onChange={e => setDraft(d => ({ ...d, titleContains: e.target.value }))} />
+              <p className="mt-1 text-[11.5px] text-slate-500">Only papers whose title has these words. Plural and UK/US spelling count.</p>
             </div>
 
             <div>

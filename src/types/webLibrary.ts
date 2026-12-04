@@ -121,6 +121,10 @@ export interface PaperSearchFilters {
   minCitations?: number
   /** Subject text matched against provider concept tags (OpenAlex records only). */
   field?:        string
+  /** A word or phrase every result's title must contain. */
+  titleContains?: string
+  /** One OpenAlex topic, as the search's topic overview names it. */
+  topic?:        string
 }
 
 // ── Research Collections ─────────────────────────────────────────────────────

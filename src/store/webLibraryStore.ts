@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import toast from 'react-hot-toast'
-import { webLibraryApi, type SearchRegion } from '../api/webLibrary'
+import { webLibraryApi, type SearchRegion, type SearchTopic } from '../api/webLibrary'
 import type { ResearchDocument, LibraryFolder, ColumnKey, PaperSearchResult, PaperSearchFilters, PaperSearchMode, PaperSearchSort, Collection } from '../types/webLibrary'
 
 const TRASH = '__trash__'
@@ -50,6 +50,8 @@ interface WebLibraryStore {
   searchExpandRegions: boolean
   /** The regions the server read in the shown search. */
   searchRegions: SearchRegion[]
+  /** The OpenAlex topics of the shown search's results, counted before any topic filter. */
+  searchTopics: SearchTopic[]
   /** Searches the showing query again with a region's countries included or not. */
   setSearchExpandRegions: (expand: boolean) => void
   /** Each re-runs a showing search from page 1. */
@@ -137,6 +139,7 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
       searchResolvedMode: 'topic',
       searchExpandRegions: true,
       searchRegions: [],
+      searchTopics: [],
 
       collections:       [],
       collectionsLoaded: false,
@@ -256,7 +259,7 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
           set({
             searchResults: response.results, isSearching: false, searchPage: 1,
             searchTotal: response.totalReturned ?? response.results.length, searchResolvedMode: response.mode ?? searchMode,
-            searchRegions: response.regions ?? [],
+            searchRegions: response.regions ?? [], searchTopics: response.topics ?? [],
           })
         } catch (err) {
           if (seq !== searchSeq) return
@@ -313,7 +316,7 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
         }
       },
 
-      clearSearch: () => { searchSeq++; set({ searchQuery: '', searchResults: [], searchError: null, searchPage: 0, searchTotal: 0, isLoadingMore: false, isSearching: false, searchRegions: [], searchExpandRegions: true }) },
+      clearSearch: () => { searchSeq++; set({ searchQuery: '', searchResults: [], searchError: null, searchPage: 0, searchTotal: 0, isLoadingMore: false, isSearching: false, searchRegions: [], searchTopics: [], searchExpandRegions: true }) },
 
       setSearchResultCollections: (canonicalId, collectionIds) =>
         set(s => ({
@@ -447,7 +450,7 @@ export const useWebLibraryStore = create<WebLibraryStore>()(
         documents: [], folders: [], isLoading: false, hasLoaded: false,
         searchQuery: '', searchResults: [], isSearching: false, searchError: null,
         searchPage: 0, searchTotal: 0, isLoadingMore: false, searchFilters: {},
-        searchMode: 'topic', searchSort: 'relevance', searchResolvedMode: 'topic', searchExpandRegions: true, searchRegions: [],
+        searchMode: 'topic', searchSort: 'relevance', searchResolvedMode: 'topic', searchExpandRegions: true, searchRegions: [], searchTopics: [],
         collections: [], collectionsLoaded: false,
       }),
     }),

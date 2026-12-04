@@ -25,6 +25,8 @@ export function activeFilterLabels(f: PaperSearchFilters): { key: keyof PaperSea
   if (f.openAccess) out.push({ key: 'openAccess', label: 'Access: Open access' })
   if (f.minCitations != null && f.minCitations > 0) out.push({ key: 'minCitations', label: `Citations: ${f.minCitations}+` })
   if (f.field?.trim()) out.push({ key: 'field', label: `Subject: ${f.field.trim()}` })
+  if (f.titleContains?.trim()) out.push({ key: 'titleContains', label: `Title: "${f.titleContains.trim()}"` })
+  if (f.topic?.trim()) out.push({ key: 'topic', label: `Topic: ${f.topic.trim()}` })
   return out
 }
 
