@@ -74,6 +74,13 @@ export function PaperSearchResultCard({ result, alreadyInLibrary = false, onSave
         {result.journal && <span className="text-slate-600 italic"> · {result.journal}</span>}
       </p>
 
+      {result.unmatchedSubjects && result.unmatchedSubjects.length > 0 && (
+        <p className="mt-1.5 text-[12px] text-slate-600">
+          <span className="font-medium text-slate-700">Partly matches</span>
+          {' · '}does not mention {result.unmatchedSubjects.join(', ')}
+        </p>
+      )}
+
       {caution && (
         <p role="note" className="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] leading-snug text-amber-800">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" /> {caution}
