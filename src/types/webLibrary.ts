@@ -104,6 +104,9 @@ export interface PaperSearchResult {
   caution?:        'book-review' | 'erratum' | 'paratext'
   /** True when the provider says the work is open access. False or absent means not known to be. */
   isOpenAccess?:   boolean
+  /** The question's subjects this paper's title and abstract do not mention, when a many-subject search had to accept partial
+   *  matches. Absent when the paper carries every subject. */
+  unmatchedSubjects?: string[] | null
 }
 
 export type PaperTypeFilter = 'article' | 'review' | 'book' | 'conference' | 'preprint' | 'thesis'
@@ -121,6 +124,10 @@ export interface PaperSearchFilters {
   minCitations?: number
   /** Subject text matched against provider concept tags (OpenAlex records only). */
   field?:        string
+  /** A word or phrase every result's title must contain. */
+  titleContains?: string
+  /** One OpenAlex topic, as the search's topic overview names it. */
+  topic?:        string
 }
 
 // ── Research Collections ─────────────────────────────────────────────────────

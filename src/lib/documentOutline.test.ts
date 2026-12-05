@@ -57,12 +57,21 @@ describe('buildOutline', () => {
 
 describe('outlineProgress', () => {
   it('counts applicable sections only', () => {
-    expect(outlineProgress([section('1.0', 'Approved'), section('1.2', 'Draft'),
+    expect(outlineProgress([section('1.0', 'Approved', { content: 'Approved text.' }), section('1.2', 'Draft'),
       section('4.4', 'NotStarted', { isApplicableForMethodology: false })])).toEqual({ approved: 1, total: 2 })
+  })
+
+  it('does not count an approval with no text', () => {
+    expect(outlineProgress([section('1.0', 'Approved', { content: '' }), section('1.2', 'Draft')])).toEqual({ approved: 0, total: 2 })
   })
 })
 
 describe('sectionFlags', () => {
+  it('does not show an error left from before approval on an approved section', () => {
+    const s = section('3.2', 'Approved', { content: 'Text.', generationError: 'Held for review: claim support has not been verified for the current draft' })
+    expect(sectionFlags(s, [], []).map(f => f.kind)).not.toContain('interrupted')
+  })
+
   it('collects open citation flags, alignment issues, re-review notices and interrupted runs', () => {
     const s = section('5.2', 'Draft', { generationError: 'Generation timed out — please try again.', requiresReReview: true, reReviewReason: 'Research State moved back.' })
     const issues: AlignmentIssue[] = [{ sectionCode: '5.2', issue: 'Abstract says 12 participants.', suggestion: '', source: 'LlmJudged' },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAbstractStepLocked } from './abstractStepStatus'
+import { abstractLockedReason, isAbstractStepLocked } from './abstractStepStatus'
 
 describe('Abstract StepRail availability', () => {
   describe('Thesis/Dissertation', () => {
@@ -47,5 +47,24 @@ describe('Abstract StepRail availability', () => {
     it('is unlocked once Problem Statement, Justification, Objectives, and Study Design are all approved', () => {
       expect(isAbstractStepLocked(allApproved, 'Proposal')).toBe(false)
     })
+  })
+})
+
+describe('Abstract required set per research design (Stage B)', () => {
+  const approved = (codes: string[]) => codes.map(code => ({ code, status: 'Approved' }))
+
+  it('uses the set the server sends for this design', () => {
+    const abstract = { code: '0.0', status: 'NotStarted', workflow: { dependsOn: ['3.1', '4.3', '5.2', '5.6', '5.7a'] } }
+    // The default five approved is not enough when the design also needs sampling and the analysis plan.
+    expect(isAbstractStepLocked([...approved(['3.1', '3.2', '4.2', '4.3', '5.2']), abstract], 'Proposal')).toBe(true)
+    expect(isAbstractStepLocked([...approved(['3.1', '4.3', '5.2', '5.6', '5.7a']), abstract], 'Proposal')).toBe(false)
+    expect(abstractLockedReason([abstract], 'Proposal'))
+      .toBe('Unlocks after Problem Statement, Specific Objectives, Study Design, Sampling Procedure and Data Analysis Plan are approved')
+  })
+
+  it('keeps the current five when the server sends no set', () => {
+    expect(isAbstractStepLocked(approved(['3.1', '3.2', '4.2', '4.3', '5.2']), 'Proposal')).toBe(false)
+    expect(abstractLockedReason([], 'Proposal'))
+      .toBe('Unlocks after Problem Statement, Justification, General Objective, Specific Objectives and Study Design are approved')
   })
 })

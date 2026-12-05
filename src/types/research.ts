@@ -387,6 +387,35 @@ export interface ProjectSection {
   // for the autonomous run). Null otherwise. The server refuses saves while it is set
   // (409 SECTION_GENERATING). Optional so fixtures and older responses without it still type.
   lockedBy?: string | null
+  // Proposal sections only (2026-12-04): the research-dependency status the server derives from ProposalSectionGraph,
+  // shared by the automatic run and manual drafting. Absent for other document types and older responses.
+  workflow?: ProposalSectionWorkflow | null
+}
+
+export type ProposalWorkflowState =
+  | 'NotStarted' | 'AwaitingDependencies' | 'ReadyToGenerate' | 'Generating' | 'Generated'
+  | 'UnderReview' | 'Approved' | 'NeedsAlignmentReview' | 'NotApplicable'
+
+export interface ProposalSectionWorkflow {
+  state:            ProposalWorkflowState
+  /** Sections this one is written from (codes), in the graph. */
+  dependsOn:        string[]
+  /** Dependencies that do not exist yet (or failed); the section is not drafted until they do. */
+  awaitingOn:       string[]
+  /** Approved with no text (a stored record; never changed automatically). */
+  approvedEmpty:    boolean
+  /** Approved while something it is written from is not approved yet. */
+  upstreamPending:  boolean
+  /** Approved by the automatic run (not yet confirmed by the student). */
+  autoApproved:     boolean
+  /** Why an approved section needs an alignment review (an upstream section changed after it was approved). */
+  alignmentReasons: string[]
+  /** Why the run held this draft for review instead of approving it. */
+  heldReason:       string | null
+  /** The confirmed design pathway ("qualitative", "systematic review", …); null when unconfirmed. */
+  pathway?:         string | null
+  /** What the section still lacks for its design (sample-size assumptions, unmapped objectives). */
+  groundingIssues?: string[]
 }
 
 // 'LlmJudged' issues (the validators' own coherence/quality criteria) and 'ReviewerFinding'
@@ -1145,6 +1174,35 @@ export interface ProposalIssues {
   dismissedCount?: number
   /** Checks this study's design does not apply (skipped, never failed). */
   notApplicable?: string[] | null
+}
+
+/** Stage C (2026-12-04): one alignment validator over the same issue list (problem ↔ questions … overall coherence). */
+export type AlignmentStatus = 'Pass' | 'Review' | 'Fail' | 'Pending' | 'NotApplicable'
+
+export interface ProposalAlignmentCheck {
+  id: string
+  name: string
+  /** Section codes it joins; empty = the whole proposal. */
+  sections: string[]
+  status: AlignmentStatus
+  findings: ProposalIssue[]
+  /** Sections it joins that are not written yet (status Pending). */
+  missingSections: string[]
+}
+
+export interface ProposalAlignment {
+  checks: ProposalAlignmentCheck[]
+  failCount: number
+  reviewCount: number
+}
+
+/** Stage C: a refinement pass proposed as a version in the section's history; the approved text is unchanged. */
+export interface ProposedRefinement {
+  sectionCode: string
+  created: boolean
+  versionNumber: number | null
+  wordCount: number
+  reason: string | null
 }
 
 export interface RepairedItem {

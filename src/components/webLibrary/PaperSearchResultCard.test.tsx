@@ -30,6 +30,15 @@ describe('PaperSearchResultCard', () => {
     fireEvent.click(link); expect(onDetails).toHaveBeenCalledTimes(1)
   })
 
+  it('says which of the question subjects a partial match does not mention, and nothing for a full match', () => {
+    setup({ unmatchedSubjects: ['professional autonomy', 'learner performance'] })
+    expect(screen.getByText('Partly matches')).toBeTruthy()
+    expect(screen.getByText(/does not mention professional autonomy, learner performance/)).toBeTruthy()
+    cleanup()
+    setup({ unmatchedSubjects: null })
+    expect(screen.queryByText('Partly matches')).toBeNull()
+  })
+
   it('turns the meta line into badges: type, availability, cited by, with the source quieter', () => {
     setup()
     expect(screen.getByText('Article')).toBeTruthy()

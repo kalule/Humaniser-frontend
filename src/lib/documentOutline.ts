@@ -102,7 +102,7 @@ export function documentCounts(sections: readonly ProjectSection[]): DocumentCou
   const counted = sections.filter(s => !NON_DOCUMENT_CODES.has(s.code) && s.isApplicableForMethodology !== false)
   return {
     total:    counted.length,
-    approved: counted.filter(s => s.status === 'Approved').length,
+    approved: counted.filter(s => s.status === 'Approved' && s.content.trim().length > 0).length,
     drafted:  counted.filter(s => s.status !== 'Generating' && (s.status !== 'NotStarted' || s.content.trim().length > 0)).length,
     writing:  counted.filter(s => s.status === 'Generating').length,
   }
@@ -211,7 +211,8 @@ export function sectionFlags(
   includeCitationShortfall = true,
 ): SectionFlag[] {
   const flags: SectionFlag[] = []
-  if (section.generationError && section.status !== 'Generating') {
+  // An approved section's text is settled: an error left from before its approval (a run's hold) is not shown on it.
+  if (section.generationError && section.status !== 'Generating' && section.status !== 'Approved') {
     // A Stop by the student is not a failure; the server's message already says what was kept.
     const stopped = section.generationError.startsWith('Stopped')
     flags.push({ id: `${section.code}:interrupted`, sectionCode: section.code, kind: stopped ? 'stopped' : 'interrupted',

@@ -10,6 +10,7 @@ import { ModeControl } from '../../components/webLibrary/SearchModeControl'
 import { SaveToLibraryModal } from '../../components/webLibrary/SaveToLibraryModal'
 import { SearchFiltersPopover } from '../../components/webLibrary/SearchFiltersPopover'
 import { RegionNote } from '../../components/webLibrary/RegionNote'
+import { TopicOverview } from '../../components/webLibrary/TopicOverview'
 import { Skeleton } from '../../components/ui/Skeleton'
 import type { PaperSearchMode, PaperSearchResult, PaperSearchSort } from '../../types/webLibrary'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -66,7 +67,7 @@ export default function FindPapersPage() {
   const {
     searchQuery, searchResults, isSearching, searchError, searchPapers, clearSearch,
     searchTotal, isLoadingMore, loadMoreResults, searchFilters, setSearchFilters,
-    searchMode, setSearchMode, searchSort, setSearchSort, searchResolvedMode, searchRegions, setSearchExpandRegions,
+    searchMode, setSearchMode, searchSort, setSearchSort, searchResolvedMode, searchRegions, setSearchExpandRegions, searchTopics,
   } = useWebLibraryStore()
   const documents = useWebLibraryStore(s => s.documents)
   const [input, setInput] = useState(searchQuery)
@@ -369,6 +370,10 @@ export default function FindPapersPage() {
         )}
         {/* Shown with no results too: searching the region word alone can be what emptied the list. */}
         {searchQuery && !isSearching && !searchError && <RegionNote regions={searchRegions} onToggle={setSearchExpandRegions} />}
+        {searchQuery && !isSearching && !searchError && (
+          <TopicOverview topics={searchTopics} active={searchFilters.topic}
+            onPick={topic => setSearchFilters(topic ? { ...searchFilters, topic } : withoutFilter(searchFilters, 'topic'))} />
+        )}
         </div>
       </div>
 

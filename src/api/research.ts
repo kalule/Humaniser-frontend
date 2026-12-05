@@ -2,6 +2,7 @@ import client from './client'
 import { showCitationFlags } from '../config/features'
 import type {
   ProposalIssue, ProposalIssues,
+  ProposalAlignment, ProposedRefinement,
   RepairReport,
   AcademicLevel,
   BibliographyResult,
@@ -456,6 +457,16 @@ export const researchApi = {
   // "Fix issues and download": one issue list for the Download step, a repair run, and undo of a single repair.
   getProposalIssues: async (projectId: string): Promise<ProposalIssues> =>
     unwrap(await client.get<Wrap<ProposalIssues>>(`/api/v1/research/projects/${projectId}/proposal-issues`)),
+
+  // Stage C: alignment validators (read-only) over the same issue list.
+  getProposalAlignment: async (projectId: string): Promise<ProposalAlignment> =>
+    unwrap(await client.get<Wrap<ProposalAlignment>>(`/api/v1/research/projects/${projectId}/proposal-alignment`)),
+
+  // Stage C: proposes a refinement of an approved 1.0/2.0 as a version in its history; the approved text is not changed.
+  proposeSectionRefinement: async (projectId: string, code: string): Promise<ProposedRefinement> =>
+    unwrap(await client.post<Wrap<ProposedRefinement>>(
+      `/api/v1/research/projects/${projectId}/sections/${code}/propose-refinement`, null, { timeout: 180_000 },
+    )),
 
   runProposalRepair: async (projectId: string): Promise<RepairReport> =>
     unwrap(await client.post<Wrap<RepairReport>>(`/api/v1/research/projects/${projectId}/proposal-repair`, null, { timeout: 120_000 })),

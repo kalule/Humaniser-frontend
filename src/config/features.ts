@@ -64,6 +64,16 @@ export const SHOW_METHODOLOGY_REFINEMENT =import.meta.env.VITE_SHOW_METHODOLOGY_
 //                                                stays "Ready for review" until the student approves it.
 export const AGENT_AUTO_APPROVE = import.meta.env.VITE_AGENT_AUTO_APPROVE !== 'false'
 
+//   VITE_MINIMAL_INTERACTION=true|false        — Document view with as little to do as possible (2026-12-05, owner: "in
+//                                                production there should be minimal human interaction"): no Pause and no
+//                                                Rewrite buttons, and no notes about how the automatic citation fixes
+//                                                ended ("Citations improved…", "…could not finish…"). The backend approves
+//                                                every draft (Research:AutonomousProposal:ApproveEveryDraft). Unset = on in
+//                                                production builds, off in development; 'true'/'false' force it.
+const MINIMAL_INTERACTION_RAW = import.meta.env.VITE_MINIMAL_INTERACTION
+export const MINIMAL_INTERACTION = MINIMAL_INTERACTION_RAW === 'true'
+  || (MINIMAL_INTERACTION_RAW !== 'false' && import.meta.env.PROD)
+
 //   VITE_SHOW_CITATION_FLAGS=true              — open citation-check flags ("Citation: (Smith, 2020): …",
 //                                                flag counts, flagged citation cards) in Guided and Document.
 //                                                On in .env.development; off in production builds, where only
