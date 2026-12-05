@@ -215,8 +215,11 @@ export function sectionFlags(
   if (section.generationError && section.status !== 'Generating' && section.status !== 'Approved') {
     // A Stop by the student is not a failure; the server's message already says what was kept.
     const stopped = section.generationError.startsWith('Stopped')
+    // A run's hold already says what it is ("Held for review: …"); it was not an interruption (2026-12-05: it read
+    // "Generation interrupted: Held for review: claim support has not been verified …").
+    const held = section.generationError.startsWith('Held for review')
     flags.push({ id: `${section.code}:interrupted`, sectionCode: section.code, kind: stopped ? 'stopped' : 'interrupted',
-      message: stopped ? section.generationError : `Generation interrupted: ${section.generationError}` })
+      message: stopped || held ? section.generationError : `Generation interrupted: ${section.generationError}` })
   }
   alignmentIssues.filter(i => i.sectionCode === section.code).forEach((issue, i) =>
     flags.push({ id: `${section.code}:alignment:${i}`, sectionCode: section.code, kind: 'alignment', message: issue.issue }))
