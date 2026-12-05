@@ -46,3 +46,33 @@ describe('question hints for essay planning', () => {
     expect(questionHintsFrom(null)).toBeUndefined()
   })
 })
+
+describe('essay type second opinion', () => {
+  it('reads a known type from the check and ignores unknown or missing ones', async () => {
+    const { essayTypeSuggestionFrom } = await import('./essayQuestionCheck')
+    const base = { suggestedEssayType: 'CriticalEvaluation', essayTypeReason: ' Judges a named intervention. ' } as unknown as EssayQuestionCheckResult['assessment']
+    expect(essayTypeSuggestionFrom(base)).toEqual({ type: 'CriticalEvaluation', reason: 'Judges a named intervention.' })
+    expect(essayTypeSuggestionFrom({ ...base!, suggestedEssayType: 'Persuasive' })).toBeUndefined()
+    expect(essayTypeSuggestionFrom({ ...base!, suggestedEssayType: undefined })).toBeUndefined()
+    expect(essayTypeSuggestionFrom(null)).toBeUndefined()
+  })
+
+  it('shows it only for the checked question, when it differs and the student has not chosen', async () => {
+    const { isEssayTypeSuggestionShown } = await import('./essayQuestionCheck')
+    const s = { type: 'CriticalEvaluation' as const, reason: '' }
+    const q = 'Evaluate whether hospitals should adopt AI triage'
+    expect(isEssayTypeSuggestionShown(s, q, q, 'Argumentative', false)).toBe(true)
+    expect(isEssayTypeSuggestionShown(s, ` ${q} `, q, 'Argumentative', false)).toBe(true)
+    expect(isEssayTypeSuggestionShown(s, q + ' in Kenya', q, 'Argumentative', false)).toBe(false) // edited question
+    expect(isEssayTypeSuggestionShown(s, q, q, 'CriticalEvaluation', false)).toBe(false)           // already agrees
+    expect(isEssayTypeSuggestionShown(s, q, q, 'Argumentative', true)).toBe(false)                 // student's pick is final
+    expect(isEssayTypeSuggestionShown(undefined, q, q, 'Argumentative', false)).toBe(false)
+    expect(isEssayTypeSuggestionShown(s, q, undefined, 'Argumentative', false)).toBe(false)
+  })
+
+  it('labels types the way the dropdown does', async () => {
+    const { essayTypeLabel } = await import('./essayQuestionCheck')
+    expect(essayTypeLabel('CompareAndContrast')).toBe('Compare And Contrast')
+    expect(essayTypeLabel('Expository')).toBe('Analytical')
+  })
+})

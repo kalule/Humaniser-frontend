@@ -14,7 +14,7 @@ import { CREDIT_COSTS } from '../../../config/creditCosts'
 import { researchApi } from '../../../api/research'
 import { proposalJourneyApi } from '../../../api/proposalJourney'
 import { useConfirm } from '../../ui/ConfirmDialog'
-import { canDraft, dedupeSections, documentStatus, DRAFT_AHEAD_KEY, hasSectionBody, inDraftOrder, isDraftAheadOn, isThesisDocument, withApprovalSource, withReviewMarks, withRunMark, type DraftContext } from '../../../lib/sectionWorkflow'
+import { canDraft, dedupeSections, documentStatus, DRAFT_AHEAD_KEY, hasSectionBody, inDraftOrder, isDraftAheadOn, isThesisDocument, needsAlignment, withApprovalSource, withReviewMarks, withRunMark, workflowNote, type DraftContext } from '../../../lib/sectionWorkflow'
 import { sectionWordLimit } from '../../../data/proposalLengthBudget'
 import { buildOutline, documentCounts, isCountedSection, sectionFlags, type SectionFlag } from '../../../lib/documentOutline'
 import { isStudentApproved, readStudentApprovals } from '../../../lib/studentApproval'
@@ -279,15 +279,16 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
 
   // Outline progress from the statuses the student sees: approved (by them), drafted and waiting for them, and the rest.
   const progress = useMemo(() => {
-    let approved = 0, review = 0, total = 0
+    let approved = 0, review = 0, alignment = 0, total = 0
     for (const s of sections) {
       if (!isCountedSection(s)) continue
       total++
       const status = view[s.code]?.status
-      if (status === 'approved') approved++
+      if (needsAlignment(s)) alignment++
+      else if (status === 'approved') approved++
       else if (status === 'needs_review' || status === 'stale' || status === 'edited_after_approval') review++
     }
-    return { approved, review, total }
+    return { approved, review, alignment, total }
   }, [sections, view])
 
   // Flag counts (outline badges, Agent panel box, mobile button) are off for end users in production.
@@ -299,6 +300,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
       if (v) out[s.code] = {
         status: v.status, flagCount: countFlags ? v.flags.length : 0, notApplicable: s.isApplicableForMethodology === false,
         lockedReason: v.draft.blocker === 'locked' ? v.draft.reason : null,
+        workflowNote: workflowNote(s, sections),
       }
     }
     return out
@@ -661,7 +663,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
 
   // Sections still to draft, in reading order: not started or up next, applicable, and not shut by a
   // lock or another gate.
-  // Drafting order (3.3 after 4.1-4.3), not reading order; see inDraftOrder.
+  // Research-dependency order (Background first, Introduction last), not reading order; see inDraftOrder.
   const remainingCodes = useMemo(() => inDraftOrder(ordered.filter(s => {
     const v = view[s.code]
     if (!v || (v.status !== 'not_started' && v.status !== 'up_next') || s.isApplicableForMethodology === false) return false

@@ -1,5 +1,5 @@
 import type { ProjectSection, SectionStatus } from '../types/research'
-import { isAbstractStepLocked } from '../pages/app/abstractStepStatus'
+import { abstractLockedReason, isAbstractStepLocked } from '../pages/app/abstractStepStatus'
 
 /**
  * One status model for a section, shared by the Guided wizard and the Document view.
@@ -140,12 +140,47 @@ function describeWaiting(waiting: ProjectSection[]): string {
   return `Needs ${label} approved first (${first.displayCode || first.code} ${first.title} is not approved yet).`
 }
 
+function sectionName(code: string, sections: readonly ProjectSection[]): string {
+  const s = sections.find(x => x.code === code)
+  return s ? `${s.displayCode || s.code} ${s.title}` : code
+}
+
+function describeAwaiting(codes: readonly string[], sections: readonly ProjectSection[]): string {
+  const names = codes.map(c => sectionName(c, sections))
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `Written from ${list}, which ${names.length === 1 ? 'is' : 'are'} not ready yet.`
+}
+
+/**
+ * A short note for a proposal section's research-dependency status, or null. Shown beside the section; it never changes
+ * what is stored. "Empty" marks an approval with no text (drafted again by the next run); "upstream pending" describes an
+ * older approval the run left as it was.
+ */
+export function workflowNote(section: ProjectSection, sections: readonly ProjectSection[]): string | null {
+  const w = section.workflow
+  if (!w) return null
+  // Not an approval (2026-12-05): the section shows as not started and the next run drafts it.
+  if (w.approvedEmpty) return 'Empty: drafted again by the next run'
+  if (w.state === 'NeedsAlignmentReview') return 'Needs alignment review'
+  if (w.state === 'Approved' && w.upstreamPending) return 'Approved · upstream pending'
+  // A hold recorded before the section was approved is no longer news.
+  if (w.heldReason && section.status !== 'Approved') return `Held for review: ${w.heldReason}`
+  // Stage B: what the section still lacks for its design (a sample-size assumption, an objective with no analysis).
+  if (w.groundingIssues && w.groundingIssues.length > 0) return `Check for this design: ${w.groundingIssues.join('; ')}`
+  if (w.state === 'AwaitingDependencies' && w.awaitingOn.length > 0) {
+    return `Waiting for ${w.awaitingOn.map(c => sectionName(c, sections)).join(', ')}`
+  }
+  if (w.state === 'Approved' && w.autoApproved) return 'Auto-approved, awaiting your confirmation'
+  return null
+}
+
+/** True when the section needs an alignment review: something it was approved against has changed. */
+export const needsAlignment = (section: ProjectSection) => section.workflow?.state === 'NeedsAlignmentReview'
+
 /** The gate that keeps a section shut regardless of what the student does in other sections. */
 function lockReason(section: ProjectSection, ctx: DraftContext): string | null {
   if (section.code === ABSTRACT_CODE && isAbstractStepLocked(ctx.sections, ctx.documentType ?? '')) {
-    return isThesisDocument(ctx.documentType)
-      ? 'Unlocks after Conclusion (8.0) and Recommendations (8.1) are approved.'
-      : 'Unlocks after Problem Statement, Justification, General Objective, Specific Objectives and Study Design are approved.'
+    return `${abstractLockedReason(ctx.sections, ctx.documentType ?? '')}.`
   }
   if (section.code === '6.0' || section.code === '7.0') {
     const name = section.code === '6.0' ? 'Results' : 'Discussion'
@@ -186,8 +221,16 @@ export function canDraft(section: ProjectSection, ctx: DraftContext): DraftDecis
   }
   const lock = lockReason(section, ctx)
   if (lock) return blocked('locked', lock)
-  const waiting = ctx.chapterOrder === false ? [] : unapprovedPrerequisites(section, ctx.sections, ctx.draftAhead)
-  if (waiting.length > 0) return blocked('prerequisite', describeWaiting(waiting))
+  // Proposal sections carry the server's research-dependency status (ProposalSectionGraph): a section waits only for
+  // what it is written from, not for whole earlier chapters.
+  if (section.workflow) {
+    if (ctx.chapterOrder !== false && section.workflow.awaitingOn.length > 0) {
+      return blocked('prerequisite', describeAwaiting(section.workflow.awaitingOn, ctx.sections))
+    }
+  } else {
+    const waiting = ctx.chapterOrder === false ? [] : unapprovedPrerequisites(section, ctx.sections, ctx.draftAhead)
+    if (waiting.length > 0) return blocked('prerequisite', describeWaiting(waiting))
+  }
   if (METHODOLOGY_SENSITIVE_SECTIONS.has(section.code) && !ctx.methodologyConfirmed) {
     return blocked('methodology', 'Confirm your methodology in Setup before drafting this section.')
   }
@@ -198,7 +241,9 @@ export function canDraft(section: ProjectSection, ctx: DraftContext): DraftDecis
 export function documentStatus(section: ProjectSection, ctx: DraftContext): DocumentSectionStatus {
   switch (section.status) {
     case 'Generating': return 'writing'
-    case 'Approved':   return 'approved'
+    // An approval with no text is not an approval (2026-12-05): shown as unwritten, and the run drafts it again.
+    case 'Approved':   if (section.content.trim()) return 'approved'
+      return lockReason(section, ctx) ? 'locked' : 'not_started'
     case 'Draft':
     case 'Edited':     return 'needs_review'
     default:
@@ -239,18 +284,20 @@ export const withApprovalSource = (status: DocumentSectionStatus, studentApprove
   status === 'approved' && !studentApproved ? 'needs_review' : status
 
 /**
- * Sections to draft, in drafting order: the conceptual framework (3.3) waits for the research questions and objectives
- * (4.1-4.3) still in the list, so its framework table can name them. Same order as the server's
- * AutonomousChapterCodes.DraftOrder; the document itself still reads 3.3 before 4.1.
+ * Research-dependency order of the proposal sections: the server's ProposalSectionGraph.GenerationOrder
+ * (AutonomousChapterCodes.DraftOrder). Background first, the framework before the research questions, the methods in
+ * the order they are derived, the Introduction once everything it introduces exists, the Abstract last. The document
+ * itself still reads in its usual order.
  */
+export const PROPOSAL_DRAFT_ORDER: readonly string[] = [
+  '1.2', '2.0', '3.1', '3.2', '3.3', '4.1', '4.2', '4.3', '4.4', '5.1', '5.2', '5.3', '5.4', '5.7', '5.5', '5.6', '5.8',
+  '5.7a', '5.9', '5.10', '5.11', '5.12', '6.1', '6.2', '6.3', '1.0', '0.0',
+]
+
+/** Sections to draft, in drafting order (PROPOSAL_DRAFT_ORDER); codes outside it keep their order, at the end. */
 export function inDraftOrder(codes: readonly string[]): string[] {
-  if (!codes.includes('3.3')) return [...codes]
-  const rest = codes.filter(c => c !== '3.3')
-  let last = -1
-  rest.forEach((c, i) => { if (c === '4.1' || c === '4.2' || c === '4.3') last = i })
-  if (last < 0) return [...codes]
-  rest.splice(last + 1, 0, '3.3')
-  return rest
+  const rank = (c: string) => { const i = PROPOSAL_DRAFT_ORDER.indexOf(c); return i < 0 ? Number.MAX_SAFE_INTEGER : i }
+  return codes.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c)
 }
 
 /** A few words for a locked section's outline row; the full reason goes in its tooltip. */

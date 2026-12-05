@@ -11,12 +11,16 @@ export interface OutlineRow {
   notApplicable?: boolean
   /** Why a locked section is locked (its tooltip); the row shows a short version. */
   lockedReason?: string | null
+  /** Research-dependency note for a proposal section (workflowNote): waiting for, held, needs alignment, approved (empty). */
+  workflowNote?: string | null
 }
 
 export interface OutlineProgress {
   approved: number
   /** Drafted and waiting for the student: ready for review, edited after approval, may be out of date. */
   review:   number
+  /** Approved sections something they were written from changed after; counted apart from approved and to review. */
+  alignment?: number
   total:    number
 }
 
@@ -41,6 +45,24 @@ function trailing(code: string, row: OutlineRow, wordCount: number) {
       </span>
     )
   }
+  if (row.workflowNote) {
+    const warn = /^(Held|Needs alignment|Approved \(empty\)|Check for this design)/.test(row.workflowNote)
+    const short = row.workflowNote.startsWith('Held') ? 'Held'
+      : row.workflowNote.startsWith('Waiting') ? 'Waiting'
+      : row.workflowNote.startsWith('Needs alignment') ? 'Align'
+      : row.workflowNote.startsWith('Empty') ? 'Empty'
+      : row.workflowNote.startsWith('Approved · upstream') ? 'Upstream'
+      : row.workflowNote.startsWith('Check for this design') ? 'Check'
+      : row.workflowNote.startsWith('Auto-approved') ? 'Auto' : null
+    if (short) {
+      return (
+        <span className="text-[11px] font-semibold rounded-full px-2 py-px whitespace-nowrap" title={row.workflowNote}
+          style={warn ? { background: 'var(--color-amber-tint)', color: 'var(--color-amber-text)' } : { color: 'var(--text-secondary)' }}>
+          {short}
+        </span>
+      )
+    }
+  }
   if (row.status === 'up_next') return <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>Up next</span>
   if (row.status === 'not_started') return <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Not started</span>
   if (row.status === 'needs_review') {
@@ -58,7 +80,7 @@ function rowStyle(status: DocumentSectionStatus, active: boolean): React.CSSProp
 }
 
 /** The tooltip and the extra screen-reader words for a locked row. */
-const lockedNote = (row: OutlineRow) => row.status === 'locked' && row.lockedReason ? row.lockedReason : undefined
+const lockedNote = (row: OutlineRow) => row.status === 'locked' && row.lockedReason ? row.lockedReason : row.workflowNote ?? undefined
 
 /** Up/Down/Home/End move focus between outline rows; Tab leaves the outline. */
 function onOutlineKeyDown(e: React.KeyboardEvent<HTMLElement>) {
@@ -103,8 +125,11 @@ function DocumentOutlineRailImpl({ chapters, rows, activeCode, progress, onSelec
   const total = Math.max(progress.total, 1)
   const approvedPct = (progress.approved / total) * 100
   const reviewPct = (progress.review / total) * 100
-  const toGo = Math.max(0, progress.total - progress.approved - progress.review)
-  const summary = `${progress.approved} approved · ${progress.review} to review · ${toGo} to go`
+  const alignment = progress.alignment ?? 0
+  const toGo = Math.max(0, progress.total - progress.approved - progress.review - alignment)
+  const summary = alignment > 0
+    ? `${progress.approved} approved · ${progress.review} to review · ${alignment} need alignment · ${toGo} to go`
+    : `${progress.approved} approved · ${progress.review} to review · ${toGo} to go`
   return (
     <nav aria-label="Outline" className="h-full flex flex-col" onKeyDown={onOutlineKeyDown}>
       <div className="px-4 pt-4 pb-3 shrink-0">

@@ -23,11 +23,13 @@ export function essayStageLabel(stage: string | null | undefined): string | null
     case 'assessing-evidence': text = n ? `Checking ${plural(n, 'source', 'sources')} against each part of your question…` : 'Checking sources against each part of your question…'; break
     case 'searching-gaps': text = n ? `Looking for more evidence on ${plural(n, 'part', 'parts')} still missing…` : 'Looking for more evidence on the parts still missing…'; break
     case 'building-outline': text = 'Planning your sections…'; break
+    case 'searching-more-sources': return n ? `Finding more sources for your word count (${plural(n, 'search', 'searches')})…` : 'Finding more sources for your word count…'
     case 'planning-essay': return 'Planning your essay…'
     case 'finding-landmark-studies': return 'Finding landmark studies…'
     case 'checking-claims': return 'Checking claims and citations…'
     case 'reviewing-answer': return 'Checking your argument…'
     case 'repairing-draft-format': return 'Repairing draft format…'
+    case 'expanding-draft': return 'Developing the draft to your word count…'
     case 'repairing-passages': return 'Repairing affected passages…'
     case 'validating-repair': return 'Validating the repaired passages…'
     case 'finalising': return 'Finalising your essay…'
@@ -55,7 +57,7 @@ export function essayPhase(stage: string | null | undefined): number | null {
   const name = stage.split(':')[0]
   switch (name) {
     case 'starting': case 'planning-question': case 'planning-essay': return 0
-    case 'searching-sources': case 'assessing-evidence': case 'searching-gaps': case 'finding-landmark-studies': return 1
+    case 'searching-sources': case 'assessing-evidence': case 'searching-gaps': case 'searching-more-sources': case 'finding-landmark-studies': return 1
     default: return 2
   }
 }

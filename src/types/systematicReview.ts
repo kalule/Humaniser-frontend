@@ -669,6 +669,105 @@ export interface AppraisalRatingUpdate { rating?: string; confirm?: boolean; res
 
 export interface AppraisalClearImpact { tool: RiskOfBiasTool; ratings: number; edited: number; studies: number; gradeAssessments: number }
 
+// ── Risk of bias step, both tools through one set of shapes ──────────────────
+// Ratings are named by level ("Low", "SomeConcerns", "Serious", ...) and domains by key; which tool applies is the review's riskOfBiasTool.
+
+export interface AppraisalRating {
+  id:               string
+  domain:           string
+  domainLabel:      string
+  domainIndex:      number
+  rating:           string
+  /** What the model rated, kept when the reviewer changed the rating. */
+  aiRating:         string | null
+  aiRationale:      string | null
+  supportingQuote:  string | null
+  /** False also when the most favourable rating has no quote behind it. */
+  quoteVerified:    boolean | null
+  isManualOverride: boolean
+  checkedAt:        string | null
+  /** True when the model read the full text, false when only the abstract. */
+  readFromFullText: boolean | null
+  aiModel:          string | null
+  promptVersion:    string | null
+}
+
+export interface AppraisalRecord {
+  paperId:             string
+  title:               string
+  authors:             string
+  publicationDate:     string
+  journal:             string
+  doi:                 string
+  source:              string
+  typeBadge:           string
+  citations:           number
+  abstract:            string
+  fullTextStatus:      FullTextStatus
+  useAbstractFallback: boolean
+  overall:             string
+  overallReason:       string
+  overallAdvice:       string | null
+  ratings:             AppraisalRating[]
+}
+
+export interface AppraisalSummary {
+  tool:         RiskOfBiasTool
+  total:        number
+  pending:      number
+  assessed:     number
+  /** Studies at each overall level, by level name (Pending included). */
+  levels:       Record<string, number>
+  needsPdf:     number
+  abstractOnly: number
+  noUsableText: number
+  /** Studies with readable text that still have a domain the model has not tried: what a run would read. */
+  readyToRun:   number
+  /** Ratings whose quote was not found in the text and that the reviewer has not checked. */
+  toCheck:      number
+  checked:      number
+  edited:       number
+  ratingsTotal: number
+  fromFullText: number
+  fromAbstract: number
+  aiModel:      string | null
+}
+
+export interface PaginatedAppraisal {
+  items:    AppraisalRecord[]
+  total:    number
+  page:     number
+  pageSize: number
+  summary:  AppraisalSummary
+  toolDesignMismatchWarning: string | null
+}
+
+export interface AppraisalFailure { paperId: string; title: string; reason: string }
+
+export interface AppraisalRunResult {
+  attempted: number
+  assessed:  number
+  failed:    AppraisalFailure[]
+  noText:    number
+  cancelled: boolean
+  ranAt:     string | null
+  truncated: number
+}
+
+export interface AppraisalRunStatus {
+  isRunning: boolean
+  done:      number
+  total:     number
+  skipped:   number
+  result?:   AppraisalRunResult | null
+  error?:    string | null
+}
+
+/** Set a rating (rating), confirm it as read (confirm), or put back the model's rating (restoreAi). */
+export interface AppraisalRatingUpdate { rating?: string; confirm?: boolean; restoreAi?: boolean }
+
+export interface AppraisalClearImpact { tool: RiskOfBiasTool; ratings: number; edited: number; studies: number; gradeAssessments: number }
+
 // ── ROBINS-I (Risk of Bias Assessment step, alternative tool) ────────────────
 // Opt-in alternative to the RoB 2 set above, for reviews of non-randomized/observational studies
 // — selected via SystematicReviewDetail.riskOfBiasTool. Mirrors the RoB 2 shapes 1:1 over

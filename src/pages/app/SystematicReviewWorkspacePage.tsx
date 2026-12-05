@@ -40,6 +40,7 @@ export default function SystematicReviewWorkspacePage() {
 
   const [loadError, setLoadError] = useState(false)
   const [scrollToFilters, setScrollToFilters] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -89,7 +90,7 @@ export default function SystematicReviewWorkspacePage() {
 
   const steps: StudioStep[] = PIPELINE_STEPS.map(s => {
     const st = stepState(s.id, detail)
-    return { id: s.id, label: s.label, count: st.count, state: st.state, reason: st.reason }
+    return { id: s.id, label: s.label, count: st.count, state: st.state, reason: st.reason, reviewed: !!detail.checkpoints[s.id] }
   })
   const current = stepState(currentStepId, detail)
   const blocked = nextBlockedReason(currentStepId, detail)
@@ -130,6 +131,15 @@ export default function SystematicReviewWorkspacePage() {
               </button>
             </div>
           </div>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* A soft edge under the header once content has scrolled beneath it, so cut-off cards read as "more above". */}
+          <div
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-0 z-10 h-4 bg-gradient-to-b from-slate-900/[0.07] to-transparent transition-opacity duration-150',
+              scrolled ? 'opacity-100' : 'opacity-0',
+            )}
+          />
           {prismaView ? (
             <div className="min-h-0 flex-1">
               <PrismaView
@@ -140,12 +150,15 @@ export default function SystematicReviewWorkspacePage() {
               />
             </div>
           ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+          <div
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+            onScroll={e => { const s = e.currentTarget.scrollTop > 4; if (s !== scrolled) setScrolled(s) }}
+          >
             <div className="flex flex-1 flex-col xl:flex-row">
               <div className="min-w-0 flex-1">
                 {currentIdx >= PIPELINE_STEPS.findIndex(s => s.id === 'screening-ft') && <ReviewSummaryBar reviewId={detail.id} />}
                 {currentStepId === 'eligibility' && (
-                  <div className="max-w-5xl px-4 py-5 sm:px-6"><EligibilityStep detail={detail} /></div>
+                  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><EligibilityStep detail={detail} /></div>
                 )}
                 {currentStepId === 'search-strings' && (
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><SearchStringsStep detail={detail} onEditCriteria={() => goToStep('eligibility')} /></div>
@@ -180,12 +193,15 @@ export default function SystematicReviewWorkspacePage() {
                   <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6"><WriteSlrStep detail={detail} onGoToStep={goToStep} /></div>
                 )}
               </div>
-              <div className="shrink-0 border-t border-slate-200 bg-slate-50/60 p-4 xl:w-80 xl:border-l xl:border-t-0">
-                <WorkspaceContextRail
-                  detail={detail}
-                  onEditFilters={() => { goToStep('eligibility'); setScrollToFilters(true) }}
-                  onLockProtocol={() => tracker.track(() => lockProtocol(detail.id))}
-                />
+              {/* The rail scrolls with the page (one scrollbar) and stays pinned beside the step on wide screens. */}
+              <div className="shrink-0 border-t border-slate-200 bg-slate-50/60 xl:w-80 xl:border-l xl:border-t-0">
+                <div className="p-4 xl:sticky xl:top-0">
+                  <WorkspaceContextRail
+                    detail={detail}
+                    onEditFilters={() => { goToStep('eligibility'); setScrollToFilters(true) }}
+                    onLockProtocol={() => tracker.track(() => lockProtocol(detail.id))}
+                  />
+                </div>
               </div>
             </div>
             <StepFooter
@@ -214,6 +230,7 @@ export default function SystematicReviewWorkspacePage() {
             />
           </div>
           )}
+          </div>
         </div>
       </div>
     </SaveTrackerProvider>

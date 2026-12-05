@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Clock, History, Loader2, RefreshCw, RotateCcw, X } from 'lucide-react'
+import { Clock, History, Loader2, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { ProjectSectionVersion } from '../../types/research'
 
@@ -11,6 +11,9 @@ interface SectionVersionHistoryDrawerProps {
   restoringVersion: number | null
   onRestore:  (versionNumber: number) => void
   onRefresh:  () => void
+  /** Stage C: proposal 1.0/2.0 only. Asks for a refinement that is saved here as a version; approved text is untouched. */
+  onProposeRefinement?: () => void
+  proposingRefinement?: boolean
 }
 
 const ORIGIN_LABELS: Record<string, string> = {
@@ -19,6 +22,7 @@ const ORIGIN_LABELS: Record<string, string> = {
   StudentEdited:      'Hand-edited',
   Restored:           'Restored',
   ImportedFromProposal: 'Imported',
+  ProposedRefinement: 'Proposed refinement',
 }
 
 const ORIGIN_STYLES: Record<string, string> = {
@@ -27,6 +31,7 @@ const ORIGIN_STYLES: Record<string, string> = {
   StudentEdited:      'bg-sky-50 text-sky-600',
   Restored:           'bg-amber-50 text-amber-600',
   ImportedFromProposal: 'bg-slate-100 text-slate-500',
+  ProposedRefinement: 'bg-emerald-50 text-emerald-700',
 }
 
 function formatDate(iso: string) {
@@ -37,6 +42,7 @@ function formatDate(iso: string) {
 
 export function SectionVersionHistoryDrawer({
   open, onClose, loading, versions, restoringVersion, onRestore, onRefresh,
+  onProposeRefinement, proposingRefinement = false,
 }: SectionVersionHistoryDrawerProps) {
   if (!open) return null
 
@@ -75,6 +81,22 @@ export function SectionVersionHistoryDrawer({
         </button>
       </div>
 
+      {onProposeRefinement && (
+        <div className="px-4 py-2.5 border-b border-slate-100 shrink-0">
+          <button
+            onClick={onProposeRefinement}
+            disabled={proposingRefinement || loading}
+            className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700 hover:text-emerald-800 disabled:opacity-40 transition-colors"
+          >
+            {proposingRefinement ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {proposingRefinement ? 'Proposing a refinement…' : 'Propose a refinement'}
+          </button>
+          <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+            Checks this section against the approved sections it depends on. The suggestion is added below; your approved text stays as it is.
+          </p>
+        </div>
+      )}
+
       {/* Body */}
       <div className="flex-1 overflow-y-auto px-3 py-3">
         {loading ? (
@@ -110,7 +132,7 @@ export function SectionVersionHistoryDrawer({
                   {restoringVersion === v.versionNumber
                     ? <Loader2 size={11} className="animate-spin" />
                     : <RotateCcw size={11} />}
-                  Restore this version
+                  {v.changeOrigin === 'ProposedRefinement' ? 'Use this proposed version' : 'Restore this version'}
                 </button>
               </li>
             ))}

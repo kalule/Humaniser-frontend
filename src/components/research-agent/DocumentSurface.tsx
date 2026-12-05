@@ -3,6 +3,7 @@ import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { MINIMAL_INTERACTION } from '../../config/features'
 import StarterKit from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -685,14 +686,14 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                   </button>
                 ) : hasContent ? (
                   <>
-                    <button
+                    {!MINIMAL_INTERACTION && <button
                       type="button"
                       onClick={() => onRegenerate()}
                       className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-[12px] font-medium hover:bg-slate-50 transition-colors"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       <RotateCcw size={12} aria-hidden /> Rewrite
-                    </button>
+                    </button>}
                     {/* "Approved" is a status badge: no handler exists anywhere in the app to un-approve a section
                         (it needs a backend endpoint), so there is no menu of actions to offer on it. */}
                     <ApprovalStatus state={approvalState} hasOpenFlags={hasOpenFlags} onApprove={onApprove} />

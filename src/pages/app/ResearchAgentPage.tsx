@@ -79,7 +79,7 @@ import { hasUnlimitedCredits } from '../../lib/usageMeter'
 // chapter list and prompts without pulling in this whole page's module.
 import { STEPS, SECTION_PROMPTS, getStepLabel } from '../../data/proposalOutline'
 import { sectionWordLimit, PROPOSAL_SECTION_WORD_LIMITS } from '../../data/proposalLengthBudget'
-import { isAbstractStepLocked } from './abstractStepStatus'
+import { abstractLockedReason as abstractLockedReasonFor, isAbstractStepLocked } from './abstractStepStatus'
 import { canDraft, dedupeSections, DEFERRABLE_SECTIONS, isDraftAheadOn, type DraftDecision } from '../../lib/sectionWorkflow'
 import { guidedParamsFor } from '../../lib/documentOutline'
 import { parseView, readStoredView, storeView, type ResearchAgentView } from '../../lib/researchAgentView'
@@ -88,6 +88,7 @@ import { apiErrorMessage } from '../../lib/deepResearch'
 import { recommendMethodology, methodologyInputFingerprint, type MethodologyRecommendation } from '../../lib/methodologyRecommendation'
 import { useConfirm } from '../../components/ui/ConfirmDialog'
 import { DATA_COLLECTION_OPTIONS } from '../../lib/methodologyOptions'
+import { ShareDocumentButton } from '../../components/sharing/ShareDocumentDialog'
 
 export { STEPS }
 
@@ -3323,9 +3324,7 @@ function StepRail({
   const abstractLocked = isAbstractStepLocked(sections, project.documentType)
   // Mirrors isAbstractStepLocked's own real unlock rule — shown as a caption instead of
   // leaving the lock icon unexplained (Research Agent UX audit, 2026-10-03).
-  const abstractLockedReason = project.documentType === 'Thesis' || project.documentType === 'Dissertation'
-    ? 'Unlocks after Conclusion (8.0) and Recommendations (8.1) are approved'
-    : 'Unlocks after Problem Statement, Justification, General Objective, Specific Objectives, and Study Design are approved'
+  const abstractLockedReason = abstractLockedReasonFor(sections, project.documentType)
   const abstractSection = sections.find(section => section.code === '0.0')
   const abstractEdited = sidebarStatusText(abstractSection?.status, isMarkedEdited(project.sectionContent, '0.0')) === 'Edited since approval'
   const abstractStatus: StepStatus = abstractLocked
@@ -3903,6 +3902,25 @@ function ChapterWriterView({
       toast.error('Could not restore this version. Please try again.')
     } finally {
       setRestoringVersion(null)
+    }
+  }
+
+  // Stage C: refinement as a proposal (1.0 Introduction, 2.0 Literature Review final pass), saved as a version.
+  const [proposingRefinement, setProposingRefinement] = useState(false)
+  const handleProposeRefinement = async () => {
+    setProposingRefinement(true)
+    try {
+      const result = await researchApi.proposeSectionRefinement(project.id, selectedCode)
+      if (result.created) {
+        toast.success(`Proposed refinement saved as version ${result.versionNumber}.`)
+        await loadSectionVersions(project.id, selectedCode)
+      } else {
+        toast(result.reason ?? 'No refinement was proposed.')
+      }
+    } catch {
+      toast.error('Could not propose a refinement. Please try again.')
+    } finally {
+      setProposingRefinement(false)
     }
   }
 
@@ -5313,6 +5331,13 @@ function ChapterWriterView({
                   restoringVersion={restoringVersion}
                   onRestore={handleRestoreVersion}
                   onRefresh={() => loadSectionVersions(project.id, selectedCode).catch(() => toast.error('Could not refresh version history.'))}
+                  onProposeRefinement={
+                    project.documentType === 'Proposal' && (selectedCode === '1.0' || selectedCode === '2.0')
+                      && activeSection?.status === 'Approved'
+                      ? handleProposeRefinement
+                      : undefined
+                  }
+                  proposingRefinement={proposingRefinement}
                 />
 
                 {selectedCode === '2.0' && (
@@ -5688,11 +5713,18 @@ export default function ResearchAgentPage() {
             const exporting = docView ? documentActionsState.isExporting : chapterActionsState.isExporting
             const thesis = docView ? documentActionsState.isThesisOrDissertation : chapterActionsState.isThesisOrDissertation
             return (
-              <ExportButton
-                summary={exportInfo(thesis)}
-                exporting={exporting}
-                onExport={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
-              />
+              <>
+                <ExportButton
+                  summary={exportInfo(thesis)}
+                  exporting={exporting}
+                  onExport={() => (docView ? documentActionsRef.current : chapterActionsRef.current)?.export()}
+                />
+                <ShareDocumentButton
+                  kind={project.documentType === 'Thesis' || project.documentType === 'Dissertation' ? 'Thesis' : 'Proposal'}
+                  documentId={project.id}
+                  variant="ghost"
+                />
+              </>
             )
           })()}
 

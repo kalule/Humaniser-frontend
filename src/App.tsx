@@ -21,6 +21,10 @@ const LoginPage = lazy(() => import('./pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'))
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'))
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'))
+const UnsubscribePage = lazy(() => import('./pages/UnsubscribePage'))
+const SharedDocumentPage = lazy(() => import('./pages/SharedDocumentPage'))
+const AdminCommunicationsPage = lazy(() => import('./pages/admin/AdminCommunicationsPage'))
 const HumaniserPage = lazy(() => import('./pages/app/HumaniserPage'))
 const HistoryPage = lazy(() => import('./pages/app/HistoryPage'))
 const AccountPage = lazy(() => import('./pages/app/AccountPage'))
@@ -33,6 +37,7 @@ const AdminSubscriptionsPage = lazy(() => import('./pages/admin/AdminSubscriptio
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'))
 const AdminPlansPage = lazy(() => import('./pages/admin/AdminPlansPage'))
 const AdminAuditLogPage = lazy(() => import('./pages/admin/AdminAuditLogPage'))
+const AdminPointsPage = lazy(() => import('./pages/admin/AdminPointsPage'))
 const DetectorPage = lazy(() => import('./pages/DetectorPage'))
 const DetectorHistoryPage = lazy(() => import('./pages/DetectorHistoryPage'))
 const ContactPage = lazy(() => import('./pages/ContactPage'))
@@ -85,16 +90,31 @@ const ReviewerWorkspacePage         = lazy(() => import('./pages/app/ReviewerWor
 const CitationIntegrityPage         = lazy(() => import('./pages/app/CitationIntegrityPage'))
 const CitationCheckPage             = lazy(() => import('./pages/app/CitationCheckPage'))
 
-class ChunkErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-  state = { hasError: false }
-  static getDerivedStateFromError() { return { hasError: true } }
-  componentDidCatch(_: Error, info: ErrorInfo) { console.error('Chunk load error:', info) }
+// Catches every render error below it, not only failed chunk loads, so only call it a network problem when it is one.
+function isChunkLoadError(error: Error | null): boolean {
+  const text = `${error?.name ?? ''} ${error?.message ?? ''}`
+  return /ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(text)
+}
+
+class ChunkErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; error: Error | null }> {
+  state = { hasError: false, error: null as Error | null }
+  static getDerivedStateFromError(error: Error) { return { hasError: true, error } }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error(isChunkLoadError(error) ? 'Chunk load error:' : 'Page render error:', error, info) }
   render() {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--surface-page)' }}>
           <div className="flex flex-col items-center gap-4 text-center">
-            <p className="text-base" style={{ color: 'var(--text-secondary)' }}>A page failed to load — this is usually a network blip.</p>
+            <p className="text-base" style={{ color: 'var(--text-secondary)' }}>
+              {isChunkLoadError(this.state.error)
+                ? 'A page failed to load — this is usually a network blip.'
+                : 'This page hit an error and could not be shown.'}
+            </p>
+            {this.state.error && !isChunkLoadError(this.state.error) && (
+              <p className="max-w-md text-xs font-mono break-words" style={{ color: 'var(--text-secondary)' }}>
+                {this.state.error.message}
+              </p>
+            )}
             <button
               onClick={() => window.location.reload()}
               className="px-5 py-2 text-white rounded-lg text-sm font-medium transition-colors"
@@ -220,6 +240,11 @@ function AppInner() {
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/popia" element={<PopiaPage />} />
           <Route path="/cookies" element={<CookiePolicyPage />} />
+
+          {/* Reached from email links: work signed in or out */}
+          <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
+          <Route path="/unsubscribe" element={<UnsubscribePage />} />
+          <Route path="/shared/:token" element={<SharedDocumentPage />} />
 
           {/* Guest only */}
           <Route element={<GuestRoute />}>
@@ -360,10 +385,12 @@ function AppInner() {
             <Route path="/admin" element={<AdminOverviewPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/users/:id" element={<AdminUserDetailPage />} />
+            <Route path="/admin/points" element={<AdminPointsPage />} />
             <Route path="/admin/subscriptions" element={<AdminSubscriptionsPage />} />
             <Route path="/admin/payments" element={<AdminPaymentsPage />} />
             <Route path="/admin/plans" element={<AdminPlansPage />} />
             <Route path="/admin/audit-log" element={<AdminAuditLogPage />} />
+              <Route path="/admin/communications/:section?" element={<AdminCommunicationsPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

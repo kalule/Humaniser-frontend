@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectSection, SectionStatus } from '../types/research'
-import { canDraft, chapterNumber, documentStatus, isSectionHeld, unapprovedPrerequisites, type DraftContext } from './sectionWorkflow'
+import { canDraft, chapterNumber, documentStatus, isSectionHeld, unapprovedPrerequisites, workflowNote, type DraftContext } from './sectionWorkflow'
+import type { ProposalSectionWorkflow } from '../types/research'
 
 let order = 0
 function section(code: string, status: SectionStatus = 'NotStarted', extra: Partial<ProjectSection> = {}): ProjectSection {
@@ -207,5 +208,48 @@ describe('isSectionHeld', () => {
     expect(isSectionHeld({ status: 'Generating', lockedBy: null })).toBe(true)
     expect(isSectionHeld({ status: 'Draft', lockedBy: 'job-3' })).toBe(true)
     expect(isSectionHeld({ status: 'Approved', lockedBy: null })).toBe(false)
+  })
+})
+
+const wf = (extra: Partial<ProposalSectionWorkflow>): ProposalSectionWorkflow => ({
+  state: 'ReadyToGenerate', dependsOn: [], awaitingOn: [], approvedEmpty: false, upstreamPending: false,
+  autoApproved: false, alignmentReasons: [], heldReason: null, ...extra,
+})
+
+// 2026-12-04: proposal sections carry the server's research-dependency status.
+describe('proposal workflow status', () => {
+  it('blocks a section on what it is written from, not on whole earlier chapters', () => {
+    const bg = section('1.2', 'Approved')
+    const lit = section('2.0', 'NotStarted', { workflow: wf({ dependsOn: ['1.2'] }) })
+    const intro = section('1.0', 'NotStarted', { workflow: wf({ state: 'AwaitingDependencies', dependsOn: ['1.2', '2.0'], awaitingOn: ['2.0'] }) })
+    const all = [intro, bg, lit]
+    expect(canDraft(lit, ctx(all)).allowed).toBe(true)
+    const decision = canDraft(intro, ctx(all))
+    expect(decision.blocker).toBe('prerequisite')
+    expect(decision.reason).toContain('2.0 Title 2.0')
+  })
+
+  it('a section with a workflow ignores the old chapter rule', () => {
+    const later = section('5.1', 'NotStarted', { workflow: wf({ dependsOn: ['4.3'] }) })
+    expect(canDraft(later, ctx([section('1.0'), later])).allowed).toBe(true)
+  })
+
+  it('names the states the student needs to see', () => {
+    const all: ProjectSection[] = [section('4.3', 'Draft')]
+    expect(workflowNote(section('4.4', 'Approved', { content: '', workflow: wf({ state: 'Approved', approvedEmpty: true }) }), all)).toBe('Empty: drafted again by the next run')
+    expect(workflowNote(section('5.2', 'Approved', { workflow: wf({ state: 'Approved', upstreamPending: true }) }), all)).toBe('Approved · upstream pending')
+    expect(workflowNote(section('3.3', 'Approved', { workflow: wf({ state: 'NeedsAlignmentReview' }) }), all)).toBe('Needs alignment review')
+    expect(workflowNote(section('3.1', 'Draft', { workflow: wf({ state: 'UnderReview', heldReason: 'the citation gate is not met' }) }), all))
+      .toBe('Held for review: the citation gate is not met')
+    expect(workflowNote(section('5.1', 'NotStarted', { workflow: wf({ state: 'AwaitingDependencies', awaitingOn: ['4.3'] }) }), all)).toBe('Waiting for 4.3 Title 4.3')
+    expect(workflowNote(section('2.0', 'Approved', { workflow: wf({ state: 'Approved', autoApproved: true }) }), all)).toBe('Auto-approved, awaiting your confirmation')
+    expect(workflowNote(section('2.0', 'Approved'), all)).toBeNull()
+  })
+
+  it('names what a section still lacks for its design', () => {
+    const all: ProjectSection[] = [section('4.3', 'Draft')]
+    expect(workflowNote(section('5.5', 'Draft', { workflow: wf({ state: 'Generated', pathway: 'quantitative',
+      groundingIssues: ['the sample size is not adjusted for non-response or attrition'] }) }), all))
+      .toBe('Check for this design: the sample size is not adjusted for non-response or attrition')
   })
 })

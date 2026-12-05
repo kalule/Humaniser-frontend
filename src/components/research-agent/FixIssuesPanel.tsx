@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { AlignmentChecks } from './AlignmentChecks'
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, Loader2, Undo2, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { researchApi } from '../../api/research'
@@ -373,6 +374,7 @@ export function FixIssuesPanel({
   return (
     <div className="mb-6 flex flex-col gap-4" data-testid="fix-issues-panel">
       {dialog}
+      <AlignmentChecks projectId={projectId} refreshKey={issues} />
       <div className="p-4 rounded-xl bg-white border border-slate-200 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">

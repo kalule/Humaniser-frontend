@@ -15,6 +15,8 @@ export interface StudioStep {
   state?: StudioStepState
   /** Why a locked step cannot be opened yet ("Needs papers"). */
   reason?: string
+  /** The student confirmed this step ("Mark this step reviewed"). A note only; it does not change the step's state. */
+  reviewed?: boolean
 }
 
 const STATE_TEXT: Record<StudioStepState, string> = {
@@ -86,8 +88,14 @@ export function StudioStepRail({ steps, current, reached, onSelect, label = 'Ste
                       {locked ? `Locked · ${step.reason ?? step.count}` : step.count ?? step.hint}
                     </span>
                   ) : null}
+                  {step.reviewed && !locked && (
+                    <span className="hidden items-center gap-1 text-[12px] font-medium text-green-700 lg:flex">
+                      <Check size={11} aria-hidden /> Reviewed
+                    </span>
+                  )}
                 </span>
                 <span className="sr-only">
+                  {step.reviewed && !locked ? ' (reviewed)' : ''}
                   {step.state
                     ? active ? ' (current step)' : locked ? ` (locked: ${step.reason ?? 'not available yet'})` : ` (${STATE_TEXT[step.state]})`
                     : done ? ' (done)' : active ? ' (current step)' : !open ? ' (not reached yet)' : ''}

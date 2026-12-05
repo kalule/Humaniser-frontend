@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { DocumentGenre } from '../types/library'
 import type { FormatStyle } from '../types/citation'
 import type { QuestionHints, ThesisChapterKind } from '../types/workbench'
+import type { EssayTypeSuggestion } from '../lib/essayQuestionCheck'
 
 export interface PendingDraft {
   documentId:    string
@@ -11,6 +12,8 @@ export interface PendingDraft {
   thesisChapter?: ThesisChapterKind
   /** From the question check, for exactly this topic. */
   questionHints?: QuestionHints
+  /** The question check's essay type for exactly this topic; the writer applies it unless the student picked a type. */
+  essayTypeSuggestion?: EssayTypeSuggestion
 }
 
 interface DraftHandoffStore {

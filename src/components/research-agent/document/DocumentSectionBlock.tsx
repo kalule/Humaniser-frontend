@@ -12,6 +12,7 @@ import { SectionStatusChip } from './SectionStatusMark'
 import { SectionEditor } from './SectionEditor'
 import { LiveDraftBody, WritingChip } from './LiveDraft'
 import { countUncostedRows } from './pendingCells'
+import { MINIMAL_INTERACTION } from '../../../config/features'
 import { APPROVE_WHILE_IMPROVING, IMPROVING_DETAIL, IMPROVING_LABEL, improvementNote, isImprovementActive } from '../../../lib/sectionImprovement'
 
 export interface DocumentSectionBlockProps {
@@ -92,7 +93,8 @@ function DocumentSectionBlockImpl({
   const uncosted = hasBody ? countUncostedRows(section.content) : 0
   const blockedRewrite = !draft.allowed
   const improving = hasBody && isImprovementActive(section.improvementState)
-  const outcome = hasBody ? improvementNote(section) : null
+  // Minimal interaction (production): how the automatic citation fixes ended is not shown.
+  const outcome = hasBody && !MINIMAL_INTERACTION ? improvementNote(section) : null
 
   return (
     <section
@@ -278,12 +280,14 @@ function DocumentSectionBlockImpl({
                 Still matches
               </button>
             )}
-            <button type="button" onClick={() => onRewrite(section.code)} disabled={blockedRewrite}
-              title={draft.reason ?? undefined}
-              className={`${actionClass} bg-white hover:bg-slate-50 disabled:opacity-60`}
-              style={{ border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}>
-              Rewrite
-            </button>
+            {!MINIMAL_INTERACTION && (
+              <button type="button" onClick={() => onRewrite(section.code)} disabled={blockedRewrite}
+                title={draft.reason ?? undefined}
+                className={`${actionClass} bg-white hover:bg-slate-50 disabled:opacity-60`}
+                style={{ border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}>
+                Rewrite
+              </button>
+            )}
             {flags.length > 0 && (
               <button type="button" onClick={() => onOpenGuided(section.code)}
                 className={`${actionClass} bg-white hover:bg-slate-50`}
@@ -295,7 +299,7 @@ function DocumentSectionBlockImpl({
           {improving && (
             <p className="m-0 mt-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>{APPROVE_WHILE_IMPROVING}</p>
           )}
-          {blockedRewrite && draft.reason && draft.blocker !== 'writing' && (
+          {!MINIMAL_INTERACTION && blockedRewrite && draft.reason && draft.blocker !== 'writing' && (
             <p className="m-0 mt-2 text-[12px]" style={{ color: 'var(--color-amber-text)' }}>Rewrite unavailable: {draft.reason}</p>
           )}
         </div>

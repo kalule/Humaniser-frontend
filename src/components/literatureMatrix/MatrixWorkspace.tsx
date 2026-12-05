@@ -19,6 +19,7 @@ import { ActionMenu } from '../literatureReview/ActionMenu'
 import { columnModeLabels, columnsForMode, isUnextracted, scrollCue, unextractedText, type ColumnMode } from '../../lib/literatureMatrixEvidence'
 import { HandOffDialog } from './HandOffDialog'
 import { ConsentNotice, Dialog, ErrorAlert, StatusChip, buttonClass } from './parts'
+import { ShareDocumentButton } from '../sharing/ShareDocumentDialog'
 
 const POLL_MS = 3000
 
@@ -220,6 +221,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
             ) : (
               <ExportMenu matrix={matrix} studyIds={selected.size > 0 || !hiddenKey ? [...selected] : (rows ?? []).map(r => r.id)} disabled={!rows?.length} onError={m => setActionError(m)} />
             )}
+            {embedded || !rows?.length ? null : <ShareDocumentButton kind="LiteratureMatrix" documentId={matrix.id} />}
             {embedded ? null : (
               <button type="button" className={buttonClass.secondary} disabled={!rows?.some(r => r.cells.some(c => c.verified))}
                 title="Studies with values you checked" onClick={() => setDialog('handoff')}>

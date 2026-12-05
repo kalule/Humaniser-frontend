@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowDown, Check, ChevronDown, ChevronRight, Circle, Dow
 import type { GenerationStatus, ProjectSection } from '../../../types/research'
 import { useLiveDraft } from '../../../lib/liveDraftStore'
 import { isRunActive } from '../../../lib/proposalRun'
+import { MINIMAL_INTERACTION } from '../../../config/features'
 import type { DocumentCounts } from '../../../lib/documentOutline'
 import type { ActivityEntry } from './DocumentModeView'
 import { AgentActivity } from '../../proposal-agent/AgentActivityList'
@@ -300,11 +301,11 @@ function DraftingCard({ projectId, writing, queued, run, counts, wordsFor, onJum
             </div>
           )}
         </div>
-        {busy ? (
+        {busy ? (!MINIMAL_INTERACTION && (
           <button type="button" onClick={onPause} disabled={pausing || !!pausingAfter} className={secondary} style={secondaryStyle} aria-label="Pause drafting">
             <Pause size={10} aria-hidden="true" /> {pausing || pausingAfter ? 'Pausing…' : 'Pause'}
           </button>
-        ) : onResume && (paused || runError) && (
+        )) : onResume && (paused || runError) && (
           <button type="button" onClick={() => onResume()} disabled={run?.resuming} className={secondary} style={secondaryStyle} aria-label="Resume drafting">
             <Play size={10} aria-hidden="true" /> {run?.resuming ? 'Resuming…' : 'Resume'}
           </button>
