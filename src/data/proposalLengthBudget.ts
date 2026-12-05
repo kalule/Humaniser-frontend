@@ -21,3 +21,13 @@ const FALLBACK_SECTION_WORDS = 400
 export function sectionWordLimit(code: string | null | undefined): number {
   return (code && PROPOSAL_SECTION_WORD_LIMITS[code]) || FALLBACK_SECTION_WORDS
 }
+
+/**
+ * Addendum R3, R25: a proposal's length is a target by academic level, not the maximum. Mirrors ProposalLengthPlan on the
+ * server (a template's own section targets, or the project's "proposal-word-target" setting, take precedence there).
+ */
+export const PROPOSAL_LEVEL_TARGETS: Record<'UNDERGRADUATE' | 'MASTERS' | 'PHD', { target: number; max: number }> = {
+  UNDERGRADUATE: { target: 3_500, max: 6_000 },
+  MASTERS:       { target: 5_500, max: 10_000 },
+  PHD:           { target: 9_000, max: 15_000 },
+}

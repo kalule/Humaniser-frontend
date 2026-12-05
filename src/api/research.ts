@@ -5,6 +5,7 @@ import type {
   ProposalAlignment, ProposedRefinement,
   RepairReport,
   AcademicLevel,
+  ApprovalMode,
   BibliographyResult,
   AlignmentIssue,
   AlignmentValidationResult,
@@ -303,6 +304,12 @@ export const researchApi = {
   getGenerationStatus: async (projectId: string): Promise<GenerationStatus> =>
     unwrap(await client.get<Wrap<GenerationStatus>>(
       `/api/v1/research/projects/${projectId}/generation-status`,
+    )),
+
+  /** Addendum R3, R23: Auto (default), Manual or HighRiskOnly. */
+  setApprovalMode: async (projectId: string, mode: ApprovalMode): Promise<ResearchProject> =>
+    unwrap(await client.put<Wrap<ResearchProject>>(
+      `/api/v1/research/projects/${projectId}/approval-mode`, { mode },
     )),
 
   cancelGeneration: async (projectId: string): Promise<GenerationStatus> =>

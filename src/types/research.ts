@@ -10,7 +10,26 @@ export type GatherMode     = 'documents' | 'web' | 'hybrid'
 
 export type GenerationPhase = 'NotStarted' | 'Starting' | 'Generating' | 'Completed' | 'Cancelled' | 'Error' | 'NeedsReview'
 
+/** Addendum R3, R23: how a proposal run approves drafts. */
+export type ApprovalMode = 'Auto' | 'Manual' | 'HighRiskOnly'
+
+/** Addendum R3, R22.4: the explicit run state the server derives from status, phase and heartbeat. */
+export type ProposalRunState = 'NotStarted' | 'Queued' | 'Gathering' | 'Drafting' | 'Verifying' | 'WaitingForReview'
+  | 'Stalled' | 'Failed' | 'Completed' | 'Cancelled'
+
+/** A section the run left for the student: Held (a blocking check), NeedsReview (a local fix) or ReadyForReview. */
+export interface SectionWaiting {
+  code:   string
+  state:  'Held' | 'NeedsReview' | 'ReadyForReview'
+  reason: string | null
+}
+
 export interface GenerationStatus {
+  runState?:        ProposalRunState | null
+  /** Why the run is in this state, in words ("Needs review: 3.3 …"). */
+  reason?:          string | null
+  sectionsWaiting?: SectionWaiting[] | null
+  approvalMode?:    ApprovalMode | null
   runStartedAt?: string | null
   phaseStartedAt?: string | null
   runPhase?: string | null
@@ -52,6 +71,7 @@ export interface ResearchProject {
   generatorMode:   GeneratorMode
   citationStyle:   CitationStyle
   generation?:    GenerationStatus
+  proposalApprovalMode?: ApprovalMode
   progressPct:     number
   createdAt:       string
   updatedAt:       string

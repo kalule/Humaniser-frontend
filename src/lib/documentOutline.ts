@@ -217,7 +217,8 @@ export function sectionFlags(
     const stopped = section.generationError.startsWith('Stopped')
     // A run's hold already says what it is ("Held for review: …"); it was not an interruption (2026-12-05: it read
     // "Generation interrupted: Held for review: claim support has not been verified …").
-    const held = section.generationError.startsWith('Held for review')
+    // "Needs review: …" is the R23 hold for a local fix (a placeholder, a broken cross-reference); same treatment.
+    const held = section.generationError.startsWith('Held for review') || section.generationError.startsWith('Needs review')
     flags.push({ id: `${section.code}:interrupted`, sectionCode: section.code, kind: stopped ? 'stopped' : 'interrupted',
       message: stopped || held ? section.generationError : `Generation interrupted: ${section.generationError}` })
   }

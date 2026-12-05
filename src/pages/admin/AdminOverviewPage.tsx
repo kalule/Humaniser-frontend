@@ -38,6 +38,7 @@ import { adminApi } from '../../api/admin'
 import type { AdminStats, AdminUser, StatSection } from '../../api/admin'
 import { Badge } from '../../components/ui/Badge'
 import { AdminShell } from '../../components/admin/AdminShell'
+import { AdminProposalRunsCard } from '../../components/admin/AdminProposalRunsCard'
 
 const STATS_KEY = ['admin-stats']
 const SECTIONS = ['users', 'subscriptions', 'payments', 'usage', 'points', 'signupsByDay', 'wordsByTone', 'recentUsers'] as const
@@ -569,6 +570,8 @@ export function AdminOverviewPage() {
             </table>
           </div>
         </div>
+
+        <AdminProposalRunsCard />
       </div>
     </AdminShell>
   )

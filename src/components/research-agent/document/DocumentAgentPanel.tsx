@@ -1,6 +1,7 @@
-import { memo, useState, type ReactNode } from 'react'
+import { memo, useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowDown, Check, ChevronDown, ChevronRight, Circle, Download, Pause, Play, X } from 'lucide-react'
-import type { GenerationStatus, ProjectSection } from '../../../types/research'
+import type { ApprovalMode, GenerationStatus, ProjectSection } from '../../../types/research'
+import { researchApi } from '../../../api/research'
 import { useLiveDraft } from '../../../lib/liveDraftStore'
 import { isRunActive } from '../../../lib/proposalRun'
 import { MINIMAL_INTERACTION } from '../../../config/features'
@@ -175,9 +176,16 @@ function ResumeControls({ step, onResume, resuming }: {
   )
 }
 
-function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, isExporting, resuming }: {
+/** What a whole-proposal run does with each draft, in the approval mode chosen (Addendum R3, R23). */
+const DRAFT_POLICY: Record<ApprovalMode, string> = {
+  Auto: 'The agent drafts them in order and approves each draft that passes its checks; anything it cannot approve waits for you',
+  Manual: 'The agent drafts them in order. Each stops at Ready for review; nothing is approved for you',
+  HighRiskOnly: 'The agent drafts them in order and approves drafts that pass its checks, except the high-risk sections, which wait for you',
+}
+
+function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, isExporting, resuming, mode }: {
   step: NextStep; review: ReactNode; onJump: (code: string) => void; onDraftAll: () => void; onResume: (instruction?: string) => void
-  onExport: () => void; isExporting: boolean; resuming: boolean
+  onExport: () => void; isExporting: boolean; resuming: boolean; mode: ApprovalMode
 }) {
   switch (step.kind) {
     case 'final_review':
@@ -201,7 +209,7 @@ function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, is
             {step.remaining} section{step.remaining === 1 ? '' : 's'} still to draft
           </div>
           <p className="m-0 text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>
-            The agent drafts them in order. Each stops at Ready for review; nothing is approved for you
+            {DRAFT_POLICY[mode]}
           </p>
           <button type="button" onClick={onDraftAll} className={primary} style={primaryStyle}>Draft all remaining</button>
         </NextStepFrame>
@@ -273,6 +281,8 @@ function DraftingCard({ projectId, writing, queued, run, counts, wordsFor, onJum
   const busy = writing.length > 0 || queued.length > 0 || runActive
   const current = writing[0]
   const runError = run?.status.status === 'Error'
+  const stalled = run?.status.runState === 'Stalled'
+  const reason = run?.status.reason
   if (!busy && !paused && !runError) return null
   return (
     <section aria-label="Drafting" className="rounded-[10px] p-3.5" style={{ border: '0.5px solid var(--border-strong)' }}>
@@ -281,7 +291,7 @@ function DraftingCard({ projectId, writing, queued, run, counts, wordsFor, onJum
           <div className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
             <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${busy ? 'dm-pulse' : ''}`}
               style={{ background: busy ? 'var(--color-purple)' : 'var(--color-amber)' }} />
-            {busy ? (pausingAfter ? 'Pausing' : 'Drafting') : runError ? 'Stopped by an error' : run?.status.status === 'NeedsReview' ? 'Paused for your review' : 'Paused'}
+            {stalled ? 'Not responding, restarting' : busy ? (pausingAfter ? 'Pausing' : 'Drafting') : runError ? 'Stopped by an error' : run?.status.status === 'NeedsReview' ? 'Paused for your review' : 'Paused'}
             {runActive && <span> · {Math.min(counts.drafted, counts.total)} of {counts.total} drafted</span>}
           </div>
           {pausingAfter && (
@@ -297,7 +307,7 @@ function DraftingCard({ projectId, writing, queued, run, counts, wordsFor, onJum
             <div className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>Preparing the next section…</div>
           ) : (
             <div className="text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>
-              {runError ? 'Written sections are kept; you can try again.' : 'Text written so far is kept for review.'}
+              {reason ?? (runError ? 'Written sections are kept; you can try again.' : 'Text written so far is kept for review.')}
             </div>
           )}
         </div>
@@ -356,6 +366,40 @@ function FigureNoteLine({ note, onJump }: { note: { text: string; code: string }
   )
 }
 
+const MODE_LABEL: Record<ApprovalMode, string> = { Auto: 'Automatic', Manual: 'I approve each section', HighRiskOnly: 'I approve high-risk sections' }
+const MODE_HELP: Record<ApprovalMode, string> = {
+  Auto: 'Drafts that pass every check are approved for you. Anything a check stops waits for your review.',
+  Manual: 'Nothing is approved for you. Every draft waits at Ready for review.',
+  HighRiskOnly: 'Like Automatic, but the problem statement, hypotheses, design, sampling, analysis, ethics and budget always wait for you.',
+}
+
+/** Addendum R3, R23: the project's approval mode, changeable at any time; the next run (or the next section) uses it. */
+function ApprovalModeControl({ projectId, mode, disabled }: { projectId: string; mode: ApprovalMode; disabled?: boolean }) {
+  const [value, setValue] = useState<ApprovalMode>(mode)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { setValue(mode) }, [mode])
+  const change = async (next: ApprovalMode) => {
+    const before = value
+    setValue(next); setSaving(true); setError(null)
+    try { await researchApi.setApprovalMode(projectId, next) }
+    catch { setValue(before); setError('Could not change the approval mode. Try again.') }
+    finally { setSaving(false) }
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="approval-mode" className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>Approval</label>
+      <select id="approval-mode" value={value} disabled={disabled || saving} aria-describedby="approval-mode-help"
+        onChange={e => void change(e.target.value as ApprovalMode)}
+        className="rounded-md px-2 py-1 text-[12px]" style={{ border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}>
+        {(Object.keys(MODE_LABEL) as ApprovalMode[]).map(m => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
+      </select>
+      <p id="approval-mode-help" className="m-0 text-[11px] leading-[1.45]" style={{ color: 'var(--text-muted)' }}>{MODE_HELP[value]}</p>
+      {error && <p className="m-0 text-[11px]" role="alert" style={{ color: 'var(--color-red)' }}>{error}</p>}
+    </div>
+  )
+}
+
 /** The activity log, collapsed by default. */
 function ActivityLog({ activity }: { activity: ActivityEntry[] }) {
   const [open, setOpen] = useState(false)
@@ -386,13 +430,14 @@ function DocumentAgentPanelImpl({
   counts, onPause, pausing, paused, onResume, onDraftAll, onExport, isExporting, review, figureNote, pausingAfter,
 }: Props) {
   const runActive = isRunActive(run?.status)
+  const mode: ApprovalMode = run?.status.approvalMode ?? 'Auto'
 
   return (
     <aside aria-label="Agent" className="h-full flex flex-col gap-4 p-[18px] overflow-y-auto dm-scroll">
       <h2 className="m-0 text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>Agent</h2>
 
       <NextStepCard step={nextStep} review={review} onJump={onJump} onDraftAll={onDraftAll} onResume={onResume}
-        onExport={onExport} isExporting={isExporting} resuming={run?.resuming ?? false} />
+        onExport={onExport} isExporting={isExporting} resuming={run?.resuming ?? false} mode={mode} />
 
       <DraftingCard projectId={projectId} writing={writing} queued={queued} run={run} counts={counts} wordsFor={wordsFor}
         onJump={onJump} onPause={onPause} pausing={pausing} paused={paused} pausingAfter={pausingAfter}
@@ -408,6 +453,8 @@ function DocumentAgentPanelImpl({
       {flagGroups.length > 0 && <FlagsCard groups={flagGroups} onJump={onJump} onNextFlag={onNextFlag} />}
 
       {activity.length > 0 && <ActivityLog activity={activity} />}
+
+      {run && <ApprovalModeControl projectId={projectId} mode={mode} />}
 
       {showDraftAhead && (
         <div className="mt-auto flex items-start gap-2.5 pt-2.5" style={{ borderTop: '0.5px solid var(--border-hairline)' }}>
