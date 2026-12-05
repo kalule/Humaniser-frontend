@@ -224,7 +224,7 @@ function ResearchTopicStep({
   project: ResearchProject
   onNext:  () => void
 }) {
-  const { selectTopic, setGeneratedTitles, syncProject } = useResearchStore()
+  const { selectTopic, setGeneratedTitles, syncProject, updateProject } = useResearchStore()
   // The create-proposal flow only ever writes project.title, never fieldInterest (confirmed —
   // ProposalStudioPage's handleCreate passes ?title= into CreateProjectPayload.title only), so a
   // project created with a working title arrived here with an empty field despite already having
@@ -246,8 +246,13 @@ function ResearchTopicStep({
   const handleSelect = (t: ResearchTopic) => {
     setChosen(t)
     selectTopic(project.id, t)
+    // The typed text is the field interest; it lived only in local state before, so the saved project kept "" (R22).
+    const typed = field.trim()
+    if (typed && typed !== project.fieldInterest) updateProject(project.id, { fieldInterest: typed })
     setConfirmed(true)
     setShowPrefillBanner(false)
+    // Save the choice now rather than with the next step change, so a refresh or an earlier autosave cannot lose it.
+    syncProject(project.id).catch(() => toast.error('Could not save your topic. Try again.'))
   }
 
   const handleUseOwnTopic = () => {
@@ -5474,6 +5479,7 @@ export default function ResearchAgentPage() {
   const goToStep = (idx: number) => {
     if (idx < 0 || idx >= STEPS.length || !project) return
     setSearchParams({ step: String(idx) }, { replace: false })
+    const fromIdx = currentStep
     setStep(project.id, idx)
     setSaveState('saving')
     if (saveStateResetRef.current) clearTimeout(saveStateResetRef.current)
@@ -5482,7 +5488,19 @@ export default function ResearchAgentPage() {
         setSaveState('saved')
         saveStateResetRef.current = setTimeout(() => setSaveState('idle'), 2500)
       })
-      .catch(err => { console.error(err); setSaveState('idle') })
+      .catch(err => {
+        setSaveState('idle')
+        const apiErr = err as ApiError | undefined
+        if (apiErr?.code !== 'STEP_REQUIREMENTS_NOT_MET') { console.error(err); return }
+        // The server refused to move past an incomplete setup step (R22.1): stay on it and say what is missing.
+        const missing = Array.isArray(apiErr.details)
+          ? (apiErr.details as { message?: string }[]).map(d => d.message).filter(Boolean).join(' ')
+          : ''
+        toast.error(missing || apiErr.message || 'This step is not complete yet.')
+        setSearchParams({ step: String(fromIdx) }, { replace: true })
+        setStep(project.id, fromIdx)
+        syncProject(project.id).catch(console.error)
+      })
   }
 
   // Steps the student has explicitly confirmed. Kept per project in the browser (no backend change).
