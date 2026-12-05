@@ -13,6 +13,23 @@ export type GenerationPhase = 'NotStarted' | 'Starting' | 'Generating' | 'Comple
 /** Addendum R3, R23: how a proposal run approves drafts. */
 export type ApprovalMode = 'Auto' | 'Manual' | 'HighRiskOnly'
 
+/** Addendum R3, R15: one source the student supplied, where it is cited, or why it is not. */
+export interface UserSourceCoverageItem {
+  literatureId: string
+  title: string
+  authors: string | null
+  year: number | null
+  origin: string
+  citedIn: string[]
+  reason: string | null
+}
+
+export interface UserSourceCoverage {
+  supplied: number
+  cited: number
+  sources: UserSourceCoverageItem[]
+}
+
 /** Addendum R3, R22.4: the explicit run state the server derives from status, phase and heartbeat. */
 export type ProposalRunState = 'NotStarted' | 'Queued' | 'Gathering' | 'Drafting' | 'Verifying' | 'WaitingForReview'
   | 'Stalled' | 'Failed' | 'Completed' | 'Cancelled'

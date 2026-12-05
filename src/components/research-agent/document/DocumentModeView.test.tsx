@@ -27,6 +27,7 @@ vi.mock('./SectionEditor', async () => {
 vi.mock('../../../api/research', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../api/research')>()
   return { ...actual, researchApi: { ...actual.researchApi, getSectionCitationFlags: vi.fn().mockResolvedValue([]), getLiterature: vi.fn().mockResolvedValue([]),
+    getUserSourceCoverage: vi.fn().mockResolvedValue({ supplied: 0, cited: 0, sources: [] }),
     getBibliography: vi.fn().mockResolvedValue({ entries: [] }), getProposalIssues: vi.fn(async () => proposalIssues.value),
     // The quality report stays off here (no real request from the test).
     getClientSettings: vi.fn().mockResolvedValue({ showProposalIssues: false }) } }

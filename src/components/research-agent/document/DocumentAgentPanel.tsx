@@ -8,6 +8,7 @@ import { MINIMAL_INTERACTION } from '../../../config/features'
 import type { DocumentCounts } from '../../../lib/documentOutline'
 import type { ActivityEntry } from './DocumentModeView'
 import { AgentActivity } from '../../proposal-agent/AgentActivityList'
+import { UserSourcesCoverage } from './UserSourcesCoverage'
 
 /** The automatic whole-proposal run, when this project has one. */
 export interface RunInfo {
@@ -451,6 +452,8 @@ function DocumentAgentPanelImpl({
       {figureNote && !runActive && writing.length === 0 && <FigureNoteLine note={figureNote} onJump={onJump} />}
 
       {flagGroups.length > 0 && <FlagsCard groups={flagGroups} onJump={onJump} onNextFlag={onNextFlag} />}
+
+      {!runActive && <UserSourcesCoverage projectId={projectId} onJump={onJump} refreshKey={`${counts.drafted}:${counts.approved}`} />}
 
       {activity.length > 0 && <ActivityLog activity={activity} />}
 
