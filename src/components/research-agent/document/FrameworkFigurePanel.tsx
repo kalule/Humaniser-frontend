@@ -102,7 +102,7 @@ export const FigureSvg = memo(function FigureSvg({ spec }: { spec: FrameworkFigu
         return (
           <g key={`e${i}`}>
             <line x1={p.from.x} y1={p.from.y} x2={p.to.x} y2={p.to.y} stroke="#111" strokeWidth={2.2}
-              strokeDasharray={e.kind === 'control' ? '10 7' : undefined} markerEnd="url(#fw-arrow)" />
+              strokeDasharray={e.kind === 'control' || e.exploratory ? '10 7' : undefined} markerEnd="url(#fw-arrow)" />
             {e.label && (
               <g>
                 <rect x={m.x - (e.label.length * font * 0.32 + 6)} y={m.y - font * 0.9} width={e.label.length * font * 0.64 + 12} height={font * 1.25} fill="white" />
