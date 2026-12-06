@@ -20,6 +20,8 @@ export interface FigureEdge {
   label?: string | null
   /** For a moderation arrow: the arrow it points at, "fromId->toId". */
   targetEdge?: string | null
+  /** A path examined without a formal test (from the locked research design); drawn dashed. */
+  exploratory?: boolean
 }
 
 export interface FrameworkFigureSpec {

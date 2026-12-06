@@ -97,6 +97,12 @@ describe('sectionFlags', () => {
     expect(flags.some(f => f.message.includes('needs checking'))).toBe(false)
   })
 
+  it('shows a run hold as it is worded, not as an interrupted generation', () => {
+    const held = 'Held for review: claim support has not been verified for the current draft'
+    const flags = sectionFlags(section('3.2', 'Edited', { content: 'Text.', generationError: held }), [], [])
+    expect(flags).toEqual([expect.objectContaining({ kind: 'interrupted', message: held })])
+  })
+
   it('reports a stop by the student as stopped, not as a failure', () => {
     const flags = sectionFlags(section('3.2', 'Draft', { generationError: 'Stopped before the draft was finished. The partial text is kept for you to review.' }), [], [])
     expect(flags).toEqual([expect.objectContaining({ kind: 'stopped', message: 'Stopped before the draft was finished. The partial text is kept for you to review.' })])

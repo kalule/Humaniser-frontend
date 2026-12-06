@@ -4,6 +4,7 @@ import { persist, createJSONStorage, type StateStorage } from 'zustand/middlewar
 import { researchApi } from '../api/research'
 import { STEPS } from '../data/proposalOutline'
 import { countBodyWords } from '../lib/wordCount'
+
 import type {
   AcademicLevel,
   AlignmentIssue,
@@ -33,6 +34,9 @@ import type {
   UpdateHypothesisPayload,
   UploadExternalProposalResult,
 } from '../types/research'
+
+/** Per-project count of syncProject calls; only the newest call's response is applied. */
+const syncSequence = new Map<string, number>()
 
 interface ResearchStore {
   projects: ResearchProject[]
@@ -273,6 +277,8 @@ export const useResearchStore = create<ResearchStore>()(
       syncProject: async (id) => {
         const project = get().projects.find(p => p.id === id)
         if (!project) return
+        const seq = (syncSequence.get(id) ?? 0) + 1
+        syncSequence.set(id, seq)
         const updated = await researchApi.sync(id, {
           title:           project.title,
           academicLevel:   project.academicLevel,
@@ -293,6 +299,9 @@ export const useResearchStore = create<ResearchStore>()(
           gatherMode:         project.gatherMode,
           selectedLibraryDocumentIds: project.selectedLibraryDocumentIds,
         })
+        // A later sync was sent while this one was in flight: its payload is newer, so this older
+        // response must not replace local state (it put a just-chosen topic back to null, R22).
+        if (syncSequence.get(id) !== seq) return
         set(s => ({ projects: s.projects.map(p => (p.id === id ? updated : p)) }))
       },
 

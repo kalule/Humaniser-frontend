@@ -16,7 +16,7 @@ import { startAutonomousProposal } from '../../lib/startAutonomousProposal'
 import { generationSignature, recoverProposalGeneration } from '../../lib/proposalGenerationRecovery'
 import { findSimilarPapers, MIN_QUERY_LENGTH, type LiteratureCitation } from '../../api/semanticScholar'
 import { CHAPTER_STEPS } from '../../data/proposalOutline'
-import { PROPOSAL_WORD_LIMIT } from '../../data/proposalLengthBudget'
+import { PROPOSAL_LEVEL_TARGETS } from '../../data/proposalLengthBudget'
 import type { AcademicLevel, CitationStyle, DocumentMode, GeneratorMode, GenerationPhase, ProjectSection } from '../../types/research'
 import { GenerationProgressDialog } from './GenerationProgressDialog'
 import { DATA_COLLECTION_OPTIONS } from '../../lib/methodologyOptions'
@@ -106,7 +106,9 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
   const [locationEnabled,  setLocationEnabled]  = useState(true)
   const [geographicalArea, setGeographicalArea] = useState('')
   const [studyPopulation,  setStudyPopulation]  = useState('')
-  const targetWords = PROPOSAL_WORD_LIMIT
+  // R25: the level's target, not the maximum.
+  const targetWords = (PROPOSAL_LEVEL_TARGETS[academicLevel] ?? PROPOSAL_LEVEL_TARGETS.MASTERS).target
+  const maxWords = (PROPOSAL_LEVEL_TARGETS[academicLevel] ?? PROPOSAL_LEVEL_TARGETS.MASTERS).max
   const [loading,          setLoading]          = useState(false)
   const [methodologyType, setMethodologyType] = useState<ProposalConfig['methodologyType'] | ''>('')
   const [dataCollectionApproach, setDataCollectionApproach] = useState('')
@@ -382,9 +384,9 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-[12px] font-semibold text-slate-700 mb-1">Length</p>
-                <p className="text-[12px] text-slate-500 mb-3">Proposals are capped at {targetWords.toLocaleString()} words, shared across the sections so each one gets the space it needs (the Literature Review gets the most).</p>
+                <p className="text-[12px] text-slate-500 mb-3">The proposal aims for about {targetWords.toLocaleString()} words at this level (never more than {maxWords.toLocaleString()}). The Literature Review and the methodology get the most; short sections such as the objectives and the timeline stay short.</p>
                 <div className="grid grid-cols-2 gap-y-2 text-[12px]">
-                  <p className="text-slate-500">Words: <span className="font-semibold text-slate-800">up to {targetWords.toLocaleString()}</span></p>
+                  <p className="text-slate-500">Words: <span className="font-semibold text-slate-800">about {targetWords.toLocaleString()}</span></p>
                   <p className="text-slate-500">Pages: <span className="font-semibold text-slate-800">~{Math.round(targetWords / WORDS_PER_PAGE)}</span></p>
                   <p className="text-slate-500">Sections: <span className="font-semibold text-slate-800">{PROPOSAL_SECTION_COUNT}</span></p>
                   <p className="text-slate-500">Est. Time: <span className="font-semibold text-slate-800">~{Math.round(targetWords * MINUTES_PER_WORD)} min</span></p>

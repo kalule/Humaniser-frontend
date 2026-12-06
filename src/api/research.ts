@@ -5,6 +5,8 @@ import type {
   ProposalAlignment, ProposedRefinement,
   RepairReport,
   AcademicLevel,
+  ApprovalMode,
+  UserSourceCoverage,
   BibliographyResult,
   AlignmentIssue,
   AlignmentValidationResult,
@@ -303,6 +305,18 @@ export const researchApi = {
   getGenerationStatus: async (projectId: string): Promise<GenerationStatus> =>
     unwrap(await client.get<Wrap<GenerationStatus>>(
       `/api/v1/research/projects/${projectId}/generation-status`,
+    )),
+
+  /** Addendum R3, R23: Auto (default), Manual or HighRiskOnly. */
+  setApprovalMode: async (projectId: string, mode: ApprovalMode): Promise<ResearchProject> =>
+    unwrap(await client.put<Wrap<ResearchProject>>(
+      `/api/v1/research/projects/${projectId}/approval-mode`, { mode },
+    )),
+
+  /** Addendum R3, R15: the student's own sources and the sections that cite each, or why none does. */
+  getUserSourceCoverage: async (projectId: string): Promise<UserSourceCoverage> =>
+    unwrap(await client.get<Wrap<UserSourceCoverage>>(
+      `/api/v1/research/projects/${projectId}/user-source-coverage`,
     )),
 
   cancelGeneration: async (projectId: string): Promise<GenerationStatus> =>

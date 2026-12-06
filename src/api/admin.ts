@@ -12,6 +12,23 @@ import type {
   UpdatePlanRequest,
 } from '../types/admin'
 
+/** R27 run measurements: per section and per run, in milliseconds. */
+export interface ProposalRunSection {
+  code: string; evidenceMs: number; draftMs: number; verifyMs: number; repairMs: number; waitMs: number
+  modelCalls: number; tokensIn: number; tokensOut: number; model: string | null; costUsd: number | null; outcome: string; reason: string | null
+}
+export interface ProposalRunMetrics {
+  runId: string; attempt: number; startedAt: string; endedAt: string; wallClockMs: number; waitingForReviewBeforeMs: number
+  finalStatus: string; reason: string | null; approvalMode: string; sections: ProposalRunSection[]
+  held: { code: string; state: string; reason: string }[]; spanRepairs: number; modelCalls: number
+  costUsd: number | null; researchPoints: number | null; bucketsMs: Record<string, number>; largestBucket: string | null
+}
+export interface ProposalRunReport {
+  summary: { runs: number; wallClockMs: number; waitingForReviewMs: number; bucketsMs: Record<string, number>; largestBucket: string | null
+    sectionsHeld: number; spanRepairs: number; costUsd: number | null; researchPoints: number | null }
+  runs: { projectId: string; recordedAt: string; metrics: ProposalRunMetrics }[]
+}
+
 /** One overview section: "ok" with data, or "error" with a message and no data. Never a silent zero. */
 export interface StatSection<T> {
   status: 'ok' | 'error'
@@ -126,6 +143,10 @@ export const adminApi = {
   getStats: (refresh = false) =>
     client.get<AdminStats>(`/api/v1/admin/stats${refresh ? '?refresh=true' : ''}`),
   getUsage: () => client.get('/api/v1/admin/usage'),
+
+  /** Addendum R3, R27: stored proposal-run measurements and their totals (read-only). */
+  getProposalRuns: (days = 14, projectId?: string) =>
+    client.get<ProposalRunReport>(`/api/v1/admin/proposal-runs?days=${days}${projectId ? `&projectId=${projectId}` : ''}`),
 
   getUsers: (params: AdminUsersParams = {}) =>
     client.get<PagedResult<AdminUserListItem>>(`/api/v1/admin/users${toQueryString(params)}`),

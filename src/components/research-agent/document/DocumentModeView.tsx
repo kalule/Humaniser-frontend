@@ -932,7 +932,26 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
       else await store.exportDocx(p.id)
       toast.success(thesis ? 'Thesis downloaded.' : 'Document downloaded.', { id: toastId })
     } catch (err) {
-      toast.error((err as ApiError | undefined)?.message ?? 'Export was blocked.', { id: toastId })
+      const apiErr = err as ApiError | undefined
+      toast.error(apiErr?.message ?? 'Export was blocked.', { id: toastId })
+      // Phase 4: blocking issues against the locked research design hold the plain download; a draft (with the DRAFT
+      // banner listing what is unresolved) is still available.
+      if (!thesis && apiErr?.code === 'EXPORT_BLOCKED_BY_DESIGN_CHECKS') {
+        const asDraft = await confirm({
+          title: 'Download held by design checks',
+          message: 'Some sections disagree with the locked research design. Fix them in the Agent panel, or download a draft that is marked as not validated for submission.',
+          confirmLabel: 'Download draft',
+          tone: 'warning',
+        })
+        if (asDraft) {
+          try {
+            await useResearchStore.getState().exportDocx(p.id, false, true)
+            logActivity('Exported a draft while design checks were open', 'error')
+          } catch (draftErr) {
+            toast.error((draftErr as ApiError | undefined)?.message ?? 'Draft export failed.')
+          }
+        }
+      }
     } finally {
       setIsExporting(false)
     }
