@@ -437,7 +437,6 @@ export function HistoryPage() {
                   to="/app/humaniser"
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-accent to-[#a855f7] text-white font-semibold text-sm hover:opacity-90 transition-opacity"
                 >
-                  <Wand2 size={16} />
                   Humanise your first text
                 </Link>
               </>

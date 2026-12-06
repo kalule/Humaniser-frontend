@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BadgeCheck, Search, Sparkles } from 'lucide-react'
+import { BadgeCheck, Search } from 'lucide-react'
 import { researchPaperApi } from '../../api/researchPaper'
 import { researchApi } from '../../api/research'
 import { useRunPoll } from '../../hooks/useRunPoll'
@@ -93,7 +93,7 @@ export function EvidenceStage({ paper, onChanged, onNext }: { paper: Paper; onCh
       ) : null}
 
       <Panel title="Order by relevance" id="rp-rank" description="Ranks found records by how closely they match your approved questions. It only orders them; nothing is hidden or excluded."
-        actions={<button type="button" disabled={busy || isRunActive(rank.run) || status.candidateSources === 0} onClick={() => void act(async () => { rank.setRun(await researchPaperApi.rank(paper.id)) }, 'Ranking could not be started.')} className={btn.secondary}><Sparkles size={16} aria-hidden /> Rank</button>}>
+        actions={<button type="button" disabled={busy || isRunActive(rank.run) || status.candidateSources === 0} onClick={() => void act(async () => { rank.setRun(await researchPaperApi.rank(paper.id)) }, 'Ranking could not be started.')} className={btn.secondary}>Rank</button>}>
         <RunBanner run={rank.run} label="Ranking" />
       </Panel>
 

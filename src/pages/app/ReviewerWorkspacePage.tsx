@@ -3,8 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, AlertCircle, AlertTriangle, Info, CheckCircle2, XCircle, RefreshCw, Mail,
-  ChevronDown, ChevronUp, ThumbsUp, ThumbsDown, Loader2, FileText, FileDown, Sparkles,
-} from 'lucide-react'
+  ChevronDown, ChevronUp, ThumbsUp, ThumbsDown, Loader2, FileText, FileDown, } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn, downloadBlob } from '../../lib/utils'
 import { reviewerApi } from '../../api/reviewer'
@@ -120,7 +119,7 @@ function FindingCard({ finding, index, color, feedback, onFeedback, eligibility,
             title={`Draft a fix into section ${eligibility!.sectionCode}`}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold bg-violet-50 text-[#7c3aed] hover:bg-violet-100 transition-colors disabled:opacity-50 mr-auto"
           >
-            {isApplyingFix ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {isApplyingFix ? <Loader2 size={12} className="animate-spin" /> : null}
             Fix this
           </button>
         )}

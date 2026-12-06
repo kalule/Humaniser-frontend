@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowUpRight, Clock, Lightbulb, Loader2, Scale, ShieldCheck, Sparkles, Telescope, Wand2, X } from 'lucide-react'
+import { ArrowUpRight, Clock, Lightbulb, Loader2, Scale, ShieldCheck, Telescope, Wand2, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { DeepResearchMode } from '../../api/deepResearch'
 import {
@@ -194,7 +194,6 @@ export function DeepResearchPrompt({
             <button type="button" aria-expanded={showModes} aria-controls="deep-research-modes" onClick={() => setShowModes(v => !v)}
               title="Change the kind of research"
               className="inline-flex items-center gap-1.5 rounded-full border border-purple-accent/40 bg-purple-tint px-3.5 py-1.5 text-[12px] font-medium text-purple-deep transition-colors hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
-              <Sparkles size={12} aria-hidden="true" />
               {mode === 'Auto' ? (detected ? `Auto: ${modeLabel(detected)}` : 'Auto') : modeLabel(mode)}
               <span className="font-normal text-slate-600">· Change</span>
             </button>

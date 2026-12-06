@@ -197,7 +197,7 @@ export default function CitationIntegrityPage() {
               </div>
               <button type="button" onClick={handleAudit}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-accent hover:bg-purple-deep text-white transition-colors">
-                <Wand2 size={12} /> Retry
+                Retry
               </button>
             </motion.div>
           ) : findings && findings.length === 0 ? (

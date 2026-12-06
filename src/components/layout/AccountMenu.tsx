@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Settings, CreditCard, LogOut, History, ChevronDown, ShieldCheck } from 'lucide-react';
+import { Settings, CreditCard, LogOut, History, ChevronDown, ShieldCheck } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAuthStore } from '../../store/authStore';
 import { authApi } from '../../api/auth';
@@ -181,7 +181,6 @@ export function AccountMenu({ className }: { className?: string }) {
                     onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-purple-tint)')}
                     onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <Sparkles size={16} />
                     Upgrade to Starter
                   </Link>
                 </div>

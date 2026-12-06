@@ -16,7 +16,7 @@ import {
   ChevronLeft, Cloud, CloudOff, Loader2, AlignLeft, AlignCenter,
   AlignRight, AlignJustify, Bold, Italic, Underline as UnderlineIcon,
   Strikethrough, List, ListOrdered, Redo, Undo, Minus,
-  Highlighter, PanelLeft, Sparkles, Wand2, CheckCircle, FilePlus,
+  Highlighter, PanelLeft, CheckCircle, FilePlus,
   Quote, BookOpen, Download, Search, X, ChevronDown,
   Palette, LinkIcon, Image as ImageIcon, RemoveFormatting, Upload, Globe,
 } from 'lucide-react'
@@ -1216,7 +1216,7 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
               title="Write with AI — generate a new section or full draft from a prompt"
               className="flex items-center gap-1.5 pl-3 pr-2.5 py-1.5 rounded-l-full bg-purple-600 hover:bg-purple-700 text-white text-[12px] font-medium transition-colors"
             >
-              <Sparkles size={12} /> Write with AI
+              Write with AI
             </button>
             <button
               onClick={() => setWriteAiMenuOpen(v => !v)}
@@ -1237,7 +1237,7 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
                     title="Continue writing — extends the document from where it currently ends"
                     className="flex items-center gap-2 w-full px-3 py-2 text-left text-[12px] text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50"
                   >
-                    {writeOnLoading ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
+                    {writeOnLoading ? <Loader2 size={12} className="animate-spin" /> : null}
                     Continue writing
                   </button>
                 </div>

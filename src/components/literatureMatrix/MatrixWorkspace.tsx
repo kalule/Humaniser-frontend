@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Columns3, Download, FileDown, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Columns3, Download, FileDown, Plus, Trash2 } from 'lucide-react'
 import { literatureMatrixApi } from '../../api/literatureMatrix'
 import {
   creditEstimate, failureMessage, isRunActive, materialCounts, materialLabel, matchesFilter, matchesSearch, MAX_CELL_CHARS,
@@ -205,7 +205,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
             {embedded ? null : <button type="button" className={buttonClass.secondary} onClick={() => setDialog('add')}><Plus size={15} />Add sources</button>}
             {embedded ? null : (
               <button type="button" className={buttonClass.primary} disabled={!rows?.length || active || !matrix.extractionAvailable} onClick={() => setDialog('extract')}>
-                <Sparkles size={15} />{selected.size > 0 ? `Extract ${selected.size} selected` : 'Extract all'}
+                {selected.size > 0 ? `Extract ${selected.size} selected` : 'Extract all'}
               </button>
             )}
             {/* No selection exports the whole matrix on the server; with hidden rows, name the shown rows instead so hidden ones stay out. */}

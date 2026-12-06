@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ListOrdered, Wand2 } from 'lucide-react'
+import { ListOrdered } from 'lucide-react'
 import { researchPaperApi } from '../../api/researchPaper'
 import { useRunPoll } from '../../hooks/useRunPoll'
 import { Chip, Loading, Notice, Panel, RunBanner } from '../literatureReview/ui'
@@ -101,7 +101,7 @@ export function ScreeningStage({ paper, onChanged, onNext }: { paper: Paper; onC
 
       <Panel title="Screening" id="rp-screening" description={list.orderNote}
         actions={<>
-          <button type="button" onClick={() => void act(async () => { setList(await researchPaperApi.startScreening(paper.id)) }, 'Screening could not be started.')} disabled={busy || list.screeningStatus === 'Running'} className={btn.secondary}><Wand2 size={16} aria-hidden /> Screen with AI</button>
+          <button type="button" onClick={() => void act(async () => { setList(await researchPaperApi.startScreening(paper.id)) }, 'Screening could not be started.')} disabled={busy || list.screeningStatus === 'Running'} className={btn.secondary}>Screen with AI</button>
           {list.screeningStatus === 'Running' ? <button type="button" onClick={() => void act(async () => { setList(await researchPaperApi.stopScreening(paper.id)) }, 'Screening could not be stopped.')} disabled={busy} className={btn.secondary}>Stop screening</button> : null}
           <button type="button" onClick={() => void act(async () => { order.setRun(await researchPaperApi.prioritise(paper.id)) }, 'The order could not be updated.')} disabled={busy || isRunActive(order.run)} className={btn.secondary}><ListOrdered size={16} aria-hidden /> Update the order</button>
         </>}>

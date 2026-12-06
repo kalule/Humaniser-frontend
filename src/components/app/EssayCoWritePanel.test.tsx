@@ -53,7 +53,7 @@ function mountWithEffectReplay() {
   const cleanup = hooks.setup!()
   if (typeof cleanup === 'function') cleanup()
   const unmount = hooks.setup!()
-  const button = find(tree, element => element.type === 'button' && Array.isArray(element.props.children) && element.props.children.includes('Write this section'))!
+  const button = find(tree, element => element.type === 'button' && ([] as unknown[]).concat(element.props.children).includes('Write this section'))!
   return { unmount, write: button.props.onClick as () => Promise<void> }
 }
 

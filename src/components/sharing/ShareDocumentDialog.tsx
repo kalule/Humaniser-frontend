@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Send, Share2 } from 'lucide-react'
+import { Loader2, Send, Share2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -11,7 +11,7 @@ import { apiErrorMessage } from '../../lib/deepResearch'
 const MESSAGE_MAX = 1000
 
 const fieldCls =
-  'w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-text-main placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40'
+  'input-base'
 
 interface Props {
   kind: SharedDocumentKind
@@ -82,53 +82,59 @@ export function ShareDocumentDialog({ kind, documentId, open, onClose }: Props) 
   return (
     <Modal isOpen={open} onClose={onClose} title={`Share your ${label}`} size="md">
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <p className="text-sm text-muted">
+        <p className="text-sm text-text-mut">
           Your supervisor or co-author gets an email with a read-only link. It does not need an account, expires after a
           set time, and you can withdraw it here. Replies come straight to your own email address.
         </p>
         <div className="space-y-1">
-          <label htmlFor="share-email" className="block text-sm font-medium text-text-main">Recipient's email</label>
+          <label htmlFor="share-email" className="block text-sm font-medium text-text-pri">Recipient's email</label>
           <input id="share-email" type="email" autoComplete="off" className={fieldCls} value={email}
             onChange={(e) => setEmail(e.target.value)} onBlur={() => setTouched(true)} aria-invalid={!!emailError}
             aria-describedby={emailError ? 'share-email-error' : undefined} placeholder="supervisor@university.ac.za" />
           {emailError && <p id="share-email-error" className="text-xs text-red-600">{emailError}</p>}
         </div>
         <div className="space-y-1">
-          <label htmlFor="share-name" className="block text-sm font-medium text-text-main">Their name <span className="text-muted font-normal">(optional)</span></label>
+          <label htmlFor="share-name" className="block text-sm font-medium text-text-pri">Their name <span className="text-text-mut font-normal">(optional)</span></label>
           <input id="share-name" className={fieldCls} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Prof. Dlamini" />
         </div>
         <div className="space-y-1">
-          <label htmlFor="share-message" className="block text-sm font-medium text-text-main">Message <span className="text-muted font-normal">(optional)</span></label>
-          <textarea id="share-message" rows={3} className={fieldCls} value={message} onChange={(e) => setMessage(e.target.value)}
-            placeholder="Could you look at chapter 2 before our meeting?" aria-describedby="share-message-count" />
-          <p id="share-message-count" className={`text-xs ${message.length > MESSAGE_MAX ? 'text-red-600' : 'text-muted'}`}>
-            {message.length.toLocaleString()} / {MESSAGE_MAX.toLocaleString()}
-          </p>
+          <label htmlFor="share-message" className="block text-sm font-medium text-text-pri">Message <span className="text-text-mut font-normal">(optional)</span></label>
+          <textarea id="share-message" rows={3} className={`${fieldCls} resize-y`} value={message} onChange={(e) => setMessage(e.target.value)}
+            placeholder="Could you look at chapter 2 before our meeting?"
+            aria-describedby={message.length > MESSAGE_MAX * 0.8 ? 'share-message-count' : undefined} />
+          {message.length > MESSAGE_MAX * 0.8 && (
+            <p id="share-message-count" className={`text-xs ${message.length > MESSAGE_MAX ? 'text-red-600' : 'text-text-mut'}`}>
+              {message.length.toLocaleString()} / {MESSAGE_MAX.toLocaleString()}
+            </p>
+          )}
         </div>
         {create.isError && (
           <p role="alert" className="text-sm text-red-600">{apiErrorMessage(create.error, 'The document was not shared. Try again.')}</p>
         )}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
-          <Button type="submit" isLoading={create.isPending} leftIcon={<Send size={14} />}>Send link</Button>
+          <button type="button" className="btn-ghost" onClick={onClose}>Close</button>
+          <button type="submit" className="btn-primary inline-flex items-center gap-1.5" disabled={create.isPending}>
+            {create.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+            Send link
+          </button>
         </div>
       </form>
 
-      <div className="mt-6 border-t border-border pt-4">
-        <h3 className="text-sm font-semibold text-text-main mb-2">Shared so far</h3>
+      <div className="mt-6 border-t border-border-h pt-4">
+        <h3 className="text-sm font-semibold text-text-pri mb-2">Shared so far</h3>
         {shares.isLoading ? (
-          <p className="text-sm text-muted">Loading…</p>
+          <p className="text-sm text-text-mut">Loading…</p>
         ) : shares.isError ? (
           <p role="alert" className="text-sm text-red-600">Could not load earlier shares.</p>
         ) : (shares.data ?? []).length === 0 ? (
-          <p className="text-sm text-muted">You have not shared this {label} yet.</p>
+          <p className="text-sm text-text-mut">You have not shared this {label} yet.</p>
         ) : (
           <ul className="space-y-2">
             {shares.data!.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-h px-3 py-2 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium text-text-main truncate">{s.recipientName ? `${s.recipientName} · ` : ''}{s.recipientEmail}</p>
-                  <p className="text-xs text-muted">
+                  <p className="font-medium text-text-pri truncate">{s.recipientName ? `${s.recipientName} · ` : ''}{s.recipientEmail}</p>
+                  <p className="text-xs text-text-mut">
                     {s.status === 'active'
                       ? `Expires ${new Date(s.expiresAt).toLocaleDateString()}`
                       : s.status === 'revoked' ? 'Withdrawn' : 'Expired'}
@@ -137,10 +143,12 @@ export function ShareDocumentDialog({ kind, documentId, open, onClose }: Props) 
                   </p>
                 </div>
                 {s.status === 'active' && (
-                  <Button type="button" size="sm" variant="secondary" isLoading={revoke.isPending && revoke.variables === s.id}
+                  <button type="button" className="btn-ghost inline-flex items-center gap-1.5"
+                    disabled={revoke.isPending && revoke.variables === s.id}
                     onClick={() => withdraw(s.id, s.recipientEmail)}>
+                    {revoke.isPending && revoke.variables === s.id && <Loader2 size={14} className="animate-spin" />}
                     Withdraw
-                  </Button>
+                  </button>
                 )}
               </li>
             ))}

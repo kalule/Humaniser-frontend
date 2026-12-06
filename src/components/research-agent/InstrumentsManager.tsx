@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Check, ChevronDown, ChevronUp, Download, FileUp, Loader2, Sparkles, Upload } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Download, FileUp, Loader2, Upload } from 'lucide-react'
 import { researchApi } from '../../api/research'
 import { useFileInput } from '../../hooks/useFileInput'
 import { ACCEPTED_EXTENSIONS } from '../../lib/fileExtract'
@@ -197,7 +197,7 @@ export function InstrumentsManager({ projectId }: { projectId: string }) {
                     onClick={() => void generateWithAi(type)}
                     className="flex items-center gap-1.5 rounded-lg border border-violet-200 px-3 py-1.5 text-[11px] font-medium text-violet-700 disabled:opacity-50"
                   >
-                    {busy === `generate:${type}` ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} Generate with AI
+                    {busy === `generate:${type}` ? <Loader2 size={12} className="animate-spin" /> : null} Generate with AI
                   </button>
                 )}
                 <button

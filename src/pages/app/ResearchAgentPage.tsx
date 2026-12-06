@@ -1403,7 +1403,7 @@ function SectionStep({ project, stepId }: {
             disabled={generating}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-[12px] font-medium transition-colors disabled:opacity-60"
           >
-            {generating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {generating ? <Loader2 size={12} className="animate-spin" /> : null}
             {generating ? 'Generating…' : 'Generate with AI'}
           </button>
         </div>
@@ -1806,7 +1806,7 @@ function ReferencesStep({ project }: { project: ResearchProject }) {
             >
               {compiling
                 ? <><Loader2 size={14} className="animate-spin" /> Compiling bibliography…</>
-                : <><Sparkles size={14} /> Compile Master Bibliography</>}
+                : <>Compile Master Bibliography</>}
             </button>
             {draftedCount === 0 && (
               <p className="text-[11px] text-slate-400 text-center mt-2">
@@ -2667,7 +2667,7 @@ function HypothesisEditor({
             disabled={busy}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-[12px] font-medium transition-colors disabled:opacity-50"
           >
-            {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {busy ? <Loader2 size={12} className="animate-spin" /> : null}
             AI Draft
           </button>
           <button
@@ -3084,7 +3084,7 @@ function DefencePrepView({ project }: { project: ResearchProject }) {
         >
           {isGeneratingDefence
             ? <><Loader2 size={12} className="animate-spin" /> Generating…</>
-            : <><Sparkles size={12} /> {defence ? 'Regenerate' : 'Generate'}</>}
+            : <>{defence ? 'Regenerate' : 'Generate'}</>}
         </button>
       </div>
 
@@ -5098,7 +5098,6 @@ function ChapterWriterView({
                       disabled={isApplyingFix}
                       className="flex items-center gap-1 text-[11px] font-medium text-[#7c3aed] hover:text-[#6d28d9] transition-colors disabled:opacity-50"
                     >
-                      <Sparkles size={11} />
                       Apply fix{group.eligibleIssues.length > 1 ? ` (${group.eligibleIssues.length})` : ''}
                     </button>
                   </div>
@@ -5142,7 +5141,7 @@ function ChapterWriterView({
                 onClick={confirmApplyFix}
                 className="flex-1 py-2.5 rounded-xl bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-[13px] font-semibold transition-colors shadow-md shadow-[#7c3aed]/20 flex items-center justify-center gap-1.5"
               >
-                <Sparkles size={13} /> Apply fix
+                Apply fix
               </button>
             </div>
           </div>

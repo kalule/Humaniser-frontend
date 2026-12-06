@@ -68,6 +68,25 @@
   /* Interactive */
   --hover-bg:           #eff6ff;
   --focus-ring:         0 0 0 2px #ffffff, 0 0 0 4px #7c3aed;
+
+  /* Legacy Tailwind token names (primary, card, border, text-main, muted, dark) as RGB channels.
+     Light-theme values here; .theme-legacy-dark restores the original dark palette. */
+  --legacy-primary:     124 58 237;   /* #7c3aed = --color-purple */
+  --legacy-card:        255 255 255;  /* = --surface-card */
+  --legacy-border:      224 224 218;  /* #e0e0da = --border-hairline */
+  --legacy-text-main:   26 26 24;     /* #1a1a18 = --text-primary */
+  --legacy-muted:       107 107 102;  /* #6b6b66 = --text-muted */
+  --legacy-dark:        241 245 249;  /* #f1f5f9 = --surface-rail */
+}
+
+/* The admin area is still built on the original dark palette. */
+.theme-legacy-dark {
+  --legacy-primary:     99 102 241;   /* #6366F1 */
+  --legacy-card:        30 41 59;     /* #1E293B */
+  --legacy-border:      51 65 85;     /* #334155 */
+  --legacy-text-main:   248 250 252;  /* #F8FAFC */
+  --legacy-muted:       148 163 184;  /* #94A3B8 */
+  --legacy-dark:        10 14 26;     /* #0a0e1a */
 }
 
 @layer base {

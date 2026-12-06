@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
-import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import { removalWarning } from '../../../lib/extractionAids'
 import type { ExtractionVariable, ExtractionVariableImpact, SuggestedExtractionVariable } from '../../../types/systematicReview'
@@ -188,7 +188,7 @@ export function VariablesPanel({ reviewId, variables, hasStudies, locked, onChan
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button type="button" className={btn.secondary} disabled={suggesting || locked || !hasStudies} onClick={() => void fetchSuggestions()}>
-          {suggesting ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />} Suggest variables
+          {suggesting ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Suggest variables
         </button>
         {variables.length > 0 && !locked && (
           <button type="button" className={btn.link + ' ml-auto text-[13px]'} onClick={() => setClearing(true)}>Remove all variables</button>

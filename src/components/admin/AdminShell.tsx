@@ -31,7 +31,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-dark">
+    <div className="theme-legacy-dark min-h-screen bg-dark">
       <div className="border-b border-border px-4 sm:px-6">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between py-4">

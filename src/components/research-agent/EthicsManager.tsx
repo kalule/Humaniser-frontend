@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { ArrowRight, Check, Loader2, RefreshCw, Sparkles } from 'lucide-react'
+import { ArrowRight, Check, Loader2, RefreshCw } from 'lucide-react'
 import { researchApi } from '../../api/research'
 import { useResearchStore } from '../../store/researchStore'
 import { cn } from '../../lib/utils'
@@ -180,7 +180,7 @@ export function EthicsManager({ projectId, onOpenWriting }: {
       </div>
 
       {!form ? <button disabled={busy !== null} onClick={() => void propose()} className="mt-4 flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
-        {busy === 'classify' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Classify methodology
+        {busy === 'classify' ? <Loader2 size={14} className="animate-spin" /> : null} Classify methodology
       </button> : <div className="mt-4 space-y-4">
         {classification?.isStale && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">The methodology sections changed after classification. Reclassify and confirm the current details.</div>}
         <div>

@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Sparkles, ArrowLeft, CheckCircle, Loader2, Mail, AlertCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle, Loader2, Mail, AlertCircle } from 'lucide-react'
 import { authApi } from '../../api/auth'
 import { cn } from '../../lib/utils'
 
@@ -66,9 +66,6 @@ export function ForgotPasswordPage() {
               >
                 {/* Header */}
                 <div className="text-center mb-8">
-                  <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-purple-accent to-[#a855f7] mb-4">
-                    <Sparkles size={22} className="text-white" />
-                  </div>
                   <h1 className="text-2xl font-bold text-text-pri">Reset password</h1>
                   <p className="text-text-sec mt-1 text-sm">
                     Enter your email and we&apos;ll send a reset link

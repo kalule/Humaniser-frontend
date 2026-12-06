@@ -36,7 +36,7 @@ export function CriteriaGenerator({ question, busy, error, onGenerate }: {
       {error && <div className="mt-3"><Notice tone="error" role="alert">{error}</Notice></div>}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button type="button" className={btn.primary} disabled={busy || !text.trim()} onClick={() => onGenerate(text.trim())}>
-          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Sparkles size={15} aria-hidden />}
+          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null}
           {busy ? 'Suggesting criteria…' : 'Suggest criteria from your research question'}
         </button>
         <span className="text-[13px] text-slate-700">or use “Add criterion” below to write your own.</span>

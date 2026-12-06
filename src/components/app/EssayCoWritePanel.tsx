@@ -150,7 +150,7 @@ export function EssayCoWritePanel({ session, open, editor, onInsertHtml, onFinis
             {!suggestion && !loading && (
               <button type="button" onClick={() => write([])} disabled={active.status === 'no_evidence' && active.kind === 'body'}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-accent px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-purple-deep disabled:cursor-not-allowed disabled:bg-purple-accent/40">
-                <Sparkles size={14} />Write this section
+                Write this section
               </button>
             )}
             {loading && <p role="status" className="flex items-center gap-2 rounded-lg bg-purple-tint px-3 py-3 text-[12px] text-purple-text"><Loader2 size={14} className="animate-spin" />Writing from this section's sources…</p>}

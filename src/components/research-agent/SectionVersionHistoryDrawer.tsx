@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Clock, History, Loader2, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react'
+import { Clock, History, Loader2, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { ProjectSectionVersion } from '../../types/research'
 
@@ -88,7 +88,7 @@ export function SectionVersionHistoryDrawer({
             disabled={proposingRefinement || loading}
             className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700 hover:text-emerald-800 disabled:opacity-40 transition-colors"
           >
-            {proposingRefinement ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {proposingRefinement ? <Loader2 size={12} className="animate-spin" /> : null}
             {proposingRefinement ? 'Proposing a refinement…' : 'Propose a refinement'}
           </button>
           <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">

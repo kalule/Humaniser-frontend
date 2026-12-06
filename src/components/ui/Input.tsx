@@ -35,7 +35,7 @@ export function Input({
       {label != null && (
         <label
           htmlFor={id}
-          className="text-sm font-medium text-text-main"
+          className="text-sm font-medium text-text-pri"
         >
           {label}
         </label>
@@ -43,7 +43,7 @@ export function Input({
 
       <div className="relative flex items-center">
         {leftIcon != null && (
-          <span className="absolute left-3 flex items-center text-muted pointer-events-none">
+          <span className="absolute left-3 flex items-center text-text-mut pointer-events-none">
             {leftIcon}
           </span>
         )}
@@ -52,16 +52,16 @@ export function Input({
           id={id}
           type={resolvedType}
           className={cn(
-            'w-full bg-card border rounded-md px-4 py-3 text-text-main text-sm',
-            'placeholder:text-muted',
+            'w-full bg-surface-card border rounded-md px-4 py-3 text-text-pri text-sm',
+            'placeholder:text-text-mut',
             'transition-all duration-200',
-            'focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary',
+            'focus:outline-none focus:ring-[3px] focus:ring-purple-tint focus:border-purple-accent',
             'disabled:opacity-50 disabled:cursor-not-allowed',
             leftIcon != null && 'pl-10',
             (isPassword || rightElement != null) && 'pr-10',
             hasError
-              ? 'border-red-500 focus:ring-red-500/30 focus:border-red-500'
-              : 'border-border',
+              ? 'border-red-500 focus:ring-red-100 focus:border-red-500'
+              : 'border-border-input',
             className,
           )}
           {...rest}
@@ -72,7 +72,7 @@ export function Input({
             type="button"
             tabIndex={-1}
             onClick={() => setShowPassword((prev) => !prev)}
-            className="absolute right-3 flex items-center text-muted hover:text-text-main transition-colors duration-150 focus:outline-none"
+            className="absolute right-3 flex items-center text-text-mut hover:text-text-pri transition-colors duration-150 focus:outline-none"
             aria-label={showPassword ? 'Hide password' : 'Show password'}
           >
             {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -87,11 +87,11 @@ export function Input({
       </div>
 
       {hasError && (
-        <p className="text-xs text-red-400">{error}</p>
+        <p className="text-xs text-red-600">{error}</p>
       )}
 
       {!hasError && hint != null && (
-        <p className="text-xs text-muted">{hint}</p>
+        <p className="text-xs text-text-mut">{hint}</p>
       )}
     </div>
   )

@@ -1032,7 +1032,7 @@ export function EditorPage() {
                         : 'bg-purple-accent hover:bg-purple-deep text-white shadow shadow-purple-400/20',
                     )}
                   >
-                    {isLoading ? <Loader2 size={14} className="animate-spin" /> : isAtLimit ? <AlertCircle size={14} /> : <Wand2 size={14} />}
+                    {isLoading ? <Loader2 size={14} className="animate-spin" /> : isAtLimit ? <AlertCircle size={14} /> : null}
                     {chunkProgress
                       ? `Part ${chunkProgress.done}/${chunkProgress.total}…`
                       : isLoading ? 'Humanising your writing…'
@@ -1117,7 +1117,7 @@ export function EditorPage() {
                       onClick={() => void handleHumanise()}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-accent hover:bg-purple-deep text-white transition-colors"
                     >
-                      <Wand2 size={12} /> Retry
+                      Retry
                     </button>
                   </motion.div>
                 ) : outputText ? (

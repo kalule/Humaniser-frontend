@@ -14,7 +14,7 @@ import {
   TrendingUp, Clipboard, ShieldAlert, CheckCircle,
   HelpCircle, ArrowUpRight, SlidersHorizontal,
   ClipboardList, Download, Table,
-  Activity, Wand2, BadgeCheck,
+  Activity, BadgeCheck,
   PieChart, FlaskConical, Lightbulb, ChevronLeft, ChevronRight, Shield,
   Loader2, Plus, Square, Search, Info, Trash2,
 } from 'lucide-react'
@@ -3172,7 +3172,7 @@ function ObjectivesWizard() {
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-[13px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               style={{ background: '#7c3aed' }}
             >
-              <Wand2 size={13} /> Generate blueprint
+              Generate blueprint
             </button>
           )}
 
