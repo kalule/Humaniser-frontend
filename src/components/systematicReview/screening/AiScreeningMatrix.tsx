@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { hasUnlimitedCredits } from '../../../lib/usageMeter'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Scale, Search, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Scale, Search } from 'lucide-react'
 import { cn, disambiguateLabels } from '../../../lib/utils'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { useCreditGate } from '../../../hooks/useCreditGate'
@@ -442,7 +442,7 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
           disabled={isRunningJob || statusChecking || estimate.records === 0}
           className={mode === 'AiAssisted' ? btn.primary : btn.secondary}
         >
-          {isRunningJob ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />}
+          {isRunningJob ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
           {isRunningJob
             ? `Working… ${runStatus?.done ?? 0}/${runStatus?.total ?? 0}`
             : mode === 'ReviewerLedger'

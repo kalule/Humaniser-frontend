@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import type { ExtractionVariable } from '../../../types/systematicReview'
 import { Notice } from '../../literatureReview/ui'
@@ -65,7 +65,7 @@ export function OutcomesPanel({ reviewId, variables, locked, onChanged, onGoToEx
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button type="button" className={btn.secondary} disabled={locked || busy !== null || outcomes.length === variables.length}
               onClick={() => void guard('ai', () => systematicReviewApi.suggestOutcomeFlags(reviewId), "Couldn't get a suggestion. Tick the outcomes yourself.")}>
-              {busy === 'ai' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />} Let the model suggest outcomes
+              {busy === 'ai' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Let the model suggest outcomes
             </button>
             <span className="text-[13px] text-slate-700">{outcomes.length === 0 ? 'No outcome chosen yet.' : `${outcomes.length} chosen.`}</span>
           </div>

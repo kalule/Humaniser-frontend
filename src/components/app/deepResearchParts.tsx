@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent } from 'react'
-import { ChevronDown, Loader2, RefreshCw, Wand2 } from 'lucide-react'
+import { ChevronDown, Loader2, RefreshCw } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { funnelRows } from '../../lib/deepResearchReport'
 import { SEGMENT_LEGEND, SEGMENT_SYMBOL, SEGMENT_WORDS, sourcesSummaryLine, strengthLevel, type SegmentState } from '../../lib/deepResearchView'
@@ -153,7 +153,7 @@ export function ReportUnavailable({ hint, retrying, generating, canGenerate, onR
         <button type="button" onClick={onGenerate} disabled={generating || !canGenerate}
           title={canGenerate ? 'Build the report here from this session’s findings and sources' : 'The sources have not loaded yet'}
           className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-purple-accent px-4 text-[13px] font-semibold text-white hover:bg-purple-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent focus-visible:ring-offset-2 disabled:opacity-60">
-          {generating ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} aria-hidden="true" />} Generate report
+          {generating ? <Loader2 size={14} className="animate-spin" /> : null} Generate report
         </button>
       </div>
     </section>

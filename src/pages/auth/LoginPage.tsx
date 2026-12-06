@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Sparkles, Eye, EyeOff, Loader2, ArrowLeft, AlertCircle } from 'lucide-react'
+import { Eye, EyeOff, Loader2, ArrowLeft, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { authApi } from '../../api/auth'
 import { useAuthStore } from '../../store/authStore'
@@ -85,9 +85,6 @@ export function LoginPage() {
         <div className="bg-surface-card rounded-2xl p-8 shadow-elevated border border-border-h">
           {/* Header */}
           <div className="text-center mb-6">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-purple-accent to-[#a855f7] mb-4">
-              <Sparkles size={22} className="text-white" />
-            </div>
             {/* Wordmark at full brand purple — #7c3aed = 5.26:1 on white, passes WCAG AA */}
             <h1 className="text-2xl font-bold text-purple-accent">HumaniseAI</h1>
             {/* Subtitle at #555555 = 7.46:1 on white */}

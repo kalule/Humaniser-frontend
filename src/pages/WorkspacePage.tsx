@@ -344,7 +344,6 @@ export function WorkspacePage() {
                   </>
                 ) : (
                   <>
-                    <Wand2 size={15} />
                     Humanise Text
                   </>
                 )}

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Copy, Check, Download, FileText, Wand2, TrendingDown, Layers, Upload, Clipboard, AlertCircle, ChevronDown,
+  Copy, Check, Download, FileText, TrendingDown, Layers, Upload, Clipboard, AlertCircle, ChevronDown,
   Loader2, MoreHorizontal,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -429,7 +429,7 @@ export default function SummarisePage() {
                   : 'bg-purple-accent hover:bg-purple-deep text-white shadow shadow-purple-400/20',
               )}
             >
-              {isLoading ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+              {isLoading ? <Loader2 size={14} className="animate-spin" /> : null}
               {isLoading ? 'Summarising your writing…' : result ? 'Resummarise' : 'Summarise'}
             </button>
           }
@@ -571,7 +571,7 @@ export default function SummarisePage() {
                 onClick={() => void handleSummarise()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-accent hover:bg-purple-deep text-white transition-colors"
               >
-                <Wand2 size={12} /> Retry
+                Retry
               </button>
             </motion.div>
           ) : result ? (

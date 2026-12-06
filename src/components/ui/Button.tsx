@@ -14,25 +14,27 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   rightIcon?: React.ReactNode
 }
 
+// Light-theme colours from index.css (--color-purple, --text-*, --border-strong). The old dark-theme
+// tokens (bg-primary #6366F1, text-text-main #F8FAFC) made secondary text invisible on white surfaces.
 const variantClasses: Record<ButtonVariant, string> = {
   primary: [
-    'bg-primary text-white font-semibold',
-    'hover:opacity-90 hover:shadow-glow',
+    'bg-purple-accent text-white font-semibold',
+    'hover:bg-purple-deep',
     'disabled:opacity-50 disabled:cursor-not-allowed',
   ].join(' '),
   secondary: [
-    'border border-border text-text-main bg-transparent',
-    'hover:bg-white/5',
+    'border border-border-strong text-text-pri bg-surface-card',
+    'hover:bg-[var(--surface-rail)]',
     'disabled:opacity-50 disabled:cursor-not-allowed',
   ].join(' '),
   ghost: [
-    'bg-transparent text-[#555555]',
-    'hover:text-[#1a1a18] hover:bg-[#f1f5f9]',
+    'bg-transparent text-text-sec',
+    'hover:text-text-pri hover:bg-[var(--surface-rail)]',
     'disabled:opacity-50 disabled:cursor-not-allowed',
   ].join(' '),
   danger: [
-    'bg-red-500/10 border border-red-500/50 text-red-400',
-    'hover:bg-red-500/20',
+    'bg-[var(--color-red-tint)] border border-red-300 text-[var(--color-red-text)]',
+    'hover:bg-red-100',
     'disabled:opacity-50 disabled:cursor-not-allowed',
   ].join(' '),
 }
@@ -61,7 +63,7 @@ export function Button({
       whileTap={isDisabled ? undefined : { scale: 0.95 }}
       transition={{ type: 'spring', stiffness: 400, damping: 20 }}
       className={cn(
-        'inline-flex items-center justify-center font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 select-none',
+        'inline-flex items-center justify-center font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent focus-visible:ring-offset-1 select-none',
         variantClasses[variant],
         sizeClasses[size],
         className,

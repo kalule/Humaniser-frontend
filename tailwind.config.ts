@@ -5,17 +5,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        /* Legacy tokens — kept for landing page and auth pages */
-        primary: '#6366F1',
+        /* Legacy token names. Their values come from index.css: light theme by default, the old dark
+           palette inside .theme-legacy-dark (the admin area). RGB channels keep opacity modifiers working. */
+        primary: 'rgb(var(--legacy-primary) / <alpha-value>)',
         secondary: '#8B5CF6',
         success: '#10B981',
         warning: '#F59E0B',
         error: '#EF4444',
-        dark: '#0a0e1a',
-        card: '#1E293B',
-        border: '#334155',
-        'text-main': '#F8FAFC',
-        muted: '#94A3B8',
+        dark: 'rgb(var(--legacy-dark) / <alpha-value>)',
+        card: 'rgb(var(--legacy-card) / <alpha-value>)',
+        border: 'rgb(var(--legacy-border) / <alpha-value>)',
+        'text-main': 'rgb(var(--legacy-text-main) / <alpha-value>)',
+        muted: 'rgb(var(--legacy-muted) / <alpha-value>)',
 
         /* Marketing palette (homepage) — CSS custom properties in index.css */
         brand: {

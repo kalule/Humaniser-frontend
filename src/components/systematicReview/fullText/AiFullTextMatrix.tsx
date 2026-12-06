@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Loader2, Search, Sparkles, Upload } from 'lucide-react'
+import { ChevronDown, ChevronUp, Loader2, Search, Upload } from 'lucide-react'
 import { cn, disambiguateLabels } from '../../../lib/utils'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { useCreditGate } from '../../../hooks/useCreditGate'
@@ -328,7 +328,7 @@ export function AiFullTextMatrix({ reviewId, detail, onSaved }: AiFullTextMatrix
           disabled={isRunningJob || statusChecking}
           className={btn.primary}
         >
-          {isRunningJob ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+          {isRunningJob ? <Loader2 size={14} className="animate-spin" /> : null}
           {isRunningJob
             ? `Screening... ${runStatus?.done ?? 0}/${runStatus?.total ?? 0}`
             : `Run Full Text Screening (${unresolvedUsable} unresolved)`}

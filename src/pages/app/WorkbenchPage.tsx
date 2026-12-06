@@ -767,7 +767,6 @@ function AbstractPanel() {
           disabled={isGeneratingAbstract || !schema || !hasAnalysis}
           className="shrink-0 flex items-center gap-1.5 bg-violet-600 hover:bg-violet-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-xs font-semibold px-3 py-2 rounded-xl transition-colors"
         >
-          <Sparkles size={13} />
           {isGeneratingAbstract ? 'Generating…' : 'Generate'}
         </button>
       </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { CREDIT_COSTS } from '../../../config/creditCosts'
 import { useCreditGate } from '../../../hooks/useCreditGate'
 import { costLine, progressLabel, resultSentence } from '../../../lib/gradingAids'
@@ -58,7 +58,7 @@ export function RunPanel({ summary, run, primary }: {
       ) : (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <button type="button" className={primary ? btn.primary : btn.secondary} disabled={run.busy || ready === 0} onClick={start}>
-            {run.busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Sparkles size={15} aria-hidden />}
+            {run.busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null}
             {ready > 0 ? `Grade ${ready} ${ready === 1 ? 'outcome' : 'outcomes'}` : 'Nothing to grade'}
           </button>
           <span className="text-[13px] text-slate-700">{costLine(ready)}</span>

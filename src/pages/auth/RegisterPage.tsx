@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Eye, EyeOff, Sparkles, ArrowLeft, Check, Mail, Lock, Loader2 } from 'lucide-react'
+import { Eye, EyeOff, ArrowLeft, Check, Mail, Lock, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { authApi } from '../../api/auth'
 import { useAuthStore } from '../../store/authStore'
@@ -205,9 +205,6 @@ export function RegisterPage() {
 
           {/* Logo */}
           <div className="flex flex-col items-center mb-6">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-accent to-[#a855f7] flex items-center justify-center mb-3">
-              <Sparkles size={22} className="text-white" />
-            </div>
             <span className="text-lg font-bold text-purple-accent">HumaniseAI</span>
           </div>
 

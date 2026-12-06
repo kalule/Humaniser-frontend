@@ -2,8 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   RefreshCw, ArrowLeftRight, Copy, Check, Download, Eye, EyeOff, MoreHorizontal, Loader2,
-  Upload, Clipboard, Pencil, GraduationCap, Wand2,
-  AlignLeft, AlertCircle, ChevronDown,
+  Upload, Clipboard, Pencil, GraduationCap, AlignLeft, AlertCircle, ChevronDown,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useParaphraseStore } from '../../store/paraphraseStore'
@@ -555,7 +554,7 @@ export default function ParaphrasePage() {
                   : 'bg-purple-accent hover:bg-purple-deep text-white shadow shadow-purple-400/20',
               )}
             >
-              {isLoading ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+              {isLoading ? <Loader2 size={14} className="animate-spin" /> : null}
               {isLoading ? 'Paraphrasing your writing…' : 'Paraphrase'}
             </button>
           }
@@ -694,7 +693,7 @@ export default function ParaphrasePage() {
                 onClick={() => void handleParaphrase()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-purple-accent hover:bg-purple-deep text-white transition-colors"
               >
-                <Wand2 size={12} /> Retry
+                Retry
               </button>
             </motion.div>
           )}

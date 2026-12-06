@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { Download, FileText, Loader2, RefreshCw, Sparkles } from 'lucide-react'
+import { Download, FileText, Loader2, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import { prismaApi, prismaUnreconciled } from '../../../api/prisma'
@@ -180,7 +180,7 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
                 ) : (
                   <>
                     <button type="button" className={btn.primary} disabled={run.busy} onClick={() => void write(false)}>
-                      {run.busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Sparkles size={15} aria-hidden />} Write the manuscript
+                      {run.busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null} Write the manuscript
                     </button>
                     <span className="text-[13px] text-slate-700">{generateCostLine()}</span>
                   </>

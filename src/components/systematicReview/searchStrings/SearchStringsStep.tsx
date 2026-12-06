@@ -233,7 +233,7 @@ export function SearchStringsStep({ detail, onEditCriteria }: { detail: Systemat
           {genError && <div className="mt-3"><Notice tone="error" role="alert">{genError}</Notice></div>}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button type="button" className={btn.primary} onClick={() => void generate()} disabled={generating}>
-              {generating ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Sparkles size={15} aria-hidden />}
+              {generating ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null}
               {generating ? 'Drafting searches…' : 'Draft searches from your criteria'}
             </button>
             <button type="button" className={btn.secondary} onClick={() => void addBlank()} disabled={generating}>Write my own</button>

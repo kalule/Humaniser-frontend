@@ -732,7 +732,7 @@ function CreateView({ isGenerating, errorCount, onGenerate, onExtractDocument, o
           >
             {isGenerating
               ? <><Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> Generating…</>
-              : <><Sparkles size={15} /> Generate study materials</>
+              : <>Generate study materials</>
             }
           </button>
         </div>

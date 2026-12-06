@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Loader2, Quote, SearchCheck, Sparkles, X } from 'lucide-react'
+import { Check, Loader2, Quote, SearchCheck, X } from 'lucide-react'
 import type { FetchedLiterature } from '../../../types/research'
 
 export type AiEditKind = 'rewrite' | 'shorten' | 'expand'
@@ -41,7 +41,7 @@ export function SelectionMenu({ style, busy, canCite, sources, onAiEdit, onCite,
       <div className="flex items-center gap-0.5">
         {(['rewrite', 'shorten', 'expand'] as const).map(kind => (
           <button key={kind} type="button" className={button} disabled={busy} onClick={() => onAiEdit(kind)} style={{ color: 'var(--text-primary)' }}>
-            {kind === 'rewrite' && <Sparkles size={12} aria-hidden="true" />}{KIND_LABEL[kind]}
+            {KIND_LABEL[kind]}
           </button>
         ))}
         <span aria-hidden="true" className="w-px h-4 mx-0.5" style={{ background: 'var(--border-hairline)' }} />

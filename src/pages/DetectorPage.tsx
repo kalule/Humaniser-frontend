@@ -899,7 +899,7 @@ export default function DetectorPage() {
             {isBulkHumanising ? (
               <><RefreshCw size={13} className="animate-spin" /> Humanising {flaggedSentenceCount} sentence{flaggedSentenceCount !== 1 ? 's' : ''}…</>
             ) : (
-              <><Sparkles size={13} /> Humanise {flaggedSentenceCount} flagged sentence{flaggedSentenceCount !== 1 ? 's' : ''}</>
+              <>Humanise {flaggedSentenceCount} flagged sentence{flaggedSentenceCount !== 1 ? 's' : ''}</>
             )}
           </button>
         )}
