@@ -35,10 +35,10 @@ describe('modes', () => {
 
 describe('recent searches', () => {
   beforeEach(() => localStorage.clear())
-  it('keeps newest first without repeats, and at most six', () => {
+  it('keeps newest first without repeats, and at most five', () => {
     for (const q of ['a', 'b', 'c', 'd', 'e', 'f']) saveRecentSearch(q)
     saveRecentSearch('D')
-    expect(loadRecentSearches()).toEqual(['D', 'f', 'e', 'c', 'b', 'a'])
+    expect(loadRecentSearches()).toEqual(['D', 'f', 'e', 'c', 'b'])
   })
   it('removes one search, and clears them all and puts them back', () => {
     writeRecentSearches(['x', 'y', 'z'])

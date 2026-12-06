@@ -1,4 +1,4 @@
-import { Link2, MessageCircleQuestion } from 'lucide-react'
+import { History, Link2, MessageCircleQuestion, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Pill } from '../ui/Pill'
 import { HowResultsAreFound } from './SearchModeControl'
@@ -41,19 +41,33 @@ export function EmptyStateGroups({ recent, undoable, onExample, onRecent, onRemo
       </section>
 
       {recent.length > 0 && (
-        <section aria-labelledby="recent-searches-heading" className="flex flex-col items-center gap-2.5">
-          <div className="flex items-center gap-3">
+        <section aria-labelledby="recent-searches-heading" className="flex w-full max-w-[40rem] flex-col gap-1.5 text-left">
+          <div className="flex items-center justify-between px-1">
             <h3 id="recent-searches-heading" className={GROUP_LABEL}>Recent searches</h3>
             <button type="button" onClick={onClearRecent} aria-label="Clear recent searches"
               className="min-h-[24px] rounded px-1 text-[12px] text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
               Clear
             </button>
           </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            {recent.map(q => (
-              <Pill key={q} label={displayRecent(q)} onClick={() => onRecent(q)} onRemove={() => onRemoveRecent(q)} removeLabel={`Remove recent search ${displayRecent(q)}`} />
-            ))}
-          </div>
+          {/* One line per search, cut with an ellipsis: long research questions used to stretch the page sideways. */}
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+            {recent.map(q => {
+              const label = displayRecent(q)
+              return (
+                <li key={q} className="group flex min-w-0 items-center">
+                  <button type="button" onClick={() => onRecent(q)} title={label}
+                    className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 text-left text-[13.5px] text-slate-700 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
+                    <History size={14} className="shrink-0 text-slate-400" aria-hidden />
+                    <span className="truncate">{label}</span>
+                  </button>
+                  <button type="button" onClick={() => onRemoveRecent(q)} aria-label={`Remove recent search ${label}`}
+                    className="mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 opacity-60 hover:bg-slate-100 hover:text-slate-700 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
+                    <X size={14} aria-hidden />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         </section>
       )}
 

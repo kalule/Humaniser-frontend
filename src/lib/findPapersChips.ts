@@ -1,7 +1,7 @@
 import type { PaperSearchFilters } from '../types/webLibrary'
 
 /** The recent searches to show: no blanks, no repeats (ignoring case), at most six. */
-export function recentForDisplay(recent: string[], max = 6): string[] {
+export function recentForDisplay(recent: string[], max = 5): string[] {
   const seen = new Set<string>()
   return recent.map(q => q.trim()).filter(q => q && !seen.has(q.toLowerCase()) && seen.add(q.toLowerCase())).slice(0, max)
 }

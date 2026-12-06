@@ -23,7 +23,7 @@ export function extractDoi(text: string): string | null {
  * list reads evenly next to the examples. Anything with its own capitals (AI, HIV, Bandura) is left alone.
  */
 export function displayRecent(query: string): string {
-  const q = query.trim()
+  const q = query.trim().replace(/^["“'](.*)["”']$/s, '$1').trim()
   return q === q.toLowerCase() ? q.charAt(0).toUpperCase() + q.slice(1) : q
 }
 

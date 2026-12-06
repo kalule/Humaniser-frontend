@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { activeFilterLabels, recentForDisplay, withoutFilter } from './findPapersChips'
 
 describe('recentForDisplay', () => {
-  it('never repeats a term (ignoring case) and keeps the six newest', () => {
+  it('never repeats a term (ignoring case) and keeps the five newest', () => {
     const r = recentForDisplay(['AI in healthcare', 'ai in healthcare ', 'a', 'b', 'c', 'd', 'e', 'f'])
-    expect(r).toEqual(['AI in healthcare', 'a', 'b', 'c', 'd', 'e'])
+    expect(r).toEqual(['AI in healthcare', 'a', 'b', 'c', 'd'])
   })
 })
 
