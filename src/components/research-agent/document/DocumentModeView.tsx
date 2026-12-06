@@ -15,11 +15,10 @@ import { researchApi } from '../../../api/research'
 import { proposalJourneyApi } from '../../../api/proposalJourney'
 import { useConfirm } from '../../ui/ConfirmDialog'
 import { canDraft, dedupeSections, documentStatus, DRAFT_AHEAD_KEY, hasSectionBody, inDraftOrder, isDraftAheadOn, isThesisDocument, needsAlignment, withApprovalSource, withReviewMarks, withRunMark, workflowNote, type DraftContext } from '../../../lib/sectionWorkflow'
-import { sectionWordLimit } from '../../../data/proposalLengthBudget'
 import { buildOutline, documentCounts, isCountedSection, sectionFlags, type SectionFlag } from '../../../lib/documentOutline'
 import { isStudentApproved, readStudentApprovals } from '../../../lib/studentApproval'
 import { followDraft, forgetDraft } from '../../../lib/liveDraftStore'
-import { isRunActive, isRunVisible, useProposalRun } from '../../../lib/proposalRun'
+import { isRunActive, isRunVisible, useProposalRun, wordsForSection } from '../../../lib/proposalRun'
 import { DocumentOutlineRail, type OutlineRow } from './DocumentOutlineRail'
 import { DocumentSectionBlock } from './DocumentSectionBlock'
 import { DocumentAgentPanel, type FlagGroup, type NextStep, type RunInfo } from './DocumentAgentPanel'
@@ -56,15 +55,6 @@ interface Props {
 }
 
 const EMPTY_SECTIONS: ProjectSection[] = []
-/** Fallback per-section length for a thesis that set none (same default as Guided). */
-const DEFAULT_SECTION_WORDS = 500
-
-/** A proposal's section length is its share of the fixed 10,000-word cap; a thesis keeps its stored per-section length. */
-function wordsForSection(project: Pick<ResearchProject, 'documentType' | 'sectionContent'>, code: string): number {
-  return isThesisDocument(project.documentType)
-    ? Number(project.sectionContent?.['targetSectionWordCount']) || DEFAULT_SECTION_WORDS
-    : sectionWordLimit(code)
-}
 /** Most recent entries kept in the agent panel's activity log. */
 const ACTIVITY_LIMIT = 8
 
@@ -252,7 +242,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
   const counts = useMemo(() => documentCounts(sections), [sections])
 
   const proposalRun = useProposalRun(project.id, project.generation)
-  const { status: runStatus, resume: resumeRun, stop: stopRun, refresh: refreshRun } = proposalRun
+  const { status: runStatus, resume: resumeRun, stop: stopRun, refresh: refreshRun, resumeIfReviewCleared } = proposalRun
   const proposalRunStatusRef = useRef(runStatus)
   proposalRunStatusRef.current = runStatus
   const runActive = isRunActive(runStatus)
@@ -344,9 +334,9 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
   }, [confirm, stopRun, logActivity])
   const runInfo = useMemo((): RunInfo | null => runStatus && isRunVisible(runStatus) ? {
     status: runStatus, currentLabel: sectionLabel(runStatus.currentSection),
-    resuming: proposalRun.resuming, stopping: proposalRun.stopping,
+    resuming: proposalRun.resuming, stopping: proposalRun.stopping, unreachable: proposalRun.unreachable,
     onResume: handleRunResume, onStop: () => { void handleRunStop() },
-  } : null, [runStatus, sectionLabel, proposalRun.resuming, proposalRun.stopping, handleRunResume, handleRunStop])
+  } : null, [runStatus, sectionLabel, proposalRun.resuming, proposalRun.stopping, proposalRun.unreachable, handleRunResume, handleRunStop])
 
   // Run milestones in the activity log ("Writing 1.2 Background", "Paused at 2.0 …"). Only changes
   // seen while this view is open are logged; the run card always shows the current state.
@@ -513,6 +503,13 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
       await useResearchStore.getState().approveSection(p.id, code, acknowledge || p.generatorMode === 'AGENT')
       toast.success(`Section ${code} approved.`)
       void clearMarks(code, { stale: true, edited: true })
+      // The whole-proposal run that stopped for this review carries on once nothing else waits on the
+      // student. The server leaves this to the page (ApproveSectionAsync does not restart an AGENT run).
+      try {
+        if (await resumeIfReviewCleared(targetWords)) logActivity(`Approved ${code}; the agent carries on drafting`)
+      } catch (err) {
+        toast.error((err as ApiError | undefined)?.message ?? 'The run could not carry on. Press Resume to try again.')
+      }
     } catch (err) {
       const apiErr = err as ApiError | undefined
       const reasons = (apiErr?.details as { reasons?: string[] } | undefined)?.reasons ?? []
@@ -535,7 +532,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     } finally {
       setApprovingCode(null)
     }
-  }, [onOpenGuided, clearMarks])
+  }, [onOpenGuided, clearMarks, resumeIfReviewCleared, targetWords, logActivity])
   const handleApproveRef = useRef(handleApprove)
   handleApproveRef.current = handleApprove
 

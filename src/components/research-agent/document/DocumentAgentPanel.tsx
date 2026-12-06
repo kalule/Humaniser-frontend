@@ -17,6 +17,8 @@ export interface RunInfo {
   currentLabel: string | null
   resuming: boolean
   stopping: boolean
+  /** The last status check failed: `status` may be out of date, so it is not shown as live. */
+  unreachable?: boolean
   onResume: () => void
   onStop:   () => void
 }
@@ -184,9 +186,9 @@ const DRAFT_POLICY: Record<ApprovalMode, string> = {
   HighRiskOnly: 'The agent drafts them in order and approves drafts that pass its checks, except the high-risk sections, which wait for you',
 }
 
-function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, isExporting, resuming, mode }: {
+function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, isExporting, resuming, mode, unreachable }: {
   step: NextStep; review: ReactNode; onJump: (code: string) => void; onDraftAll: () => void; onResume: (instruction?: string) => void
-  onExport: () => void; isExporting: boolean; resuming: boolean; mode: ApprovalMode
+  onExport: () => void; isExporting: boolean; resuming: boolean; mode: ApprovalMode; unreachable?: boolean
 }) {
   switch (step.kind) {
     case 'final_review':
@@ -242,7 +244,9 @@ function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, is
       return (
         <section aria-label="Next step" className="rounded-[10px] px-3.5 py-3" style={{ border: '0.5px solid var(--border-strong)' }}>
           <div className="text-[11px] font-semibold tracking-[0.08em] mb-1" style={{ color: 'var(--text-secondary)' }}>NEXT STEP</div>
-          <p className="m-0 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Nothing needed from you right now. The agent is drafting</p>
+          <p className="m-0 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+            {unreachable ? 'Checking what the agent is doing. The server is not answering yet' : 'Nothing needed from you right now. The agent is drafting'}
+          </p>
         </section>
       )
   }
@@ -283,17 +287,19 @@ function DraftingCard({ projectId, writing, queued, run, counts, wordsFor, onJum
   const current = writing[0]
   const runError = run?.status.status === 'Error'
   const stalled = run?.status.runState === 'Stalled'
+  // A stale status (checks failing) is never shown as live drafting.
+  const lost = !!run?.unreachable
   const reason = run?.status.reason
-  if (!busy && !paused && !runError) return null
+  if (!busy && !paused && !runError && !lost) return null
   return (
     <section aria-label="Drafting" className="rounded-[10px] p-3.5" style={{ border: '0.5px solid var(--border-strong)' }}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-            <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${busy ? 'dm-pulse' : ''}`}
-              style={{ background: busy ? 'var(--color-purple)' : 'var(--color-amber)' }} />
-            {stalled ? 'Not responding, restarting' : busy ? (pausingAfter ? 'Pausing' : 'Drafting') : runError ? 'Stopped by an error' : run?.status.status === 'NeedsReview' ? 'Paused for your review' : 'Paused'}
-            {runActive && <span> · {Math.min(counts.drafted, counts.total)} of {counts.total} drafted</span>}
+            <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${busy && !lost ? 'dm-pulse' : ''}`}
+              style={{ background: busy && !lost ? 'var(--color-purple)' : 'var(--color-amber)' }} />
+            {lost ? 'Lost contact with the server, retrying' : stalled ? 'Not responding, restarting' : busy ? (pausingAfter ? 'Pausing' : 'Drafting') : runError ? 'Stopped by an error' : run?.status.status === 'NeedsReview' ? 'Paused for your review' : 'Paused'}
+            {runActive && !lost && <span> · {Math.min(counts.drafted, counts.total)} of {counts.total} drafted</span>}
           </div>
           {pausingAfter && (
             <p className="m-0 text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }} role="status">
@@ -304,6 +310,8 @@ function DraftingCard({ projectId, writing, queued, run, counts, wordsFor, onJum
             <button type="button" onClick={() => onJump(current.code)} className="dm-action text-left text-[13px] font-semibold hover:underline truncate max-w-full" style={{ color: 'var(--text-primary)' }}>
               {label(current)}{writing.length > 1 ? ` +${writing.length - 1} more` : ''}
             </button>
+          ) : lost ? (
+            <div className="text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>The run's status will update as soon as the server answers</div>
           ) : busy ? (
             <div className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>Preparing the next section…</div>
           ) : (
@@ -438,7 +446,7 @@ function DocumentAgentPanelImpl({
       <h2 className="m-0 text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>Agent</h2>
 
       <NextStepCard step={nextStep} review={review} onJump={onJump} onDraftAll={onDraftAll} onResume={onResume}
-        onExport={onExport} isExporting={isExporting} resuming={run?.resuming ?? false} mode={mode} />
+        onExport={onExport} isExporting={isExporting} resuming={run?.resuming ?? false} mode={mode} unreachable={run?.unreachable} />
 
       <DraftingCard projectId={projectId} writing={writing} queued={queued} run={run} counts={counts} wordsFor={wordsFor}
         onJump={onJump} onPause={onPause} pausing={pausing} paused={paused} pausingAfter={pausingAfter}
