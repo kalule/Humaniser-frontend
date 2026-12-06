@@ -29,6 +29,7 @@ import { ExportButton } from '../../components/research-agent/ExportButton'
 import { RewriteConfirm } from '../../components/research-agent/RewriteConfirm'
 import { RewriteUndoToast } from '../../components/research-agent/RewriteUndoToast'
 import { countBodyWords } from '../../lib/wordCount'
+import { resumeRunIfReviewCleared, wordsForSection } from '../../lib/proposalRun'
 import { useResearchStore } from '../../store/researchStore'
 import { useLibraryStore } from '../../store/libraryStore'
 import { useAuthStore } from '../../store/authStore'
@@ -4577,6 +4578,11 @@ function ChapterWriterView({
       if (approvedNow) approvedSnapshotRef.current[selectedCode] = approvalFingerprint(approvedNow.content ?? '')
       clearEditedAfterApproval(selectedCode)
       toast.success(`Section ${selectedCode} approved.`)
+      // A whole-proposal run that stopped for this review carries on once nothing else waits on the student
+      // (the server leaves restarting an AGENT run to the page; same rule as the Document view).
+      resumeRunIfReviewCleared(project.id, wordsForSection(project, ''))
+        .then(resumed => { if (resumed) toast.success('The agent carries on drafting the next sections.') })
+        .catch((err: ApiError | undefined) => toast.error(err?.message ?? 'The run could not carry on. Resume it from the Document view.'))
     } catch (err) {
       // client.ts's response interceptor already unwraps any structured `{ error: {...} }`
       // response body and rejects with that plain ApiError object directly (see its "Surface

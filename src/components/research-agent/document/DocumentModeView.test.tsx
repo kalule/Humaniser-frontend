@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ProjectSection, ResearchProject, SectionStatus } from '../../../types/research'
 
@@ -226,6 +226,52 @@ describe('DocumentModeView', () => {
     renderView()
     await act(async () => { fireEvent.click(sectionRegion('1.2').getByRole('button', { name: 'Approve' })) })
     expect(approveSection).toHaveBeenCalledWith('p1', '1.2', true)
+  })
+
+  it('approving the section a run stopped for carries the run on when nothing else waits for review', async () => {
+    getGenerationStatus.mockResolvedValue({ ...idleRun, status: 'NeedsReview', completedCount: 1, totalCount: 25, currentSection: '1.2', wordsWritten: 500,
+      sectionsWaiting: [{ code: '1.2', state: 'NeedsReview', reason: null }] })
+    renderView()
+    await act(async () => {})
+    // The server's answer after the approval: still NeedsReview, but nothing left waiting.
+    getGenerationStatus.mockResolvedValue({ ...idleRun, status: 'NeedsReview', completedCount: 1, totalCount: 25, currentSection: '1.2', wordsWritten: 500, sectionsWaiting: [] })
+    await act(async () => { fireEvent.click(sectionRegion('1.2').getByRole('button', { name: 'Approve' })) })
+    expect(approveSection).toHaveBeenCalledWith('p1', '1.2', true)
+    await waitFor(() => expect(generateAutonomous).toHaveBeenCalledWith('p1', 400))
+  })
+
+  it('approving does not restart the run while another section still waits for review', async () => {
+    getGenerationStatus.mockResolvedValue({ ...idleRun, status: 'NeedsReview', completedCount: 2, totalCount: 25, currentSection: '1.2', wordsWritten: 500,
+      sectionsWaiting: [{ code: '3.1', state: 'Held', reason: 'facts' }] })
+    renderView()
+    await act(async () => {})
+    await act(async () => { fireEvent.click(sectionRegion('1.2').getByRole('button', { name: 'Approve' })) })
+    await act(async () => {})
+    expect(approveSection).toHaveBeenCalled()
+    expect(generateAutonomous).not.toHaveBeenCalled()
+  })
+
+  it('a run status that cannot be refreshed is not shown as live drafting, and checks keep retrying', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const generating = { ...idleRun, status: 'Generating', completedCount: 1, totalCount: 25, currentSection: null, wordsWritten: 0 }
+      getGenerationStatus.mockResolvedValueOnce(generating).mockRejectedValue(new Error('down'))
+      seed([section('1.0', 'Approved', 'Intro.'), section('1.2', 'Approved', 'Background.'), section('2.0', 'NotStarted')])
+      renderView()
+      await act(async () => { await vi.advanceTimersByTimeAsync(2600) })
+      const card = within((await screen.findAllByRole('region', { name: 'Drafting' }))[0])
+      expect(card.getByText('Lost contact with the server, retrying')).toBeTruthy()
+      expect(card.queryByText('Preparing the next section…')).toBeNull()
+      // Past the old three-failure limit, it still asks; the first answer puts the real state back.
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+      const calls = getGenerationStatus.mock.calls.length
+      expect(calls).toBeGreaterThan(4)
+      getGenerationStatus.mockResolvedValue({ ...idleRun, status: 'NeedsReview', completedCount: 1, totalCount: 25, currentSection: '1.2', wordsWritten: 500 })
+      await act(async () => { await vi.advanceTimersByTimeAsync(31_000) })
+      expect(within(screen.getAllByRole('region', { name: 'Drafting' })[0]).getByText('Paused for your review')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('offers Approve anyway on an overridable refusal and retries as acknowledged', async () => {
