@@ -44,7 +44,7 @@ import ConfirmActionModal from '../../components/app/ConfirmActionModal'
 import { DocumentSurface, type DocumentSurfaceHandle } from '../../components/research-agent/DocumentSurface'
 import { ReviewNotesPanel } from '../../components/research-agent/ReviewNotesPanel'
 import { LiteratureReviewEvidenceTablesPanel } from '../../components/research-agent/LiteratureReviewEvidenceTables'
-import { SHOW_LIT_REVIEW_EVIDENCE_TABLES, SHOW_REVIEW_NOTES, SHOW_THESIS_AUDIT_BANNER, CONFIRM_APPROVAL_ISSUES, SHOW_METHODOLOGY_REFINEMENT, REQUIRE_CHAPTER_ORDER } from '../../config/features'
+import { SHOW_LIT_REVIEW_EVIDENCE_TABLES, SHOW_REVIEW_NOTES, SHOW_THESIS_AUDIT_BANNER, CONFIRM_APPROVAL_ISSUES, SHOW_METHODOLOGY_REFINEMENT, REQUIRE_CHAPTER_ORDER, useIsToolEnabled } from '../../config/features'
 import { ReferencesDrawer } from '../../components/research-agent/ReferencesDrawer'
 import { SectionVersionHistoryDrawer } from '../../components/research-agent/SectionVersionHistoryDrawer'
 import { EvidenceCoverageDrawer } from '../../components/research-agent/EvidenceCoverageDrawer'
@@ -4181,7 +4181,8 @@ function ChapterWriterView({
   // once the project isn't already a thesis, and the user triggers the audit on demand.
   // `?thesisAudit=1` (linked from the dashboard Validation tab's "Answer audit questions") opens the panel even
   // with the banner flag off, so the audit's blocking questions are always answerable.
-  const showThesisAuditPanel = (SHOW_THESIS_AUDIT_BANNER || thesisAuditRequested) && !isThesisOrDissertation
+  const thesisStudioOn = useIsToolEnabled()('thesis-studio')
+  const showThesisAuditPanel = thesisStudioOn && (SHOW_THESIS_AUDIT_BANNER || thesisAuditRequested) && !isThesisOrDissertation
 
   // Special section codes that use their own UI instead of the textarea editor
   const isSpecialSection = selectedCode === '4.4' || selectedCode === 'defence'

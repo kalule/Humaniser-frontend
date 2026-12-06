@@ -3,11 +3,12 @@ import { LAUNCH_TOOLS, isToolEnabled } from './features'
 import { NAV_ITEMS, TOOLS, TOOL_NAV_ORDER, visibleNavSections, toolForPath } from './navigation'
 
 describe('launch visibility', () => {
-  // Every tool is live at launch (2026-12-01); the homepage presents all of them as available.
-  it('enables every tool for a normal user', () => {
+  // Every tool is live at launch (2026-12-01) except Thesis Studio, held back on 2026-12-06; admins still see it.
+  it('enables every tool for a normal user except Thesis Studio', () => {
     const disabled = Object.values(TOOLS).filter(t => !isToolEnabled(t.id)).map(t => t.label)
-    expect(disabled).toEqual([])
-    expect(LAUNCH_TOOLS.size).toBe(Object.keys(TOOLS).length)
+    expect(disabled).toEqual(['Thesis Studio'])
+    expect(LAUNCH_TOOLS.size).toBe(Object.keys(TOOLS).length - 1)
+    expect(isToolEnabled('thesis-studio', true)).toBe(true)
   })
 
   it('shows all six sidebar groups to a normal user', () => {

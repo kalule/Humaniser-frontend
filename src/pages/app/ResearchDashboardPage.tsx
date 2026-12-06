@@ -28,6 +28,7 @@ import type {
 } from '../../types/research'
 import { RESEARCH_STATE_OPTIONS } from '../../types/research'
 import { DEFAULT_DASHBOARD_LITERATURE_FILTER } from './researchDashboardLiterature'
+import { useIsToolEnabled } from '../../config/features'
 
 // Flat per-section word-count default for a dashboard-triggered "resume" run — this screen has
 // no word-count configurator (unlike the Proposal Studio creation modal), so Start Process just
@@ -1504,6 +1505,7 @@ function RoadmapTab({ projectId, onNavigateToTab }: { projectId: string; onNavig
 
 function ValidationTab({ projectId, documentType }: { projectId: string; documentType?: string }) {
   const { thesisAudit, isLoadingThesisAudit, loadThesisAudit, transitionToThesis } = useResearchStore()
+  const thesisStudioOn = useIsToolEnabled()('thesis-studio')
   const navigate = useNavigate()
   const audit = thesisAudit[projectId]
   const [conflicts, setConflicts] = useState<FactConflict[] | null>(null)
@@ -1607,7 +1609,7 @@ function ValidationTab({ projectId, documentType }: { projectId: string; documen
         ) : audit ? (
           <div className="rounded-xl border border-slate-200 p-4">
             {/* The one reachable "Begin thesis writing" entry point (it used to exist only in a flag-off workspace banner). */}
-            {!isThesis && (
+            {!isThesis && thesisStudioOn && (
               <div className="mb-3 rounded-lg border border-violet-200 bg-violet-50 p-3">
                 {blockingQuestions.length === 0 ? (
                   <div className="flex items-center justify-between gap-3">

@@ -15,7 +15,9 @@ export type ToolId =
 // sidebar tools as available, so the app must not show any of them as "Coming soon". To hold a tool
 // back again, remove its id here; the homepage reads this same set and drops it too.
 export const LAUNCH_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
-  'documents', 'editor', 'proposal-studio', 'thesis-studio', 'systematic-review', 'literature-review', 'research-paper', 'citation-generator',
+  // 'thesis-studio' held back (owner decision 2026-12-06: "turn off thesis studio for now"). Add it back here to relaunch;
+  // the dashboard's "Begin thesis writing" and the proposal's readiness-audit panel follow this same flag.
+  'documents', 'editor', 'proposal-studio', 'systematic-review', 'literature-review', 'research-paper', 'citation-generator',
   'literature-search', 'saved-sources', 'deep-research',
   'verify-citations', 'ai-content-check', 'similarity-check', 'reviewer', 'feedback-tracker', 'authorship-evidence',
   'humanise', 'paraphraser', 'grammar', 'summariser',
