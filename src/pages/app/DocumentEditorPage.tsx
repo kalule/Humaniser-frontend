@@ -939,9 +939,8 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
     claimReviewRef.current = preview ? [] : reviewItems(result)
     editor.view.dispatch(editor.state.tr.setMeta(claimReviewKey, true))
     if (preview) toast('Your draft is ready to read. Citations are still being checked.', { icon: '✓', duration: 6000 })
-    else if (claimReviewRef.current.length > 0)
-      toast(`${claimReviewRef.current.length} ${claimReviewRef.current.length === 1 ? 'sentence needs' : 'sentences need'} review. They are highlighted; hover for the reason.`, { icon: '!', duration: 10000 })
-    else toast.success('Content generated')
+    // No pop-up for sentences that need review (owner's request, 2026-12-07): they stay highlighted, with the reason on hover.
+    else if (claimReviewRef.current.length === 0) toast.success('Content generated')
   }, [editor, docTitle, documentId, updateDocument, debouncedSave])
 
   // A literature review keeps running on the server when this page loses its stream (reload, navigation, the stream's time cap).

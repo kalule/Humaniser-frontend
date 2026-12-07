@@ -73,14 +73,15 @@ describe('EssayProgressPanel', () => {
   it('shows what the search found instead of an empty box, and says running work only once', () => {
     const { container } = renderPanel({ search: { found: 72, providers: ['OpenAlex', 'SemanticScholar'] }, stage: 'assessing-evidence:24',
       detail: 'Checking 24 sources against your question…' })
-    expect(screen.getByRole('list', { name: 'Search results' }).textContent).toContain('Found 72 sources in OpenAlex and Semantic Scholar')
+    expect(screen.getByTestId('source-summary').textContent).toBe('72 sources found in academic databases')
+    expect(container.textContent).not.toMatch(/OpenAlex|Semantic Scholar/)
     expect(screen.queryByText(/Sources appear here/)).toBeNull()
     expect(container.textContent!.split('Checking 24 sources').length - 1).toBe(2) // the phase line and the screen-reader status only
   })
 
   it('leaves the sources box out until there is a fact to show', () => {
     renderPanel({ stage: 'searching-sources:6', detail: 'Running 6 searches across academic databases…' })
-    expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull()
+    expect(screen.queryByTestId('source-summary')).toBeNull()
   })
 
   it('says the draft is ready and offers "View draft" once it is in the editor', () => {
@@ -120,20 +121,25 @@ describe('EssayProgressPanel', () => {
     expect(container.innerHTML).not.toMatch(/text-red|bg-red|border-red/)
   })
 
-  it('lists up to six sources without "+N more"', () => {
-    renderPanel({ sources: sources(6) })
-    expect(screen.getByText('6 sources passed checking')).toBeTruthy()
-    expect(within(screen.getByRole('list', { name: 'Sources accepted so far' })).getAllByRole('listitem')).toHaveLength(6)
+  it('shows one summary line and keeps the source list collapsed until asked for', () => {
+    renderPanel({ search: { found: 46, providers: ['OpenAlex'] }, sources: sources(13) })
+    expect(screen.getByTestId('source-summary').textContent).toBe('46 sources found in academic databases · 13 selected')
+    const list = screen.getByTestId('source-list') as HTMLDetailsElement
+    expect(list.open).toBe(false)
+    expect(within(list).getByText('View sources')).toBeTruthy()
+    expect(within(list).getByText('Selected after checking each one against your question.')).toBeTruthy()
+    // Every selected source is in the list, in full, with author and year: no "+N more" and no truncation.
+    const items = within(screen.getByRole('list', { name: 'Selected sources', hidden: true })).getAllByRole('listitem', { hidden: true })
+    expect(items).toHaveLength(13)
+    expect(items[12].textContent).toBe('Study 13 · Smith, 2022')
+    expect(items[0].className).not.toContain('truncate')
     expect(screen.queryByText(/more$/)).toBeNull()
   })
 
-  it('caps the list at the latest six and says how many more', () => {
-    renderPanel({ sources: sources(9) })
-    const items = within(screen.getByRole('list', { name: 'Sources accepted so far' })).getAllByRole('listitem')
-    expect(items).toHaveLength(6)
-    expect(items[0].textContent).toContain('Study 4')
-    expect(items[5].textContent).toContain('Study 9')
-    expect(screen.getByText('+3 more')).toBeTruthy()
+  it('has no list before any source is selected', () => {
+    renderPanel({ search: { found: 46, providers: [] } })
+    expect(screen.getByTestId('source-summary').textContent).toBe('46 sources found in academic databases')
+    expect(screen.queryByTestId('source-list')).toBeNull()
   })
 
   it('gives a measured time range, never a percentage or countdown', () => {

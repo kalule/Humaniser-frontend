@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { Check, CircleDashed, Clock, Contrast, FileText, Loader2 } from 'lucide-react'
+import { BookOpen, Check, ChevronRight, CircleDashed, Clock, Contrast, FileText, Loader2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import {
-  ESSAY_PHASES, essayPartStatus, essaySourceFacts, visibleSources,
+  ESSAY_PHASES, SELECTED_SOURCES_NOTE, essayPartStatus, essaySourceSummary,
   type EssayCoverageState, type EssayPart, type EssaySearchSummary, type EssayStatusTone,
 } from '../../lib/essayProgress'
 import type { EssaySourceBrief } from '../../types/workbench'
@@ -56,9 +56,8 @@ export function EssayProgressPanel({
   topic, academicLevel, wordCount, phase, detail, stage, elapsedText, timeEstimate,
   parts, coverage, partSources, search, sources, draftReady, onViewDraft,
 }: EssayProgressPanelProps) {
-  const { shown, more } = visibleSources(sources)
   const withEvidence = parts.filter(p => coverage[p.id] === 'supported').length
-  const facts = essaySourceFacts(search, sources.length)
+  const sourceSummary = essaySourceSummary(search, sources.length)
   const currentRef = useRef<HTMLLIElement>(null)
   const draftRef = useRef<HTMLDivElement>(null)
 
@@ -146,31 +145,34 @@ export function EssayProgressPanel({
         </ol>
       </div>
 
-      {/* Only established facts appear here (what the search found, what passed); the box is absent until there is one. */}
-      {facts.length > 0 && (
+      {/* One plain line of established facts (what the search found, how many were selected); the list itself is collapsed by default
+          so the stages stay in view without scrolling. Absent until there is a fact to show. */}
+      {sourceSummary && (
         <div className="rounded-xl border border-slate-200 px-4 py-3">
-          <p className="text-[12px] font-semibold text-slate-600">Sources</p>
-          <ul className="mt-1.5 space-y-1" aria-label="Search results">
-            {facts.map(fact => (
-              <li key={fact} className="flex items-start gap-2 text-[12px] leading-5 text-slate-600">
-                <Check size={13} className="mt-[3px] shrink-0 text-emerald-600" aria-hidden />
-                <span>{fact}</span>
-              </li>
-            ))}
-          </ul>
-          {shown.length > 0 && (
-            <ul className="mt-2 space-y-1 border-t border-slate-100 pt-2" aria-label="Sources accepted so far">
-              {shown.map(source => (
-                <li key={source.sourceId} className="truncate text-[12px] leading-5 text-slate-500" title={source.title}>
-                  {source.title}
-                  {(source.firstAuthor || source.year) && (
-                    <span className="text-slate-400"> · {[source.firstAuthor, source.year].filter(Boolean).join(', ')}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+          <p className="flex items-center gap-2 text-[12px] text-slate-600" data-testid="source-summary">
+            <BookOpen size={13} className="shrink-0 text-slate-400" aria-hidden />
+            <span>{sourceSummary}</span>
+          </p>
+          {sources.length > 0 && (
+            <details className="group mt-1.5" data-testid="source-list">
+              <summary className="flex cursor-pointer list-none items-center gap-1 text-[12px] font-medium text-purple-text [&::-webkit-details-marker]:hidden">
+                <ChevronRight size={13} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden />
+                <span className="group-open:hidden">View sources</span>
+                <span className="hidden group-open:inline">Hide sources</span>
+              </summary>
+              <p className="mt-1.5 text-[11px] text-slate-500">{SELECTED_SOURCES_NOTE}</p>
+              <ul className="mt-1.5 max-h-56 space-y-1.5 overflow-y-auto pr-1" aria-label="Selected sources">
+                {sources.map(source => (
+                  <li key={source.sourceId} className="break-words text-[12px] leading-snug text-slate-600">
+                    {source.title}
+                    {(source.firstAuthor || source.year) && (
+                      <span className="text-slate-400"> · {[source.firstAuthor, source.year].filter(Boolean).join(', ')}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
-          {more > 0 && <p className="mt-1 text-[11px] text-slate-400">+{more} more</p>}
         </div>
       )}
 

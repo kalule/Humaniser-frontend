@@ -213,23 +213,16 @@ export function essayTimeEstimate(wordCount: number): string {
 }
 
 /**
- * The facts the sources box lists, from what the stream has sent: what the search returned (count and databases) and how many sources
- * passed checking. Work still running is said once, under the current phase, so it is not repeated here.
+ * The one sources line on the progress screen, from what the stream has sent: "46 sources found in academic databases · 13 selected".
+ * Plain words only: no database names ("OpenAlex" means nothing to a student). Null until there is a fact to show. Work still running
+ * is said once, under the current phase, so it is not repeated here.
  */
-export function essaySourceFacts(search: EssaySearchSummary | null, accepted: number): string[] {
-  const facts: string[] = []
-  if (search) {
-    const where = search.providers.length ? ` in ${joinNames(search.providers.map(providerLabel))}` : ''
-    facts.push(`Found ${plural(search.found, 'source', 'sources')}${where}`)
-  }
-  if (accepted > 0) facts.push(`${plural(accepted, 'source', 'sources')} passed checking`)
-  return facts
+export function essaySourceSummary(search: EssaySearchSummary | null, selected: number): string | null {
+  const found = search ? `${plural(search.found, 'source', 'sources')} found in academic databases` : null
+  if (found && selected > 0) return `${found} · ${selected} selected`
+  if (found) return found
+  return selected > 0 ? `${plural(selected, 'source', 'sources')} selected` : null
 }
 
-/** How many sources the progress screen lists before "+N more". */
-export const VISIBLE_SOURCES = 6
-
-/** The latest `cap` items, in the order they were found, and how many earlier ones are not shown. */
-export function visibleSources<T>(all: readonly T[], cap = VISIBLE_SOURCES): { shown: T[]; more: number } {
-  return all.length <= cap ? { shown: [...all], more: 0 } : { shown: all.slice(-cap), more: all.length - cap }
-}
+/** What "selected" means, shown with the list. */
+export const SELECTED_SOURCES_NOTE = 'Selected after checking each one against your question.'

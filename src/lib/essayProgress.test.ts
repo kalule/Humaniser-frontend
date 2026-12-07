@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  essaySourceFacts, essayCoverageState, essayCtaLabel, essayPartStatus, essayPhase, essayStageDetail, essayStageLabel, essayTimeEstimate,
-  joinNames, nextEssayPhase, parseEssayCoverage, parseEssayParts, parseEssaySearch, providerLabel, visibleSources,
+  essaySourceSummary, essayCoverageState, essayCtaLabel, essayPartStatus, essayPhase, essayStageDetail, essayStageLabel, essayTimeEstimate,
+  joinNames, nextEssayPhase, parseEssayCoverage, parseEssayParts, parseEssaySearch, providerLabel,
 } from './essayProgress'
 
 describe('essayStageLabel', () => {
@@ -166,12 +166,12 @@ describe('search summary and live activity', () => {
   })
 
   it('lists what the search found and how many passed, only once each is known', () => {
-    expect(essaySourceFacts(null, 0)).toEqual([])
+    expect(essaySourceSummary(null, 0)).toBeNull()
     const search = { found: 72, providers: ['OpenAlex', 'SemanticScholar', 'Crossref'] }
-    expect(essaySourceFacts(search, 0)).toEqual(['Found 72 sources in OpenAlex, Semantic Scholar and Crossref'])
-    expect(essaySourceFacts(search, 18)).toEqual(['Found 72 sources in OpenAlex, Semantic Scholar and Crossref', '18 sources passed checking'])
-    expect(essaySourceFacts({ found: 1, providers: [] }, 0)).toEqual(['Found 1 source'])
-    expect(essaySourceFacts(null, 1)).toEqual(['1 source passed checking']) // older server: no search frame
+    expect(essaySourceSummary(search, 0)).toBe('72 sources found in academic databases')
+    expect(essaySourceSummary(search, 18)).toBe('72 sources found in academic databases · 18 selected')
+    expect(essaySourceSummary({ found: 1, providers: [] }, 0)).toBe('1 source found in academic databases')
+    expect(essaySourceSummary(null, 1)).toBe('1 source selected') // older server: no search frame
   })
 })
 
@@ -200,13 +200,3 @@ describe('essayTimeEstimate', () => {
   })
 })
 
-describe('visibleSources', () => {
-  it('shows everything up to the cap', () => {
-    expect(visibleSources([1, 2, 3])).toEqual({ shown: [1, 2, 3], more: 0 })
-    expect(visibleSources([1, 2, 3, 4, 5, 6])).toEqual({ shown: [1, 2, 3, 4, 5, 6], more: 0 })
-  })
-
-  it('shows the latest six and counts the rest', () => {
-    expect(visibleSources([1, 2, 3, 4, 5, 6, 7, 8, 9])).toEqual({ shown: [4, 5, 6, 7, 8, 9], more: 3 })
-  })
-})

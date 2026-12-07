@@ -501,7 +501,8 @@ export function WriteWithAiModal({
       if (excludeDocumentId && requestDocumentType === 'ResearchPaper' && result.completionStatus !== 'Incomplete' && !result.researchPaperFlags?.some(flag => flag.code === 'ModeMismatch')) clearPaper(excludeDocumentId)
       performance.measure('essay:request-to-editor', { start: generationStarted, end: performance.now(),
         detail: { correlationId: result.pipelineMetrics?.correlationId, status: result.completionStatus } })
-      if (result.completionStatus === 'Incomplete') toast('Draft added. Some passages still need review.', { icon: '!' })
+      // Essays (2026-12-07, owner's request): no pop-ups after the draft arrives; sentences that need review stay highlighted in the editor.
+      if (result.completionStatus === 'Incomplete' && !isEssay) toast('Draft added. Some passages still need review.', { icon: '!' })
       if (result.savedSourcesSkipped?.length)
         toast(`${result.savedSourcesSkipped.length} saved source${result.savedSourcesSkipped.length === 1 ? ' was' : 's were'} left out because ${result.savedSourcesSkipped.length === 1 ? 'it has' : 'they have'} no abstract: ${result.savedSourcesSkipped.slice(0, 3).join('; ')}${result.savedSourcesSkipped.length > 3 ? '…' : ''}`, { icon: '!', duration: 9000 })
       if (excludeDocumentId) clearPendingGeneration(excludeDocumentId)
@@ -513,7 +514,7 @@ export function WriteWithAiModal({
         onClose()
         return
       }
-      if (result.claimAudit && !result.claimAudit.auditAvailable) {
+      if (result.claimAudit && !result.claimAudit.auditAvailable && !isEssay) {
         toast(result.claimAudit.auditWarning ?? 'Essay generated, but evidence auditing is temporarily unavailable.', { icon: '!' })
       }
       if (result.caseFactAudit?.quantitativeAnalysisFlagged) {
@@ -521,23 +522,18 @@ export function WriteWithAiModal({
       }
       result.researchPaperFlags?.forEach(flag => toast(`${flag.section}: ${flag.message}`, { icon: '!' }))
       result.caseStudyFlags?.forEach(flag => toast(`${flag.section}: ${flag.message}`, { icon: '!' }))
-      result.essayFlags?.filter(flag => !['EssayIncomplete', 'QuestionComponentCoverage'].includes(flag.code) && !isEssayQualityNote(flag))
-        .forEach(flag => toast(`${flag.section}: ${flag.message}`, { icon: '!' }))
-      // Warn-only structure/evidence/claim notes: one summary instead of one toast each.
-      const qualitySummary = essayQualitySummary(result.essayFlags)
-      if (qualitySummary) toast(qualitySummary, { icon: '✎', duration: 12000 })
+      if (!isEssay) {
+        result.essayFlags?.filter(flag => !['EssayIncomplete', 'QuestionComponentCoverage'].includes(flag.code) && !isEssayQualityNote(flag))
+          .forEach(flag => toast(`${flag.section}: ${flag.message}`, { icon: '!' }))
+        // Warn-only structure/evidence/claim notes: one summary instead of one toast each.
+        const qualitySummary = essayQualitySummary(result.essayFlags)
+        if (qualitySummary) toast(qualitySummary, { icon: '✎', duration: 12000 })
+      }
       result.literatureReviewFlags?.forEach(flag => toast(`${flag.section}: ${flag.message}`, { icon: '!', duration: 8000 }))
       result.argumentativeQuality?.findings.forEach(finding =>
         toast(`Argument: ${finding.message}`, { icon: '✎', duration: 8000 }))
       if (result.argumentativeQuality && !result.argumentativeQuality.available) {
         toast(result.argumentativeQuality.warning ?? 'The argumentative-structure checks could not run for this document.', { icon: '!' })
-      }
-      if (isEssay && result.wordCount > 0) {
-        const overBy = result.wordCount - wordCount
-        const overPercent = Math.round((overBy / wordCount) * 100)
-        if (overPercent > 5 || overPercent < -20) {
-          toast(`Length: ${result.wordCount} words vs a ${wordCount}-word target (${overPercent > 0 ? '+' : ''}${overPercent}%).`, { icon: '📏' })
-        }
       }
       setTopic('')
       setPlan(null)
