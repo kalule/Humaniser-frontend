@@ -61,7 +61,7 @@ import { useDocumentDownload } from '../../hooks/useDocumentDownload'
 import { buildExportReferences, type ExportFormat } from '../../lib/documentExport'
 import toast from 'react-hot-toast'
 import { useConfirm } from '../../components/ui/ConfirmDialog'
-import { isDraftPreview, checkingDraftEnded, CHECKING_BANNER, CHECK_STOPPED_MESSAGE, UNCHECKED_DRAFT_MESSAGE, resultLeavesUnchecked, markUncheckedDraft, clearUncheckedDraft, hasUncheckedDraft } from '../../lib/essayDraftPreview'
+import { isDraftPreview, checkingDraftEnded, CHECKING_BANNER, resultLeavesUnchecked, markUncheckedDraft, clearUncheckedDraft } from '../../lib/essayDraftPreview'
 import { reviewItems, type ClaimReviewItem } from '../../lib/claimReviewHighlights'
 import { ClaimReviewHighlight, claimReviewKey } from '../../components/app/ClaimReviewHighlight'
 
@@ -418,9 +418,6 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
   const handleAiBusyChange = useCallback((busy: boolean, label: string) => setAiBusy({ busy, label }), [])
   // An essay draft is shown as soon as it is written and stays read-only while its citations are checked (see handleAiGenerated).
   const [checkingDraft, setCheckingDraft] = useState(false)
-  // A kept essay draft whose citations were never fully checked: shown above the paper until a checked (Complete) result replaces it.
-  const [uncheckedDraft, setUncheckedDraft] = useState(() => !!documentId && documentId !== 'new' && hasUncheckedDraft(documentId))
-  useEffect(() => { setUncheckedDraft(!!documentId && documentId !== 'new' && hasUncheckedDraft(documentId)) }, [documentId])
   // Generation can take minutes; closing the tab mid-run would lose the paid result.
   useEffect(() => {
     if (!aiBusy.busy) return
@@ -934,8 +931,8 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
     }
     if (documentId) {
       const unchecked = resultLeavesUnchecked(result)
-      if (unchecked === true) { markUncheckedDraft(documentId); setUncheckedDraft(true) }
-      else if (unchecked === false) { clearUncheckedDraft(documentId); setUncheckedDraft(false) }
+      if (unchecked === true) markUncheckedDraft(documentId)
+      else if (unchecked === false) clearUncheckedDraft(documentId)
     }
     setEditorVersion(v => v + 1)
     // Sentences whose claims failed checking are highlighted with the reason, instead of the essay only being called incomplete.
@@ -953,7 +950,7 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
   handleAiGeneratedRef.current = handleAiGenerated
 
   // The run ended (failed, cancelled, or lost) while its early draft was still being checked: the checked version is not coming.
-  // Keep the draft, unlock it, and say plainly that it was not fully checked.
+  // Keep the draft and unlock it. (2026-12-07: no notice or pop-up about unchecked citations, at the owner's request.)
   useEffect(() => {
     // Collecting a run after a reload counts as busy too: its early draft stays locked until the checked version arrives.
     if (!editor || !checkingDraftEnded(checkingDraft, aiBusy.busy || recovering !== null)) return
@@ -961,17 +958,9 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
     editor.setEditable(true)
     // The draft was shown but not saved while it was checked: keep it now, marked as unchecked.
     if (documentId) markUncheckedDraft(documentId)
-    setUncheckedDraft(true)
     setSyncState('unsaved')
     debouncedSave(JSON.stringify(editor.getJSON()))
-    toast(CHECK_STOPPED_MESSAGE, { icon: '!', duration: 10000 })
   }, [editor, checkingDraft, aiBusy.busy, recovering, documentId, debouncedSave])
-
-  // B0b: a reload never turns an unchecked draft into a checked-looking one; the marker set above survives it.
-  useEffect(() => {
-    if (!documentId || documentId === 'new' || !editor) return
-    if (hasUncheckedDraft(documentId)) toast(UNCHECKED_DRAFT_MESSAGE, { icon: '!', duration: 10000, id: `unchecked-${documentId}` })
-  }, [documentId, editor])
 
   // A checked review opened from Literature Review Studio: applied once, through the same path as a generated review,
   // so its citations become the editor's citation nodes tied to their sources.
@@ -1561,10 +1550,10 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
             className="tiptap-paper w-[1000px] max-w-full bg-white shadow-lg border-x border-slate-200"
             style={{ padding: '96px 96px 60px' }}
           >
-            {(checkingDraft || uncheckedDraft) && (
+            {checkingDraft && (
               <div role="note" data-testid="unchecked-draft-notice" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-950">
-                <span className="font-semibold">{checkingDraft ? 'Unchecked draft. ' : 'Citations not fully checked. '}</span>
-                {checkingDraft ? CHECKING_BANNER : UNCHECKED_DRAFT_MESSAGE}
+                <span className="font-semibold">Unchecked draft. </span>
+                {CHECKING_BANNER}
               </div>
             )}
             <EditorContent editor={editor} />
