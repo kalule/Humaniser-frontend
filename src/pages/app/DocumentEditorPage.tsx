@@ -61,7 +61,7 @@ import { useDocumentDownload } from '../../hooks/useDocumentDownload'
 import { buildExportReferences, type ExportFormat } from '../../lib/documentExport'
 import toast from 'react-hot-toast'
 import { useConfirm } from '../../components/ui/ConfirmDialog'
-import { isDraftPreview, checkingDraftEnded, CHECKING_BANNER, CHECK_STOPPED_MESSAGE } from '../../lib/essayDraftPreview'
+import { isDraftPreview, checkingDraftEnded, CHECKING_BANNER, CHECK_STOPPED_MESSAGE, UNCHECKED_DRAFT_MESSAGE, resultLeavesUnchecked, markUncheckedDraft, clearUncheckedDraft, hasUncheckedDraft } from '../../lib/essayDraftPreview'
 import { reviewItems, type ClaimReviewItem } from '../../lib/claimReviewHighlights'
 import { ClaimReviewHighlight, claimReviewKey } from '../../components/app/ClaimReviewHighlight'
 
@@ -418,6 +418,9 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
   const handleAiBusyChange = useCallback((busy: boolean, label: string) => setAiBusy({ busy, label }), [])
   // An essay draft is shown as soon as it is written and stays read-only while its citations are checked (see handleAiGenerated).
   const [checkingDraft, setCheckingDraft] = useState(false)
+  // A kept essay draft whose citations were never fully checked: shown above the paper until a checked (Complete) result replaces it.
+  const [uncheckedDraft, setUncheckedDraft] = useState(() => !!documentId && documentId !== 'new' && hasUncheckedDraft(documentId))
+  useEffect(() => { setUncheckedDraft(!!documentId && documentId !== 'new' && hasUncheckedDraft(documentId)) }, [documentId])
   // Generation can take minutes; closing the tab mid-run would lose the paid result.
   useEffect(() => {
     if (!aiBusy.busy) return
@@ -908,7 +911,9 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
     // Render/validate first so a refused response cannot even change the saved style.
     setCitationStyle(generatedStyle)
     if (documentId) void updateDocument(documentId, { citationStyle: generatedStyle })
-    editor.commands.setContent(appendReferences(titledBody, references, essayCitationStyle, generationNamespace), { emitUpdate: true })
+    // B0b: a draft still being checked is shown, not saved; a reload then collects the run again instead of finding an unchecked draft
+    // saved as the document. If checking stops, the effect below saves it and marks it unchecked.
+    editor.commands.setContent(appendReferences(titledBody, references, essayCitationStyle, generationNamespace), { emitUpdate: !preview })
 
     if (!docTitle.trim() || docTitle === 'Untitled document') {
       setDocTitle(result.title)
@@ -923,8 +928,15 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
     if (documentId && result.generationAuditId)
       void updateDocument(documentId, { workbenchGenerationAuditId: result.generationAuditId })
 
-    setSyncState('unsaved')
-    debouncedSave(JSON.stringify(editor.getJSON()))
+    if (!preview) {
+      setSyncState('unsaved')
+      debouncedSave(JSON.stringify(editor.getJSON()))
+    }
+    if (documentId) {
+      const unchecked = resultLeavesUnchecked(result)
+      if (unchecked === true) { markUncheckedDraft(documentId); setUncheckedDraft(true) }
+      else if (unchecked === false) { clearUncheckedDraft(documentId); setUncheckedDraft(false) }
+    }
     setEditorVersion(v => v + 1)
     // Sentences whose claims failed checking are highlighted with the reason, instead of the essay only being called incomplete.
     claimReviewRef.current = preview ? [] : reviewItems(result)
@@ -947,8 +959,19 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
     if (!editor || !checkingDraftEnded(checkingDraft, aiBusy.busy || recovering !== null)) return
     setCheckingDraft(false)
     editor.setEditable(true)
+    // The draft was shown but not saved while it was checked: keep it now, marked as unchecked.
+    if (documentId) markUncheckedDraft(documentId)
+    setUncheckedDraft(true)
+    setSyncState('unsaved')
+    debouncedSave(JSON.stringify(editor.getJSON()))
     toast(CHECK_STOPPED_MESSAGE, { icon: '!', duration: 10000 })
-  }, [editor, checkingDraft, aiBusy.busy, recovering])
+  }, [editor, checkingDraft, aiBusy.busy, recovering, documentId, debouncedSave])
+
+  // B0b: a reload never turns an unchecked draft into a checked-looking one; the marker set above survives it.
+  useEffect(() => {
+    if (!documentId || documentId === 'new' || !editor) return
+    if (hasUncheckedDraft(documentId)) toast(UNCHECKED_DRAFT_MESSAGE, { icon: '!', duration: 10000, id: `unchecked-${documentId}` })
+  }, [documentId, editor])
 
   // A checked review opened from Literature Review Studio: applied once, through the same path as a generated review,
   // so its citations become the editor's citation nodes tied to their sources.
@@ -1538,6 +1561,12 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
             className="tiptap-paper w-[1000px] max-w-full bg-white shadow-lg border-x border-slate-200"
             style={{ padding: '96px 96px 60px' }}
           >
+            {(checkingDraft || uncheckedDraft) && (
+              <div role="note" data-testid="unchecked-draft-notice" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-950">
+                <span className="font-semibold">{checkingDraft ? 'Unchecked draft. ' : 'Citations not fully checked. '}</span>
+                {checkingDraft ? CHECKING_BANNER : UNCHECKED_DRAFT_MESSAGE}
+              </div>
+            )}
             <EditorContent editor={editor} />
 
             {/* References section — auto-generated */}
@@ -1588,7 +1617,7 @@ export default function DocumentEditorPage({ documentId }: { documentId: string 
       {recovering && !aiBusy.busy && (
         <div role="status" className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-purple-200 bg-white px-4 py-3 text-[13px] text-slate-700 shadow-xl">
           <span className="h-2 w-2 animate-pulse rounded-full bg-purple-accent" />
-          <span>{recovering}</span>
+          <span>{recovering}{checkingDraft ? ' The draft shown is not checked yet.' : ''}</span>
         </div>
       )}
       {aiWritingFailure?.documentId === documentId && aiWritingFailure && !aiBusy.busy && !showWriteAiModal && (

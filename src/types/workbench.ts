@@ -307,6 +307,13 @@ export interface WriteWithAiResponse {
   savedSourcesSkipped?: string[]
   coWrite?: CoWriteSession | null
   completionReason?: string | null
+  /** B0b: why the run ended (unsupported_claims, malformed_citation, truncation, invalid_output, timeout, exception, ...), and where. */
+  completionReasonCode?: string | null
+  completionReasonDetail?: string | null
+  completionStage?: string | null
+  completionMethod?: string | null
+  /** B0b: deterministic word-count check against the requested length; reported, never rewritten for. */
+  wordCountCheck?: { target: number; actual: number; deviationPercent: number; tolerancePercent: number; withinTolerance: boolean } | null
   questionCoverage?: {
     version: string
     gapReport?: { componentId: string; subQuestion: string; period: string; directSourceCount: number; sourceIds: string[]; sourcePeriods: string[]; status: string }[]
