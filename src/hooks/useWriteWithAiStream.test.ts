@@ -112,7 +112,7 @@ describe('essay parts and coverage frames', () => {
 
   it('reads a coverage frame and never turns another state into supported', () => {
     const { events } = parseWriteWithAiSseFrames('', frame({ coverage: [{ id: 'C1', state: 'supported' }, { id: 'C2', state: 'conflicting' }, { id: 'C3', state: 'partial' }] }))
-    expect(events).toEqual([{ coverage: [{ id: 'C1', state: 'supported' }, { id: 'C2', state: 'unknown' }, { id: 'C3', state: 'partial' }] }])
+    expect(events).toEqual([{ coverage: [{ id: 'C1', state: 'supported', sources: null }, { id: 'C2', state: 'unknown', sources: null }, { id: 'C3', state: 'partial', sources: null }] }])
   })
 
   it('ignores an unknown frame type between known ones', () => {

@@ -31,8 +31,10 @@ describe('useWriteWithAiStream essay detail frames', () => {
       { stage: 'planning-question' },
       { parts: [{ id: 'C1', label: 'Burnout' }, { id: 'C2', label: 'Productivity' }] },
       { futureFrame: true },
+      { search: { found: 72, providers: ['OpenAlex', 'SemanticScholar'] } },
+      { search: { found: 'many' } },
       { stage: 'assessing-evidence:12' },
-      { coverage: [{ id: 'C1', state: 'supported' }, { id: 'C2', state: 'whatever' }] },
+      { coverage: [{ id: 'C1', state: 'supported', sources: 3 }, { id: 'C2', state: 'whatever' }] },
       { result },
     ]))
     const details: unknown[] = []
@@ -44,7 +46,8 @@ describe('useWriteWithAiStream essay detail frames', () => {
     expect(out).toEqual(result)
     expect(details).toEqual([
       { parts: [{ id: 'C1', label: 'Burnout' }, { id: 'C2', label: 'Productivity' }] },
-      { coverage: [{ id: 'C1', state: 'supported' }, { id: 'C2', state: 'unknown' }] },
+      { search: { found: 72, providers: ['OpenAlex', 'SemanticScholar'] } }, // the malformed search frame is dropped
+      { coverage: [{ id: 'C1', state: 'supported', sources: 3 }, { id: 'C2', state: 'unknown', sources: null }] },
     ])
   })
 

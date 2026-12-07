@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ESSAY_COVERAGE_TEXT, essayCoverageState, essayPhase, essayStageDetail, essayStageLabel, nextEssayPhase, parseEssayCoverage, parseEssayParts, visibleSources } from './essayProgress'
+import {
+  essaySourceFacts, essayCoverageState, essayCtaLabel, essayPartStatus, essayPhase, essayStageDetail, essayStageLabel, essayTimeEstimate,
+  joinNames, nextEssayPhase, parseEssayCoverage, parseEssayParts, parseEssaySearch, providerLabel, visibleSources,
+} from './essayProgress'
 
 describe('essayStageLabel', () => {
   it('numbers the research steps and uses the counts the backend reports', () => {
@@ -102,14 +105,33 @@ describe('parts of the question and their coverage', () => {
       expect(essayCoverageState(other)).toBe('unknown')
   })
 
-  it('has calm text for every state, none of it alarming', () => {
-    expect(ESSAY_COVERAGE_TEXT).toEqual({
-      supported: 'Evidence found',
-      partial: 'Some evidence found',
-      unsupported: 'Little evidence found so far',
-      unknown: 'Not checked yet',
-    })
-    for (const text of Object.values(ESSAY_COVERAGE_TEXT)) expect(text).not.toMatch(/fail|error|missing|warning/i)
+  it('says what is happening to a part before its first assessment, following the stage', () => {
+    expect(essayPartStatus('unknown', null, 'planning-question', 0)).toEqual({ text: 'Waiting', tone: 'waiting' })
+    expect(essayPartStatus('unknown', null, null, 0)).toEqual({ text: 'Waiting', tone: 'waiting' })
+    expect(essayPartStatus('unknown', null, 'searching-sources:6', 1)).toEqual({ text: 'Searching', tone: 'active' })
+    expect(essayPartStatus('unknown', null, 'finding-landmark-studies', 1)).toEqual({ text: 'Searching', tone: 'active' })
+    expect(essayPartStatus('unknown', null, 'assessing-evidence:24', 1)).toEqual({ text: 'Checking sources', tone: 'active' })
+    expect(essayPartStatus('unknown', null, 'drafting', 2)).toEqual({ text: 'Not assessed', tone: 'waiting' })
+  })
+
+  it('gives the assessed state with its source count, and "searching again" only during the gap search', () => {
+    expect(essayPartStatus('supported', 3, 'building-outline', 1)).toEqual({ text: 'Evidence found (3 sources)', tone: 'supported' })
+    expect(essayPartStatus('supported', 1, null, 1).text).toBe('Evidence found (1 source)')
+    expect(essayPartStatus('supported', null, null, 1).text).toBe('Evidence found') // older server: no count
+    expect(essayPartStatus('supported', 0, null, 1).text).toBe('Evidence found')
+    expect(essayPartStatus('partial', 2, 'building-outline', 1)).toEqual({ text: 'Some evidence found (2 sources)', tone: 'partial' })
+    expect(essayPartStatus('partial', 2, 'searching-gaps:2', 1)).toEqual({ text: 'Some evidence (2 sources) · searching for more', tone: 'active' })
+    expect(essayPartStatus('unsupported', 0, 'building-outline', 1)).toEqual({ text: 'Little evidence found so far', tone: 'unsupported' })
+    expect(essayPartStatus('unsupported', 0, 'searching-gaps:1', 1)).toEqual({ text: 'Searching again for evidence', tone: 'active' })
+    // A supported part stays supported whatever runs next.
+    expect(essayPartStatus('supported', 4, 'searching-gaps:2', 1).tone).toBe('supported')
+  })
+
+  it('never words a part state as an alarm or as something to select', () => {
+    const texts = (['supported', 'partial', 'unsupported', 'unknown'] as const).flatMap(state =>
+      [null, 'planning-question', 'searching-sources:4', 'assessing-evidence:9', 'searching-gaps:2', 'drafting'].flatMap(stage =>
+        [0, 1, 2].map(phase => essayPartStatus(state, 2, stage, phase).text)))
+    for (const text of texts) expect(text).not.toMatch(/fail|error|missing|warning|not checked yet/i)
   })
 
   it('reads a parts list and drops malformed entries', () => {
@@ -120,9 +142,61 @@ describe('parts of the question and their coverage', () => {
   })
 
   it('reads a coverage list and maps every state safely', () => {
-    expect(parseEssayCoverage([{ id: 'C1', state: 'supported' }, { id: 'C2', state: 'conflicting' }, { id: 'C3' }, { state: 'supported' }]))
-      .toEqual([{ id: 'C1', state: 'supported' }, { id: 'C2', state: 'unknown' }, { id: 'C3', state: 'unknown' }])
+    expect(parseEssayCoverage([{ id: 'C1', state: 'supported', sources: 3 }, { id: 'C2', state: 'conflicting', sources: -1 }, { id: 'C3', sources: 1.5 }, { state: 'supported' }]))
+      .toEqual([{ id: 'C1', state: 'supported', sources: 3 }, { id: 'C2', state: 'unknown', sources: null }, { id: 'C3', state: 'unknown', sources: null }])
     expect(parseEssayCoverage({ C1: 'supported' })).toBeNull()
+  })
+})
+
+describe('search summary and live activity', () => {
+  it('reads the search frame and rejects a malformed one', () => {
+    expect(parseEssaySearch({ found: 72, providers: ['OpenAlex', ' ', 4, 'SemanticScholar'] })).toEqual({ found: 72, providers: ['OpenAlex', 'SemanticScholar'] })
+    expect(parseEssaySearch({ found: 5 })).toEqual({ found: 5, providers: [] })
+    for (const bad of [null, 'x', { found: -1 }, { found: 2.5 }, { providers: ['OpenAlex'] }]) expect(parseEssaySearch(bad)).toBeNull()
+  })
+
+  it('names databases the way students read them', () => {
+    expect(providerLabel('SemanticScholar')).toBe('Semantic Scholar')
+    expect(providerLabel('openalex')).toBe('OpenAlex')
+    expect(providerLabel('Crossref')).toBe('Crossref')
+    expect(providerLabel('SomeNewIndex')).toBe('Some New Index')
+    expect(joinNames(['A'])).toBe('A')
+    expect(joinNames(['A', 'B'])).toBe('A and B')
+    expect(joinNames(['A', 'B', 'C'])).toBe('A, B and C')
+  })
+
+  it('lists what the search found and how many passed, only once each is known', () => {
+    expect(essaySourceFacts(null, 0)).toEqual([])
+    const search = { found: 72, providers: ['OpenAlex', 'SemanticScholar', 'Crossref'] }
+    expect(essaySourceFacts(search, 0)).toEqual(['Found 72 sources in OpenAlex, Semantic Scholar and Crossref'])
+    expect(essaySourceFacts(search, 18)).toEqual(['Found 72 sources in OpenAlex, Semantic Scholar and Crossref', '18 sources passed checking'])
+    expect(essaySourceFacts({ found: 1, providers: [] }, 0)).toEqual(['Found 1 source'])
+    expect(essaySourceFacts(null, 1)).toEqual(['1 source passed checking']) // older server: no search frame
+  })
+})
+
+describe('essayCtaLabel', () => {
+  it('names the stage actually running, never "Writing" before the draft stage', () => {
+    expect(essayCtaLabel(null, false)).toBe('Starting…')
+    expect(essayCtaLabel('planning-question', false)).toBe('Understanding your question…')
+    expect(essayCtaLabel('searching-sources:6', false)).toBe('Searching for sources…')
+    expect(essayCtaLabel('assessing-evidence:24', false)).toBe('Checking sources…')
+    expect(essayCtaLabel('searching-gaps:2', false)).toBe('Searching for more evidence…')
+    expect(essayCtaLabel('building-outline', false)).toBe('Planning your sections…')
+    expect(essayCtaLabel('drafting', false)).toBe('Writing your essay…')
+    expect(essayCtaLabel('checking-claims', false)).toBe('Checking citations…')
+    expect(essayCtaLabel('drafting', true)).toBe('Checking citations…')
+    for (const early of ['starting', 'planning-question', 'searching-sources', 'assessing-evidence', 'searching-gaps', 'building-outline'])
+      expect(essayCtaLabel(early, false)).not.toMatch(/Writing/)
+  })
+})
+
+describe('essayTimeEstimate', () => {
+  it('gives a range from measured runs, never a percentage or a countdown', () => {
+    expect(essayTimeEstimate(1000)).toBe('usually 3 to 4 minutes')
+    expect(essayTimeEstimate(1500)).toBe('usually 3 to 4 minutes')
+    expect(essayTimeEstimate(3000)).toBe('usually 4 minutes or more')
+    for (const n of [300, 1000, 5000]) expect(essayTimeEstimate(n)).not.toMatch(/%|left|remaining/)
   })
 })
 

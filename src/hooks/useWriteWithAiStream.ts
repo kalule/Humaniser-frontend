@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react'
 import { fetchWithAuth } from '../lib/fetchWithAuth'
 import { generateResearchPaper } from '../lib/researchPaperRuns'
 import type { EssaySourceBrief, WriteWithAiRequest, WriteWithAiResponse } from '../types/workbench'
-import { parseEssayCoverage, parseEssayParts, type EssayPart, type EssayPartCoverage } from '../lib/essayProgress'
+import { parseEssayCoverage, parseEssayParts, parseEssaySearch, type EssayPart, type EssayPartCoverage, type EssaySearchSummary } from '../lib/essayProgress'
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -21,10 +21,12 @@ export type WriteWithAiSseEvent =
   | { parts: EssayPart[] }
   /** Which parts have evidence, after each assessment (every part each time). */
   | { coverage: EssayPartCoverage[] }
+  /** What the main search returned before checking: the source count and the databases. */
+  | { search: EssaySearchSummary }
   | { error: string; recoverable?: boolean }
 
 /** The essay detail frames the progress screen shows. Older servers never send them; nothing depends on them. */
-export type EssayDetailEvent = { parts: EssayPart[] } | { coverage: EssayPartCoverage[] }
+export type EssayDetailEvent = { parts: EssayPart[] } | { coverage: EssayPartCoverage[] } | { search: EssaySearchSummary }
 
 /** The server refused a new generation because one is already running for this account (HTTP 409). */
 export class GenerationAlreadyRunningError extends Error {
@@ -60,7 +62,7 @@ export function parseWriteWithAiSseFrames(
     if (!dataLine) continue
     try {
       const parsed = JSON.parse(dataLine.slice('data: '.length)) as
-        Partial<{ stage: string; projectId: string; result: WriteWithAiResponse; draft: WriteWithAiResponse; sources: EssaySourceBrief[]; parts: unknown; coverage: unknown; error: string; recoverable: boolean }> | null
+        Partial<{ stage: string; projectId: string; result: WriteWithAiResponse; draft: WriteWithAiResponse; sources: EssaySourceBrief[]; parts: unknown; coverage: unknown; search: unknown; error: string; recoverable: boolean }> | null
       if (!parsed || typeof parsed !== 'object') continue
       if (typeof parsed.projectId === 'string') events.push({ projectId: parsed.projectId })
       else if (typeof parsed.stage === 'string') events.push({ stage: parsed.stage })
@@ -69,6 +71,7 @@ export function parseWriteWithAiSseFrames(
       else if (Array.isArray(parsed.sources)) events.push({ sources: parsed.sources })
       else if ('parts' in parsed) { const parts = parseEssayParts(parsed.parts); if (parts) events.push({ parts }) }
       else if ('coverage' in parsed) { const coverage = parseEssayCoverage(parsed.coverage); if (coverage) events.push({ coverage }) }
+      else if ('search' in parsed) { const search = parseEssaySearch(parsed.search); if (search) events.push({ search }) }
       else if (typeof parsed.error === 'string') events.push(parsed.recoverable === true ? { error: parsed.error, recoverable: true } : { error: parsed.error })
       // Any other frame type is ignored, so a newer server can add frames without breaking this client.
     } catch {
@@ -158,7 +161,7 @@ export function useWriteWithAiStream(): UseWriteWithAiStreamResult {
           else if ('result' in event) return event.result
           else if ('draft' in event) { try { onDraft?.(event.draft) } catch { /* showing the draft early is a convenience */ } }
           else if ('sources' in event) onSources?.(event.sources)
-          else if ('parts' in event || 'coverage' in event) { try { onEssayDetail?.(event) } catch { /* progress detail is cosmetic */ } }
+          else if ('parts' in event || 'coverage' in event || 'search' in event) { try { onEssayDetail?.(event) } catch { /* progress detail is cosmetic */ } }
           else if ('error' in event) throw event.recoverable ? new GenerationInterruptedError(event.error) : new Error(event.error)
         }
         return undefined

@@ -12,10 +12,15 @@ const base: EssayProgressPanelProps = {
   wordCount: 1500,
   phase: 1,
   detail: 'Checking 18 sources against your question…',
+  stage: 'assessing-evidence:18',
   elapsedText: '1:05',
+  timeEstimate: 'usually 3 to 4 minutes',
   parts: [],
   coverage: {},
+  partSources: {},
+  search: null,
   sources: [],
+  draftReady: false,
 }
 
 const parts = [
@@ -40,19 +45,57 @@ describe('EssayProgressPanel', () => {
     expect(screen.getByRole('status').textContent).toBe('Finding and checking sources. Checking 18 sources against your question…')
   })
 
-  it('maps each coverage state to its own text and icon', () => {
+  const expectRow = (id: string, text: string, icon: string) => {
+    const row = screen.getByTestId(`part-${id}`)
+    expect(row.tagName).toBe('LI')
+    expect(within(row).getByText(text)).toBeTruthy()
+    expect(row.querySelector(`svg[data-state="${icon}"]`)).not.toBeNull()
+  }
+
+  it('maps each coverage state to its own text, source count and icon', () => {
     const coverage: Record<string, EssayCoverageState> = { C1: 'supported', C2: 'partial', C3: 'unsupported' }
-    renderPanel({ parts, coverage })
-    const expectRow = (id: string, text: string, icon: string) => {
-      const row = screen.getByTestId(`part-${id}`)
-      expect(row.tagName).toBe('LI')
-      expect(within(row).getByText(text)).toBeTruthy()
-      expect(row.querySelector(`svg[data-state="${icon}"]`)).not.toBeNull()
-    }
-    expectRow('C1', 'Evidence found', 'supported')
-    expectRow('C2', 'Some evidence found', 'partial')
+    renderPanel({ parts, coverage, partSources: { C1: 3, C2: 1, C3: 0 }, stage: 'building-outline' })
+    expectRow('C1', 'Evidence found (3 sources)', 'supported')
+    expectRow('C2', 'Some evidence found (1 source)', 'partial')
     expectRow('C3', 'Little evidence found so far', 'unsupported')
-    expectRow('C4', 'Not checked yet', 'unknown') // no coverage row yet
+    expectRow('C4', 'Not assessed', 'waiting') // no coverage row, phase past research
+  })
+
+  it('shows parts as waiting while planning and as searching while the search runs, with no radio-like circles', () => {
+    const { container, rerender } = renderPanel({ parts, phase: 0, stage: 'planning-question' })
+    for (const p of parts) expectRow(p.id, 'Waiting', 'waiting')
+    rerender(<EssayProgressPanel {...base} parts={parts} phase={1} stage="searching-sources:6" />)
+    for (const p of parts) expectRow(p.id, 'Searching', 'active')
+    expect(container.innerHTML).not.toMatch(/rounded-full border/)
+    expect(container.textContent).not.toContain('Not checked yet')
+  })
+
+  it('shows what the search found instead of an empty box, and says running work only once', () => {
+    const { container } = renderPanel({ search: { found: 72, providers: ['OpenAlex', 'SemanticScholar'] }, stage: 'assessing-evidence:24',
+      detail: 'Checking 24 sources against your question…' })
+    expect(screen.getByRole('list', { name: 'Search results' }).textContent).toContain('Found 72 sources in OpenAlex and Semantic Scholar')
+    expect(screen.queryByText(/Sources appear here/)).toBeNull()
+    expect(container.textContent!.split('Checking 24 sources').length - 1).toBe(2) // the phase line and the screen-reader status only
+  })
+
+  it('leaves the sources box out until there is a fact to show', () => {
+    renderPanel({ stage: 'searching-sources:6', detail: 'Running 6 searches across academic databases…' })
+    expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull()
+  })
+
+  it('says the draft is ready and offers "View draft" once it is in the editor', () => {
+    let viewed = 0
+    renderPanel({ phase: 2, stage: 'checking-claims', draftReady: true, onViewDraft: () => { viewed++ } })
+    expect(screen.getAllByText('Draft ready, checking citations').length).toBeGreaterThan(0)
+    screen.getByRole('button', { name: 'View draft' }).click()
+    expect(viewed).toBe(1)
+    expect(screen.getByText('Checking each citation against its source…')).toBeTruthy()
+  })
+
+  it('has no draft notice before the draft exists', () => {
+    renderPanel()
+    expect(screen.queryByText('Draft ready, checking citations')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'View draft' })).toBeNull()
   })
 
   it('shows "Evidence found" only for parts whose state is supported', () => {
@@ -79,7 +122,7 @@ describe('EssayProgressPanel', () => {
 
   it('lists up to six sources without "+N more"', () => {
     renderPanel({ sources: sources(6) })
-    expect(screen.getByText('6 sources checked and accepted so far')).toBeTruthy()
+    expect(screen.getByText('6 sources passed checking')).toBeTruthy()
     expect(within(screen.getByRole('list', { name: 'Sources accepted so far' })).getAllByRole('listitem')).toHaveLength(6)
     expect(screen.queryByText(/more$/)).toBeNull()
   })
@@ -93,9 +136,10 @@ describe('EssayProgressPanel', () => {
     expect(screen.getByText('+3 more')).toBeTruthy()
   })
 
-  it('makes no time promise and no early-draft claim', () => {
+  it('gives a measured time range, never a percentage or countdown', () => {
     const { container } = renderPanel()
     expect(container.textContent).toContain('You can close this window; writing continues in the editor.')
-    expect(container.textContent).not.toMatch(/minutes|as soon as it is written/)
+    expect(container.textContent).toMatch(/words · usually 3 to 4 minutes/)
+    expect(container.textContent).not.toMatch(/\d+%|remaining|left/)
   })
 })

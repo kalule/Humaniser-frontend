@@ -17,7 +17,10 @@ import toast from 'react-hot-toast'
 import { SavedSourcePicker } from '../webLibrary/SavedSourcePicker'
 import { MAX_SAVED_SOURCES_PER_REQUEST } from '../../lib/savedSources'
 import { RESEARCH_STAGE_OPTIONS, toResearchState, type ResearchStageChoice } from './researchStage'
-import { essayStageLabel, essayStageDetail, essayPhase, nextEssayPhase, ESSAY_PHASES, type EssayCoverageState, type EssayPart } from '../../lib/essayProgress'
+import {
+  essayStageLabel, essayStageDetail, essayPhase, nextEssayPhase, essayCtaLabel, essayTimeEstimate, ESSAY_PHASES,
+  type EssayCoverageState, type EssayPart, type EssaySearchSummary,
+} from '../../lib/essayProgress'
 import { EssayProgressPanel } from './EssayProgressPanel'
 import { assertWritableDraft } from '../../lib/writeWithAiOutcome'
 import { essayQualitySummary, isEssayQualityNote } from '../../lib/essayQualityNotes'
@@ -242,6 +245,12 @@ export function WriteWithAiModal({
   // server or a recovered run sends neither, and the progress screen simply leaves the checklist out.
   const [essayParts, setEssayParts] = useState<EssayPart[]>([])
   const [partCoverage, setPartCoverage] = useState<Record<string, EssayCoverageState>>({})
+  const [partSourceCounts, setPartSourceCounts] = useState<Record<string, number | null | undefined>>({})
+  // What the main search returned before checking ({ search } frame); null until it arrives or from an older server.
+  const [essaySearch, setEssaySearch] = useState<EssaySearchSummary | null>(null)
+  // The unchecked draft is in the editor and citations are being checked: the dialog says so and offers "View draft".
+  const [draftReady, setDraftReady] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
   // The furthest essay phase reached in this run. Progress never moves back, whatever stage name arrives next.
   const [shownPhase, setShownPhase] = useState(0)
   useEffect(() => {
@@ -392,6 +401,9 @@ export function WriteWithAiModal({
     setFoundSources([])
     setEssayParts([])
     setPartCoverage({})
+    setPartSourceCounts({})
+    setEssaySearch(null)
+    setDraftReady(false)
     setLoading(true)
     const generationStarted = performance.now()
     try {
@@ -467,15 +479,19 @@ export function WriteWithAiModal({
           savePendingGeneration(excludeDocumentId, { projectId, startedAt: Date.now(), citationStyle, kind: 'essay' })
       }, excludeDocumentId, draft => {
         // The essay is written; claim checking continues on the server. Show it in the editor now (read-only until the
-        // checked version replaces it) and hide this dialog: the page's banner carries the remaining progress.
+        // checked version replaces it). The dialog stays open saying so, with "View draft"; closing it leaves the page's banner.
         if (cancelledRef.current || !onDraftReady) return
         onDraftReady(draft, citationStyle)
-        onClose()
+        setDraftReady(true)
       }, sources => { if (!cancelledRef.current) setFoundSources(sources) }, detail => {
         if (cancelledRef.current) return
         // Each coverage frame lists every part, so it replaces the previous states.
         if ('parts' in detail) setEssayParts(detail.parts)
-        else setPartCoverage(Object.fromEntries(detail.coverage.map(row => [row.id, row.state])))
+        else if ('search' in detail) setEssaySearch(detail.search)
+        else {
+          setPartCoverage(Object.fromEntries(detail.coverage.map(row => [row.id, row.state])))
+          setPartSourceCounts(Object.fromEntries(detail.coverage.map(row => [row.id, row.sources])))
+        }
       })
       abortControllerRef.current = null
       if (cancelledRef.current) return
@@ -1138,16 +1154,26 @@ export function WriteWithAiModal({
       wordCount={wordCount}
       phase={Math.max(shownPhase, essayPhase(stage) ?? 0)}
       detail={essayStageDetail(stage) ?? (stage ? STAGE_LABEL[stage.split(':')[0]] ?? null : null)}
+      stage={stage}
       elapsedText={elapsedText}
+      timeEstimate={essayTimeEstimate(wordCount)}
       parts={essayParts}
       coverage={partCoverage}
+      partSources={partSourceCounts}
+      search={essaySearch}
       sources={foundSources}
+      draftReady={draftReady}
+      onViewDraft={onClose}
     />
   )
 
+  // A run starts with the dialog wherever the options form was scrolled to; start the progress screen from its top.
+  useEffect(() => { if (loading) bodyRef.current?.scrollTo?.({ top: 0 }) }, [loading])
+
   // ─── CTA label ────────────────────────────────────────────────────────────
+  // The essay label names the stage actually running ("Searching for sources…"), never "Writing" before writing has started.
   const ctaLabel = loading
-    ? (isEssay && !isInPlanReview && !planningEssay ? 'Writing your essay…' : loadingLabel)
+    ? (isEssay && !isInPlanReview && !planningEssay ? essayCtaLabel(stage, draftReady) : loadingLabel)
     : isEssay && plan ? 'Generate full draft'
     : requestDocumentType === 'ResearchPaper' ? (paperPlan ? 'Approve outline & write' : 'Build research outline')
     : isCaseStudy && casePlan ? 'Generate case study'
@@ -1168,7 +1194,9 @@ export function WriteWithAiModal({
       <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white">
         <div className="flex items-center gap-2">
           <div>
-            <h2 className="text-[15px] font-bold text-slate-800">Start AI Writing</h2>
+            <h2 className="text-[15px] font-bold text-slate-800">
+              {!loading ? 'Start AI Writing' : isEssay ? 'Generating your essay' : 'Generating your draft'}
+            </h2>
             <p className="text-[11px] font-medium text-purple-text leading-tight">{headerSubtitle}</p>
           </div>
         </div>
@@ -1207,7 +1235,7 @@ export function WriteWithAiModal({
           <p className="mt-1">Your existing document has been kept. You can retry with the same outline.</p>
         </div>
       )}
-      <div className="overflow-y-auto max-h-[60vh]">
+      <div ref={bodyRef} className="overflow-y-auto max-h-[60vh]">
         {loading && isEssay && !isInPlanReview ? renderEssayProgress() : wizardStep === 1 ? renderStep1() : renderStep2()}
       </div>
 
