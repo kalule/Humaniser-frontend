@@ -52,6 +52,12 @@ export function useIsToolEnabled(): (id: ToolId) => boolean {
 //                                                "Approve anyway"; off = Approve approves straight away
 //   VITE_REQUIRE_CHAPTER_ORDER=true            — a later chapter can't be drafted until every earlier
 //                                                chapter is approved; off = any chapter can be drafted
+//   VITE_DEEP_RESEARCH_PROJECTS=true           — Deep Research projects (the evidence engine, Milestone 1) at
+//                                                /app/deep-research/projects: plan approval, stage timeline,
+//                                                evidence matrix, search log. Needs the backend's
+//                                                EvidenceEngine:Enabled. Off = the routes do not exist and the
+//                                                existing Deep Research page is the only one.
+export const DEEP_RESEARCH_PROJECTS = import.meta.env.VITE_DEEP_RESEARCH_PROJECTS === 'true'
 export const SHOW_DISMISSED_REVIEW_NOTES = import.meta.env.VITE_SHOW_DISMISSED_REVIEW_NOTES === 'true'
 export const SHOW_LIT_REVIEW_EVIDENCE_TABLES = import.meta.env.VITE_SHOW_LIT_REVIEW_EVIDENCE_TABLES === 'true'
 export const SHOW_REVIEW_NOTES = import.meta.env.VITE_SHOW_REVIEW_NOTES === 'true'

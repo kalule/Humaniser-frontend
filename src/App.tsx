@@ -12,6 +12,7 @@ import { AppShell } from './components/layout/AppShell'
 import { ScrollToTop } from './components/layout/ScrollToTop'
 
 import { ToolGate } from './components/app/ToolGate'
+import { DEEP_RESEARCH_PROJECTS } from './config/features'
 import { GuestRoute } from './components/auth/GuestRoute'
 // The previous landing page (src/pages/LandingPage.tsx) is no longer routed; kept until its removal is approved.
 // Imported eagerly: '/' is prerendered (home.html), and a lazy chunk would swap that content for a spinner on load.
@@ -64,6 +65,7 @@ const DocumentEditorPage = lazy(() => import('./pages/app/DocumentEditorRoute'))
 const WebLibraryPage      = lazy(() => import('./pages/app/WebLibraryPage'))
 const FindPapersPage      = lazy(() => import('./pages/app/FindPapersPage'))
 const DeepResearchPage    = lazy(() => import('./pages/app/DeepResearchPage'))
+const DeepResearchProjectPage = lazy(() => import('./pages/app/DeepResearchProjectPage'))
 const StudyDesignPage     = lazy(() => import('./pages/app/StudyDesignPage'))
 const QualitativeAnalysisPage = lazy(() => import('./pages/app/QualitativeAnalysisPage'))
 const FeedbackTrackerPage = lazy(() => import('./pages/app/FeedbackTrackerPage'))
@@ -340,6 +342,10 @@ function AppInner() {
               </Route>
               <Route element={<ToolGate tool="deep-research" />}>
                 <Route path="deep-research"           element={<DeepResearchPage />} />
+                {DEEP_RESEARCH_PROJECTS && <>
+                  <Route path="deep-research/projects"     element={<DeepResearchProjectPage />} />
+                  <Route path="deep-research/projects/:id" element={<DeepResearchProjectPage />} />
+                </>}
               </Route>
               <Route element={<ToolGate tool="proposal-studio" />}>
                 <Route path="proposal-studio"           element={<ProposalStudioPage />} />

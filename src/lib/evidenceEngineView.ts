@@ -1,0 +1,259 @@
+import type {
+  EvidenceMatrixRow, EvidenceProject, EvidenceProjectStatus, EvidenceStage, EvidenceStageName, ResearchPlanContent, VerificationStatus,
+} from '../api/evidenceEngine'
+
+// What the Deep Research project page shows, worked out from what the server sent. No network, no React:
+// every rule here is covered by evidenceEngineView.test.ts.
+
+export const STAGE_ORDER: EvidenceStageName[] = ['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'FullText', 'Extraction']
+
+export const STAGE_LABEL: Record<EvidenceStageName, string> = {
+  Plan: 'Plan the investigation',
+  Strategy: 'Design the search',
+  Retrieval: 'Search the databases',
+  Resolve: 'Check records and remove duplicates',
+  Screening: 'Screen titles and abstracts',
+  FullText: 'Find open-access full text',
+  Extraction: 'Extract evidence',
+}
+
+/** What one stage counts, for "12 of 40 searches". */
+export const STAGE_UNIT: Record<EvidenceStageName, [one: string, many: string]> = {
+  Plan: ['plan', 'plans'],
+  Strategy: ['strategy', 'strategies'],
+  Retrieval: ['search', 'searches'],
+  Resolve: ['record', 'records'],
+  Screening: ['record', 'records'],
+  FullText: ['paper', 'papers'],
+  Extraction: ['paper', 'papers'],
+}
+
+const WORKING: ReadonlySet<EvidenceProjectStatus> = new Set(['Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'RetrievingFullText', 'Extracting'])
+
+/** A worker should be running: the page keeps polling. */
+export const isWorking = (status: EvidenceProjectStatus) => WORKING.has(status)
+export const isFinished = (status: EvidenceProjectStatus) => status === 'MatrixApproved' || status === 'Cancelled' || status === 'Failed'
+/** The evidence matrix exists once extraction has finished at least once. */
+export const hasMatrix = (project: EvidenceProject) =>
+  project.status === 'AwaitingMatrixApproval' || project.status === 'MatrixApproved'
+  || project.stages.some(s => s.stage === 'Extraction')
+
+export function statusLabel(status: EvidenceProjectStatus): string {
+  switch (status) {
+    case 'Created': return 'Starting'
+    case 'Planning': return 'Planning'
+    case 'AwaitingPlanApproval': return 'Waiting for you: approve the plan'
+    case 'Searching': return 'Searching'
+    case 'Resolving': return 'Checking records'
+    case 'Screening': return 'Screening'
+    case 'RetrievingFullText': return 'Finding full text'
+    case 'Extracting': return 'Extracting evidence'
+    case 'AwaitingMatrixApproval': return 'Waiting for you: review the evidence'
+    case 'MatrixApproved': return 'Evidence approved'
+    case 'Paused': return 'Paused'
+    case 'Cancelled': return 'Cancelled'
+    case 'Failed': return 'Stopped on an error'
+    case 'BudgetExceeded': return 'Stopped: budget spent'
+  }
+}
+
+export type StageState = 'done' | 'running' | 'stopped' | 'failed' | 'waiting'
+
+export interface TimelineStage {
+  stage: EvidenceStageName
+  label: string
+  state: StageState
+  /** Seconds across every attempt of the stage. */
+  elapsedSeconds: number
+  remainingSeconds: number | null
+  itemsDone: number
+  itemsTotal: number
+  cacheHits: number
+  costUsd: number
+  attempts: number
+  error: string | null
+}
+
+/**
+ * One line per stage in pipeline order. A stage can have several runs (a pause, a failure, a restart after
+ * the worker died): the last run decides the state and the counts, and time and cost are summed over all of them.
+ */
+export function timeline(stages: EvidenceStage[]): TimelineStage[] {
+  return STAGE_ORDER.map(name => {
+    const runs = stages.filter(s => s.stage === name)
+    const last = runs[runs.length - 1]
+    const state: StageState = !last ? 'waiting'
+      : last.status === 'Completed' ? 'done'
+      : last.status === 'Running' ? 'running'
+      : last.status === 'Failed' ? 'failed' : 'stopped'
+    return {
+      stage: name, label: STAGE_LABEL[name], state,
+      elapsedSeconds: runs.reduce((sum, r) => sum + r.elapsedSeconds, 0),
+      remainingSeconds: state === 'running' ? last.estimatedRemainingSeconds : null,
+      itemsDone: last?.itemsDone ?? 0, itemsTotal: last?.itemsTotal ?? 0,
+      cacheHits: runs.reduce((sum, r) => sum + r.cacheHits, 0),
+      costUsd: runs.reduce((sum, r) => sum + r.costUsd, 0),
+      attempts: runs.length,
+      error: last?.error && state === 'failed' ? last.error : null,
+    }
+  })
+}
+
+/** "12 of 40 searches", or nothing for a stage that counts a single item. */
+export function stageProgress(stage: TimelineStage): string | null {
+  if (stage.itemsTotal <= 1) return null
+  const [one, many] = STAGE_UNIT[stage.stage]
+  return `${stage.itemsDone} of ${stage.itemsTotal} ${stage.itemsTotal === 1 ? one : many}`
+}
+
+/** 42 → "42 s", 95 → "1 min 35 s", 3720 → "1 h 2 min". */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  if (s < 60) return `${s} s`
+  const minutes = Math.floor(s / 60)
+  if (minutes < 60) return s % 60 === 0 ? `${minutes} min` : `${minutes} min ${s % 60} s`
+  return minutes % 60 === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}
+
+/** An estimate is rounded so it does not look more exact than it is. */
+export function formatRemaining(seconds: number | null): string | null {
+  if (seconds == null) return null
+  if (seconds < 45) return 'under a minute left'
+  return `about ${Math.max(1, Math.round(seconds / 60))} min left`
+}
+
+export const formatUsd = (value: number) => value < 0.01 && value > 0 ? '< $0.01' : `$${value.toFixed(2)}`
+
+export function budgetShare(project: EvidenceProject): number {
+  const cost = project.budget.budgetCostUsd > 0 ? project.budget.spentCostUsd / project.budget.budgetCostUsd : 0
+  const tokens = project.budget.budgetTokens > 0 ? project.budget.spentTokens / project.budget.budgetTokens : 0
+  return Math.min(1, Math.max(cost, tokens))
+}
+
+// ── Evidence matrix ─────────────────────────────────────────────────────────────────────────────────
+
+export const VERIFICATION_LABEL: Record<VerificationStatus, string> = {
+  FullTextVerified: 'Checked against the full text',
+  AbstractVerified: 'Checked against the abstract only',
+  MetadataVerified: 'Record verified, nothing extracted',
+  Unverified: 'Not verified',
+}
+
+const PUBLICATION_TYPE_LABEL: Record<string, string> = {
+  JournalArticle: 'Journal article', Review: 'Review article', Preprint: 'Preprint', Thesis: 'Thesis',
+  ConferencePaper: 'Conference paper', ConferenceAbstract: 'Conference abstract', BookChapter: 'Book chapter', Book: 'Book',
+  Report: 'Report', RepositoryDeposit: 'Repository deposit', RegistryEntry: 'Registry entry', Dataset: 'Dataset', Other: 'Other',
+}
+export const publicationTypeLabel = (type: string) => PUBLICATION_TYPE_LABEL[type] ?? type
+
+export const DIRECTNESS_HELP: Record<string, string> = {
+  Direct: 'On the topic, in the same population and setting',
+  Indirect: 'On the topic, in a different population or setting',
+  Contextual: 'Theory, instruments, reviews and background',
+  Adjacent: 'A neighbouring topic',
+}
+
+export type DesignGroup =
+  | 'Review or meta-analysis' | 'Experimental' | 'Quasi-experimental' | 'Longitudinal' | 'Cross-sectional or survey'
+  | 'Qualitative' | 'Mixed methods' | 'Other' | 'Not reported'
+
+/**
+ * Groups the design a paper reports, for the matrix filter. It reads only the extracted design text; a paper
+ * with none is "Not reported", never guessed from its title.
+ */
+export function designGroup(design: string | null | undefined): DesignGroup {
+  const d = (design ?? '').toLowerCase()
+  if (!d.trim()) return 'Not reported'
+  if (/meta-?analy|systematic review|scoping review|literature review|narrative review/.test(d)) return 'Review or meta-analysis'
+  if (/mixed[- ]method/.test(d)) return 'Mixed methods'
+  if (/quasi-?experiment|non-?randomi[sz]ed|difference-in-difference|regression discontinuity|natural experiment/.test(d)) return 'Quasi-experimental'
+  if (/randomi[sz]ed|\brct\b|experiment|controlled trial/.test(d)) return 'Experimental'
+  if (/longitudinal|cohort|panel|follow-?up|time series/.test(d)) return 'Longitudinal'
+  if (/cross-?sectional|survey|questionnaire|correlational/.test(d)) return 'Cross-sectional or survey'
+  if (/qualitative|interview|focus group|ethnograph|case study|thematic|phenomenolog|grounded theory/.test(d)) return 'Qualitative'
+  return 'Other'
+}
+
+export interface MatrixFilters {
+  design: string
+  directness: string
+  verification: string
+  riskOfBias: string
+  venueType: string
+  /** Show papers the user removed (greyed), so they can be put back. */
+  showRemoved: boolean
+}
+
+export const NO_FILTERS: MatrixFilters = { design: '', directness: '', verification: '', riskOfBias: '', venueType: '', showRemoved: true }
+
+export function filterRows(rows: EvidenceMatrixRow[], f: MatrixFilters): EvidenceMatrixRow[] {
+  return rows.filter(r =>
+    (f.showRemoved || !r.excludedByUser)
+    && (!f.design || designGroup(r.design) === f.design)
+    && (!f.directness || r.directness === f.directness)
+    && (!f.verification || r.verificationStatus === f.verification)
+    && (!f.riskOfBias || r.riskOfBias === f.riskOfBias)
+    && (!f.venueType || r.publicationType === f.venueType))
+}
+
+/** The values present in these rows, so a filter never offers an option that matches nothing. */
+export function filterOptions(rows: EvidenceMatrixRow[]) {
+  const distinct = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b))
+  return {
+    design: distinct(rows.map(r => designGroup(r.design))),
+    directness: ['Direct', 'Indirect', 'Contextual', 'Adjacent'].filter(d => rows.some(r => r.directness === d)),
+    verification: (['FullTextVerified', 'AbstractVerified', 'MetadataVerified', 'Unverified'] as VerificationStatus[])
+      .filter(v => rows.some(r => r.verificationStatus === v)),
+    riskOfBias: distinct(rows.map(r => r.riskOfBias)),
+    venueType: distinct(rows.map(r => r.publicationType)),
+  }
+}
+
+/** "Fixture, Other & Third" → first author et al. for a table cell. */
+export function authorShort(authors: string[]): string {
+  if (authors.length === 0) return 'No author listed'
+  const family = (name: string) => {
+    const n = name.trim()
+    const comma = n.indexOf(',')
+    return comma > 0 ? n.slice(0, comma) : n.split(/\s+/).pop() ?? n
+  }
+  if (authors.length === 1) return family(authors[0])
+  if (authors.length === 2) return `${family(authors[0])} & ${family(authors[1])}`
+  return `${family(authors[0])} et al.`
+}
+
+/** What the page says above the matrix about how much of it rests on full text. */
+export function matrixSummary(rows: EvidenceMatrixRow[]): string {
+  const kept = rows.filter(r => !r.excludedByUser)
+  const fullText = kept.filter(r => r.verificationStatus === 'FullTextVerified').length
+  const abstractOnly = kept.filter(r => r.verificationStatus === 'AbstractVerified').length
+  const none = kept.length - fullText - abstractOnly
+  const parts = [`${kept.length} ${kept.length === 1 ? 'paper' : 'papers'}`, `${fullText} read in full`, `${abstractOnly} from the abstract only`]
+  if (none > 0) parts.push(`${none} with nothing extracted`)
+  return parts.join(' · ')
+}
+
+// ── Plan editing ────────────────────────────────────────────────────────────────────────────────────
+
+export const linesOf = (text: string) => text.split('\n').map(l => l.trim()).filter(Boolean)
+
+/** True when the user changed the plan, so approving sends it as a new version instead of approving the stored one. */
+export function planChanged(a: ResearchPlanContent, b: ResearchPlanContent): boolean {
+  return JSON.stringify(a) !== JSON.stringify(b)
+}
+
+/** Problems the server would reject, said before the request is sent. */
+export function planProblems(plan: ResearchPlanContent): string[] {
+  const problems: string[] = []
+  if (plan.problem.trim().length < 40) problems.push('Describe the research problem in at least 40 characters.')
+  if (plan.questions.length === 0) problems.push('Add at least one research question.')
+  if (plan.questions.length > 5) problems.push('Keep to five research questions at most.')
+  if (plan.questions.some(q => q.length < 10)) problems.push('Each research question needs at least 10 characters.')
+  if (plan.objectives.length === 0) problems.push('Add at least one objective.')
+  if (plan.objectives.length > 5) problems.push('Keep to five objectives at most.')
+  if (plan.objectives.some(o => o.length < 10)) problems.push('Each objective needs at least 10 characters.')
+  if (plan.scope.population.trim().length < 2) problems.push('Say who the study population is.')
+  if (plan.scope.geography.trim().length < 2) problems.push('Say where the study is set.')
+  if (plan.scope.timeframe.trim().length < 2) problems.push('Give a timeframe.')
+  return problems
+}
