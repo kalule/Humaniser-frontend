@@ -1,6 +1,6 @@
 import client from './client'
 import type {
-  CandidateList, Claim, Criteria, DecisionEvent, EvidenceStatus, Flow, Integrity, Outline, OutlineSection, Paper, PaperIssue, PaperOptions,
+  CandidateList, Claim, Criteria, DecisionEvent, EvidenceStatus, ExtractionStatus, Flow, Integrity, Outline, OutlineSection, Paper, PaperIssue, PaperOptions,
   PaperRun, PaperRunKind, PaperSource, PaperSummary, Reason, ResultsInput, ScreeningList, SearchLog, Section, SectionVersion, SynthesisTable, TopicSuggestion,
 } from '../lib/researchPaper'
 
@@ -38,7 +38,8 @@ export const researchPaperApi = {
   rank: (id: string) => client.post<PaperRun>(`${base}/${id}/candidates/rank`).then(data).then(r => run(r)!),
   sources: (id: string) => client.get<PaperSource[]>(`${base}/${id}/sources`).then(data),
   verifySources: (id: string) => client.post<PaperRun>(`${base}/${id}/sources/verify`).then(data).then(r => run(r)!),
-  startExtraction: (id: string, consentAccepted: boolean) => client.post<unknown>(`${base}/${id}/extraction`, { consentAccepted, force: false }).then(data),
+  extraction: (id: string) => client.get<ExtractionStatus>(`${base}/${id}/extraction`).then(data),
+  startExtraction: (id: string, consentAccepted: boolean) => client.post<ExtractionStatus>(`${base}/${id}/extraction`, { consentAccepted, force: false }).then(data),
 
   // Screening
   reasons: () => client.get<Reason[]>('/api/v1/literature-reviews/screening-reasons').then(data),

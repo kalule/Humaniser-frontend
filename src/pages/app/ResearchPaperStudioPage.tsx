@@ -18,7 +18,7 @@ import { WritingStage } from '../../components/researchPaper/WritingStage'
 import { CheckStage } from '../../components/researchPaper/CheckStage'
 import { ExportStage } from '../../components/researchPaper/ExportStage'
 import {
-  errorMessage, reachedStage, stageIndex, STAGES, STATUS_LABELS,
+  CITATION_STYLE_LABELS, errorMessage, reachedStage, stageIndex, STAGES, STATUS_LABELS,
   type Paper, type PaperOptions, type PaperSummary,
 } from '../../lib/researchPaper'
 import { cn, formatShortDate } from '../../lib/utils'
@@ -75,7 +75,13 @@ function PaperList() {
     .filter(p => !search.trim() || p.title.toLowerCase().includes(search.trim().toLowerCase()))
     .map(p => ({
       id: p.id, icon: <FileText size={18} aria-hidden />, iconClassName: 'bg-purple-tint text-purple-text', title: p.title,
-      metaLine: `${typeLabel(p.paperType)} · ${p.sourceCount} source${p.sourceCount === 1 ? '' : 's'} · Updated ${formatShortDate(p.updatedAt)}`,
+      metaLine: `${typeLabel(p.paperType)} · ${
+        p.sourceCount > 0
+          ? `${p.sourceCount} source${p.sourceCount === 1 ? '' : 's'}`
+          : (p.candidateCount ?? 0) > 0
+            ? `${p.candidateCount} found (screening)`
+            : 'No sources yet'
+      } · Updated ${formatShortDate(p.updatedAt)}`,
       statusBadge: { label: STATUS_LABELS[p.status], className: p.status === 'Ready' ? 'bg-green-50 text-green-800' : 'bg-purple-tint text-purple-text', progressPct: p.progressPercent },
       onOpen: () => navigate(`/app/research-paper/${p.id}`),
       inlineActions: [],
@@ -117,6 +123,7 @@ function NewPaperForm({ options, onCreated, onCancel, initialTopic = '' }: { opt
   const [topic, setTopic] = useState(initialTopic)
   const [paperType, setPaperType] = useState(options.paperTypes[0]?.type ?? 'LiteratureReview')
   const [level, setLevel] = useState('Masters')
+  const [citationStyle, setCitationStyle] = useState(options.citationStyles[0] ?? 'apa7')
   const [studentMode, setStudentMode] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -124,7 +131,7 @@ function NewPaperForm({ options, onCreated, onCancel, initialTopic = '' }: { opt
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true); setError(null)
-    try { onCreated(await researchPaperApi.create({ topic, paperType, academicLevel: level, studentMode })) }
+    try { onCreated(await researchPaperApi.create({ topic, paperType, academicLevel: level, citationStyle, studentMode })) }
     catch (err) { setError(errorMessage(err, 'The paper could not be created.')) } finally { setBusy(false) }
   }
   return (
@@ -135,7 +142,7 @@ function NewPaperForm({ options, onCreated, onCancel, initialTopic = '' }: { opt
           placeholder="For example: sleep and academic performance in secondary school students" className={inputClass + ' mt-1'} />
         <p id="rp-topic-hint" className="mt-1 text-[13px] text-slate-700">At least 10 characters{topic.trim().length > 0 && topic.trim().length < 10 ? ` (${10 - topic.trim().length} more)` : ''}. A sentence naming the subject and the group or setting works best.</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <label htmlFor="rp-type" className="block text-[14px] font-medium text-slate-900">Type of paper</label>
           <select id="rp-type" value={paperType} aria-describedby={type ? 'rp-type-desc' : undefined} onChange={e => setPaperType(e.target.value as typeof paperType)} className={inputClass + ' mt-1'}>
@@ -147,6 +154,12 @@ function NewPaperForm({ options, onCreated, onCancel, initialTopic = '' }: { opt
           <label htmlFor="rp-level" className="block text-[14px] font-medium text-slate-900">Academic level</label>
           <select id="rp-level" value={level} onChange={e => setLevel(e.target.value)} className={inputClass + ' mt-1'}>
             {options.academicLevels.map(l => <option key={l} value={l}>{l}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="rp-style" className="block text-[14px] font-medium text-slate-900">Citation style</label>
+          <select id="rp-style" value={citationStyle} onChange={e => setCitationStyle(e.target.value)} className={inputClass + ' mt-1'}>
+            {options.citationStyles.map(s => <option key={s} value={s}>{CITATION_STYLE_LABELS[s] ?? s.toUpperCase()}</option>)}
           </select>
         </div>
       </div>

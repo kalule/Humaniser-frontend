@@ -4,7 +4,7 @@ import { researchPaperApi } from '../../api/researchPaper'
 import { useRunPoll } from '../../hooks/useRunPoll'
 import { Chip, Loading, Notice, Panel, RunBanner } from '../literatureReview/ui'
 import { btn } from '../literatureReview/styles'
-import { errorMessage, EVIDENCE_LABELS, isRunActive, type Gap, type Paper, type SynthesisTable } from '../../lib/researchPaper'
+import { errorMessage, EVIDENCE_LABELS, isRunActive, type ExtractionStatus, type Gap, type Paper, type SynthesisTable } from '../../lib/researchPaper'
 
 /**
  * Stage 4: themes from approved evidence only, shown as a table before any prose: per theme, each source's stance,
@@ -12,16 +12,33 @@ import { errorMessage, EVIDENCE_LABELS, isRunActive, type Gap, type Paper, type 
  */
 export function SynthesisStage({ paper, onNext }: { paper: Paper; onNext: () => void }) {
   const [table, setTable] = useState<SynthesisTable | null>(null)
+  const [extraction, setExtraction] = useState<ExtractionStatus | null>(null)
+  const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const loadExtraction = useCallback(() => {
+    researchPaperApi.extraction(paper.id).then(e => { setExtraction(e); if (e.consentAccepted) setConsent(true) }).catch(() => setExtraction(null))
+  }, [paper.id])
   const load = useCallback(() => {
     researchPaperApi.synthesisTable(paper.id).then(setTable).catch(e => setError(errorMessage(e, 'The synthesis could not be loaded.')))
-  }, [paper.id])
+    loadExtraction()
+  }, [paper.id, loadExtraction])
   useEffect(load, [load])
+  const extracting = extraction?.run?.status === 'Queued' || extraction?.run?.status === 'Running' || extraction?.run?.status === 'Pending'
+  useEffect(() => {
+    if (!extracting) return
+    const timer = window.setInterval(loadExtraction, 3000)
+    return () => window.clearInterval(timer)
+  }, [extracting, loadExtraction])
   const fetchRun = useCallback(() => researchPaperApi.synthesisRun(paper.id), [paper.id])
   const run = useRunPoll(fetchRun, load)
   const approved = paper.status !== 'Question' && paper.status !== 'Evidence' && paper.status !== 'Screening'
+  const canSynthesise = approved && !extracting && (extraction ? extraction.extracted > 0 : true)
 
+  const startExtraction = async () => {
+    setBusy(true); setError(null)
+    try { setExtraction(await researchPaperApi.startExtraction(paper.id, true)) } catch (e) { setError(errorMessage(e, 'Extraction could not be started.')) } finally { setBusy(false) }
+  }
   const start = async () => {
     setBusy(true); setError(null)
     try { run.setRun(await researchPaperApi.synthesise(paper.id)) } catch (e) { setError(errorMessage(e, 'The synthesis could not be started.')) } finally { setBusy(false) }
@@ -33,9 +50,34 @@ export function SynthesisStage({ paper, onNext }: { paper: Paper; onNext: () => 
   return (
     <div className="space-y-4">
       {paper.studentMode ? <Notice tone="info">A synthesis compares studies rather than summarising them one by one. Check each theme's notes: they say how much the evidence can carry.</Notice> : null}
+      {approved && extraction && extraction.poolSize > 0 ? (
+        <Panel title="Extract evidence" id="rp-extract" description={`${extraction.extracted} of ${extraction.poolSize} approved source${extraction.poolSize === 1 ? '' : 's'} extracted into structured study records.`}>
+          {extracting && extraction.run ? (
+            <Notice tone="info" role="status">
+              Extracting evidence: {extraction.run.studiesDone} of {extraction.run.studiesTotal} studies processed
+              {extraction.run.studiesFailed > 0 ? ` (${extraction.run.studiesFailed} failed)` : ''}…
+            </Notice>
+          ) : null}
+          {!extracting && extraction.run?.message ? <Notice tone="warning">{extraction.run.message}</Notice> : null}
+          {extraction.extracted < extraction.poolSize ? (
+            <div className="mt-2 space-y-2">
+              {!extraction.consentAccepted ? (
+                <label className="flex items-start gap-2 text-[14px] text-slate-900">
+                  <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1" />
+                  <span>Send these sources' text to the AI to extract their aims, methods, findings, limitations and conclusions, each tied to a passage.</span>
+                </label>
+              ) : null}
+              <button type="button" disabled={busy || extracting || !consent} onClick={() => void startExtraction()} className={btn.primary}>
+                {extracting ? 'Extracting…' : extraction.extracted > 0 ? 'Extract remaining sources' : 'Extract evidence'}
+              </button>
+            </div>
+          ) : null}
+        </Panel>
+      ) : null}
       <Panel title="Themes" id="rp-synth" description="Built from the passages of your approved sources. A theme statement is kept only when passages from at least two sources support it."
-        actions={<button type="button" onClick={() => void start()} disabled={busy || !approved || isRunActive(run.run)} className={btn.primary}><Layers size={16} aria-hidden /> {table?.themes.length ? 'Find themes again' : 'Find themes'}</button>}>
+        actions={<button type="button" onClick={() => void start()} disabled={busy || !canSynthesise || isRunActive(run.run)} className={btn.primary}><Layers size={16} aria-hidden /> {table?.themes.length ? 'Find themes again' : 'Find themes'}</button>}>
         {!approved ? <Notice tone="warning">Approve your screened sources first; the synthesis uses approved evidence only.</Notice> : null}
+        {approved && extraction && extraction.extracted === 0 && !extracting ? <Notice tone="info">Extract evidence from your approved sources above before finding themes.</Notice> : null}
         <RunBanner run={run.run} label="Synthesis" />
         {table ? table.notes.map(n => <p key={n} className="mt-2 text-[13px] text-slate-700">{n}</p>) : <Loading />}
       </Panel>

@@ -9,7 +9,7 @@ export type PaperStatus = 'Question' | 'Evidence' | 'Screening' | 'Synthesis' | 
 export interface PaperType { type: PaperTypeId; label: string; description: string; defaultTargetWords: number; defaultMinSources: number; requiresResultsInput: boolean; usesSystematicReviewModule: boolean }
 export interface PaperOptions { paperTypes: PaperType[]; academicLevels: string[]; citationStyles: string[]; minTargetWords: number; maxTargetWords: number; maxQuestions: number; maxObjectives: number }
 
-export interface PaperSummary { id: string; title: string; paperType: PaperTypeId; status: PaperStatus; progressPercent: number; sourceCount: number; questionApproved: boolean; createdAt: string; updatedAt: string }
+export interface PaperSummary { id: string; title: string; paperType: PaperTypeId; status: PaperStatus; progressPercent: number; sourceCount: number; candidateCount?: number; questionApproved: boolean; createdAt: string; updatedAt: string }
 
 export interface Paper {
   id: string; title: string; paperType: PaperTypeId; topic: string; problemStatement: string | null; researchQuestions: string[]; objectives: string[]
@@ -46,6 +46,18 @@ export interface Flow {
   fullText: number; abstractOnly: number; metadataOnly: number; databasesSearched: string[]; databasesFailed: string[]; methodsText: string; caveats: string[]
 }
 export interface Reason { code: string; label: string }
+
+export interface ExtractionRun { id: string; status: string; studiesTotal: number; studiesDone: number; studiesSkipped: number; studiesFailed: number; message: string | null }
+export interface ExtractionStatus { matrixId: string | null; matrixAvailable: boolean; poolSize: number; inMatrix: number; extracted: number; notLinked: number; consentAccepted: boolean; run: ExtractionRun | null }
+
+export const CITATION_STYLE_LABELS: Record<string, string> = {
+  apa7: 'APA 7',
+  harvard: 'Harvard',
+  ieee: 'IEEE',
+  mla: 'MLA',
+  chicago: 'Chicago',
+  vancouver: 'Vancouver',
+}
 
 export interface SynthesisSourceRow { literatureId: string; title: string; authors: string; year: number | null; stance: string; evidenceLevel: EvidenceLevel; design: string | null }
 export interface SynthesisThemeRow { themeId: string; title: string; summary: string | null; verificationState: string; sources: SynthesisSourceRow[]; fullTextSources: number; abstractOnlySources: number; stances: Record<string, number>; designs: Record<string, number>; pointCounts: Record<string, number>; unverifiedPoints: number; draftable: boolean; qualityNotes: string[] }
