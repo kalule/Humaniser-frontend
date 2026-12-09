@@ -65,6 +65,13 @@ const DocumentEditorPage = lazy(() => import('./pages/app/DocumentEditorRoute'))
 const WebLibraryPage      = lazy(() => import('./pages/app/WebLibraryPage'))
 const FindPapersPage      = lazy(() => import('./pages/app/FindPapersPage'))
 const DeepResearchPage    = lazy(() => import('./pages/app/DeepResearchPage'))
+
+// With Deep Research projects switched on, the tool opens on the new projects page. The earlier page still
+// opens for any link that carries a query (a saved session, a topic handed over by another tool, ?earlier=1).
+function DeepResearchEntry() {
+  const { search } = useLocation()
+  return search ? <DeepResearchPage /> : <Navigate to="/app/deep-research/projects" replace />
+}
 const DeepResearchProjectPage = lazy(() => import('./pages/app/DeepResearchProjectPage'))
 const StudyDesignPage     = lazy(() => import('./pages/app/StudyDesignPage'))
 const QualitativeAnalysisPage = lazy(() => import('./pages/app/QualitativeAnalysisPage'))
@@ -341,7 +348,7 @@ function AppInner() {
                 <Route path="literature-search"       element={<FindPapersPage />} />
               </Route>
               <Route element={<ToolGate tool="deep-research" />}>
-                <Route path="deep-research"           element={<DeepResearchPage />} />
+                <Route path="deep-research"           element={DEEP_RESEARCH_PROJECTS ? <DeepResearchEntry /> : <DeepResearchPage />} />
                 {DEEP_RESEARCH_PROJECTS && <>
                   <Route path="deep-research/projects"     element={<DeepResearchProjectPage />} />
                   <Route path="deep-research/projects/:id" element={<DeepResearchProjectPage />} />

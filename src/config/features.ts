@@ -55,8 +55,10 @@ export function useIsToolEnabled(): (id: ToolId) => boolean {
 //   VITE_DEEP_RESEARCH_PROJECTS=true           — Deep Research projects (the evidence engine, Milestone 1) at
 //                                                /app/deep-research/projects: plan approval, stage timeline,
 //                                                evidence matrix, search log. Needs the backend's
-//                                                EvidenceEngine:Enabled. Off = the routes do not exist and the
-//                                                existing Deep Research page is the only one.
+//                                                EvidenceEngine:Enabled. On = Deep Research opens on the
+//                                                projects page; the earlier page opens only from a link with a
+//                                                query (a saved session, ?earlier=1). Off = the routes do not
+//                                                exist and the existing Deep Research page is the only one.
 export const DEEP_RESEARCH_PROJECTS = import.meta.env.VITE_DEEP_RESEARCH_PROJECTS === 'true'
 export const SHOW_DISMISSED_REVIEW_NOTES = import.meta.env.VITE_SHOW_DISMISSED_REVIEW_NOTES === 'true'
 export const SHOW_LIT_REVIEW_EVIDENCE_TABLES = import.meta.env.VITE_SHOW_LIT_REVIEW_EVIDENCE_TABLES === 'true'

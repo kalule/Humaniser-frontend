@@ -67,7 +67,9 @@ function ProjectsHome() {
     <p className="mt-1 max-w-3xl text-[13.5px] text-slate-600">
       Give a topic. You approve a research plan, then the databases are searched, records are screened and evidence is taken from each paper
       into a matrix you review. Every paper is checked against an index, and every piece of evidence is checked against the text it came from.
+      After you approve the matrix, the report is written from it and can be downloaded as a Word file.
     </p>
+    <p className="mt-1 text-[13px]"><Link to="/app/deep-research?earlier=1" className="text-purple-accent hover:underline">Open reports made with the earlier version</Link></p>
 
     <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
       <label className={labelClass} htmlFor="ee-topic">Topic</label>
