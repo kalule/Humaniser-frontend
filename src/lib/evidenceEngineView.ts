@@ -1,11 +1,15 @@
 import type {
-  EvidenceMatrixRow, EvidenceProject, EvidenceProjectStatus, EvidenceStage, EvidenceStageName, ResearchPlanContent, VerificationStatus,
+  EvidenceMatrixRow, EvidenceProject, EvidenceProjectStatus, EvidenceStage, EvidenceStageName, ReportBlock, ReportFinding, ResearchPlanContent,
+  VerificationStatus,
 } from '../api/evidenceEngine'
 
 // What the Deep Research project page shows, worked out from what the server sent. No network, no React:
 // every rule here is covered by evidenceEngineView.test.ts.
 
 export const STAGE_ORDER: EvidenceStageName[] = ['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'FullText', 'Extraction']
+
+/** The stages that follow an approved matrix. Shown only once the project has reached them. */
+export const REPORT_STAGE_ORDER: EvidenceStageName[] = ['Synthesis', 'Outline', 'Writing', 'Validation']
 
 export const STAGE_LABEL: Record<EvidenceStageName, string> = {
   Plan: 'Plan the investigation',
@@ -15,6 +19,10 @@ export const STAGE_LABEL: Record<EvidenceStageName, string> = {
   Screening: 'Screen titles and abstracts',
   FullText: 'Find open-access full text',
   Extraction: 'Extract evidence',
+  Synthesis: 'Find themes in the evidence',
+  Outline: 'Outline the report',
+  Writing: 'Write the sections',
+  Validation: 'Check the report',
 }
 
 /** What one stage counts, for "12 of 40 searches". */
@@ -26,17 +34,32 @@ export const STAGE_UNIT: Record<EvidenceStageName, [one: string, many: string]> 
   Screening: ['record', 'records'],
   FullText: ['paper', 'papers'],
   Extraction: ['paper', 'papers'],
+  Synthesis: ['step', 'steps'],
+  Outline: ['outline', 'outlines'],
+  Writing: ['section', 'sections'],
+  Validation: ['check', 'checks'],
 }
 
-const WORKING: ReadonlySet<EvidenceProjectStatus> = new Set(['Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'RetrievingFullText', 'Extracting'])
+const WORKING: ReadonlySet<EvidenceProjectStatus> = new Set([
+  'Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'RetrievingFullText', 'Extracting', 'Synthesising', 'Outlining', 'Writing', 'Validating',
+])
 
 /** A worker should be running: the page keeps polling. */
 export const isWorking = (status: EvidenceProjectStatus) => WORKING.has(status)
-export const isFinished = (status: EvidenceProjectStatus) => status === 'MatrixApproved' || status === 'Cancelled' || status === 'Failed'
+export const isFinished = (status: EvidenceProjectStatus) =>
+  status === 'MatrixApproved' || status === 'Cancelled' || status === 'Failed' || status === 'ReportReady' || status === 'ReportBlocked'
+/** The report has been assembled and can be read and downloaded. */
+export const hasReport = (project: EvidenceProject) =>
+  project.status === 'ReportReady' || project.status === 'ReportBlocked'
+  || project.stages.some(s => s.stage === 'Validation' && s.status === 'Completed')
+/** The project is past the matrix and on its way to a report. */
+export const inReportStages = (project: EvidenceProject) =>
+  REPORT_STAGE_ORDER.some(name => project.stages.some(s => s.stage === name))
+  || ['Synthesising', 'Outlining', 'Writing', 'Validating', 'ReportReady', 'ReportBlocked'].includes(project.status)
 /** The evidence matrix exists once extraction has finished at least once. */
 export const hasMatrix = (project: EvidenceProject) =>
   project.status === 'AwaitingMatrixApproval' || project.status === 'MatrixApproved'
-  || project.stages.some(s => s.stage === 'Extraction')
+  || project.stages.some(s => s.stage === 'Extraction') || inReportStages(project)
 
 export function statusLabel(status: EvidenceProjectStatus): string {
   switch (status) {
@@ -50,6 +73,12 @@ export function statusLabel(status: EvidenceProjectStatus): string {
     case 'Extracting': return 'Extracting evidence'
     case 'AwaitingMatrixApproval': return 'Waiting for you: review the evidence'
     case 'MatrixApproved': return 'Evidence approved'
+    case 'Synthesising': return 'Finding themes'
+    case 'Outlining': return 'Outlining the report'
+    case 'Writing': return 'Writing the report'
+    case 'Validating': return 'Checking the report'
+    case 'ReportReady': return 'Report ready'
+    case 'ReportBlocked': return 'Report needs review'
     case 'Paused': return 'Paused'
     case 'Cancelled': return 'Cancelled'
     case 'Failed': return 'Stopped on an error'
@@ -78,8 +107,8 @@ export interface TimelineStage {
  * One line per stage in pipeline order. A stage can have several runs (a pause, a failure, a restart after
  * the worker died): the last run decides the state and the counts, and time and cost are summed over all of them.
  */
-export function timeline(stages: EvidenceStage[]): TimelineStage[] {
-  return STAGE_ORDER.map(name => {
+export function timeline(stages: EvidenceStage[], withReport = stages.some(s => REPORT_STAGE_ORDER.includes(s.stage))): TimelineStage[] {
+  return [...STAGE_ORDER, ...(withReport ? REPORT_STAGE_ORDER : [])].map(name => {
     const runs = stages.filter(s => s.stage === name)
     const last = runs[runs.length - 1]
     const state: StageState = !last ? 'waiting'
@@ -256,4 +285,50 @@ export function planProblems(plan: ResearchPlanContent): string[] {
   if (plan.scope.geography.trim().length < 2) problems.push('Say where the study is set.')
   if (plan.scope.timeframe.trim().length < 2) problems.push('Give a timeframe.')
   return problems
+}
+
+// ── The report ──────────────────────────────────────────────────────────────────────────────────────
+
+export interface TextRun { text: string; bold?: boolean; italic?: boolean }
+
+/** Splits report text into runs: **bold**, *italic*, and the rest as it is. */
+export function inlineRuns(text: string | null | undefined): TextRun[] {
+  if (!text) return []
+  return text.split(/(\*\*.+?\*\*|\*[^*\s](?:[^*]*[^*\s])?\*)/).filter(Boolean).map(piece => {
+    if (piece.length > 4 && piece.startsWith('**') && piece.endsWith('**')) return { text: piece.slice(2, -2), bold: true }
+    if (piece.length > 2 && piece.startsWith('*') && piece.endsWith('*')) return { text: piece.slice(1, -1), italic: true }
+    return { text: piece }
+  })
+}
+
+export interface ReportHeading { id: string; text: string; level: number; index: number }
+
+/** The headings of a report with the anchor each one gets, for the contents list. */
+export function reportHeadings(blocks: ReportBlock[]): ReportHeading[] {
+  return blocks.flatMap((b, index) => b.type === 'heading' && b.text ? [{ id: `report-h-${index}`, text: b.text, level: b.level, index }] : [])
+}
+
+/** "8,918 words · 29 sources cited · 52% of evidence sentences carry a citation". */
+export function reportSummary(wordCount: number, citedPublications: number, citedSentenceShare: number): string {
+  return [
+    `${wordCount.toLocaleString('en-GB')} words`,
+    `${citedPublications} source${citedPublications === 1 ? '' : 's'} cited`,
+    `${Math.round(citedSentenceShare * 100)}% of sentences in the evidence sections carry a citation`,
+  ].join(' · ')
+}
+
+const SECTION_NAME: Record<string, string> = {
+  summary: 'Executive summary', s1: 'Section 1', s2: 'Section 2', s3: 'Section 3', s4: 'Section 4', s8: 'Section 8', s9: 'Section 9',
+  s10: 'Section 10', s11: 'Section 11', s12: 'Conclusion', 's6.integrated': 'Integrated synthesis', report: 'Whole report',
+}
+
+/** Where a finding sits, in the reader's terms: "Section 6.2", not "s6.2". */
+export function findingPlace(finding: ReportFinding): string {
+  return SECTION_NAME[finding.section] ?? (finding.section.startsWith('s6.') ? `Section 6.${finding.section.slice(3)}` : finding.section)
+}
+
+/** A file name the browser can save under, from the report's title. */
+export function reportFileName(title: string): string {
+  const name = title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '')
+  return `${name || 'research-report'}.docx`
 }

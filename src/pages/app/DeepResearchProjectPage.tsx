@@ -1,16 +1,17 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, Circle, Loader2, Pause, Play, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, Circle, Download, Loader2, Pause, Play, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   evidenceEngineApi, type EvidenceMatrix, type EvidenceMatrixRow, type EvidencePlan, type EvidenceProject,
-  type EvidenceProjectSummary, type EvidenceSearchLog, type ResearchPlanContent,
+  type EvidenceProjectSummary, type EvidenceReport, type EvidenceSearchLog, type ReportBlock, type ResearchPlanContent,
 } from '../../api/evidenceEngine'
 import { apiErrorMessage } from '../../lib/deepResearch'
 import {
-  DIRECTNESS_HELP, NO_FILTERS, VERIFICATION_LABEL, authorShort, budgetShare, designGroup, filterOptions, filterRows, formatDuration,
-  formatRemaining, formatUsd, hasMatrix, isFinished, isWorking, linesOf, matrixSummary, planChanged, planProblems, publicationTypeLabel,
-  stageProgress, statusLabel, timeline, type MatrixFilters, type TimelineStage,
+  DIRECTNESS_HELP, NO_FILTERS, VERIFICATION_LABEL, authorShort, budgetShare, designGroup, filterOptions, filterRows, findingPlace, formatDuration,
+  formatRemaining, formatUsd, hasMatrix, hasReport, inReportStages, inlineRuns, isFinished, isWorking, linesOf, matrixSummary, planChanged,
+  planProblems, publicationTypeLabel, reportFileName, reportHeadings, reportSummary, stageProgress, statusLabel, timeline,
+  type MatrixFilters, type TimelineStage,
 } from '../../lib/evidenceEngineView'
 import { Select } from '../../components/ui/Select'
 import { cn } from '../../lib/utils'
@@ -26,7 +27,7 @@ const field = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text
 const labelClass = 'mb-1 block text-[12.5px] font-medium text-slate-700'
 const REPORT_TYPES = [['InvestigationReport', 'Investigation report'], ['LiteratureReview', 'Literature review'], ['GapReport', 'Research gap report'], ['MethodologyReport', 'Methodology report']]
 const LEVELS = ['Undergraduate', 'Honours', 'Masters', 'PhD']
-type Tab = 'progress' | 'plan' | 'matrix' | 'log'
+type Tab = 'progress' | 'plan' | 'matrix' | 'log' | 'report'
 
 export default function DeepResearchProjectPage() {
   const { id } = useParams<{ id: string }>()
@@ -117,8 +118,8 @@ function ProjectsHome() {
 
 function StatusPill({ status }: { status: EvidenceProject['status'] }) {
   const tone = status === 'Failed' || status === 'BudgetExceeded' ? 'bg-red-50 text-red-700'
-    : status === 'AwaitingPlanApproval' || status === 'AwaitingMatrixApproval' ? 'bg-amber-50 text-amber-800'
-    : status === 'MatrixApproved' ? 'bg-emerald-50 text-emerald-700'
+    : status === 'AwaitingPlanApproval' || status === 'AwaitingMatrixApproval' || status === 'ReportBlocked' ? 'bg-amber-50 text-amber-800'
+    : status === 'MatrixApproved' || status === 'ReportReady' ? 'bg-emerald-50 text-emerald-700'
     : status === 'Cancelled' || status === 'Paused' ? 'bg-slate-100 text-slate-700' : 'bg-purple-50 text-purple-700'
   return <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-medium', tone)}>{statusLabel(status)}</span>
 }
@@ -150,6 +151,9 @@ function ProjectView({ id }: { id: string }) {
     lastStatus.current = project.status
     if (project.status === 'AwaitingPlanApproval') setTab('plan')
     if (project.status === 'AwaitingMatrixApproval') setTab('matrix')
+    // After approval the report is written: show the progress while it is, then the report.
+    if (project.status === 'Synthesising') setTab('progress')
+    if (project.status === 'ReportReady' || project.status === 'ReportBlocked') setTab('report')
   }, [project])
 
   const act = async (work: () => Promise<EvidenceProject>, failure: string) => {
@@ -166,6 +170,7 @@ function ProjectView({ id }: { id: string }) {
     ['plan', 'Plan', project.stages.some(s => s.stage === 'Plan' && s.status === 'Completed')],
     ['matrix', 'Evidence matrix', hasMatrix(project)],
     ['log', 'Search log', project.stages.some(s => s.stage === 'Retrieval')],
+    ...(inReportStages(project) ? [['report', 'Report', hasReport(project)] as [Tab, string, boolean]] : []),
   ]
 
   return <>
@@ -203,6 +208,7 @@ function ProjectView({ id }: { id: string }) {
       {tab === 'plan' && <PlanTab project={project} onProject={setProject} />}
       {tab === 'matrix' && <MatrixTab project={project} onProject={setProject} />}
       {tab === 'log' && <SearchLogTab project={project} />}
+      {tab === 'report' && <ReportTab project={project} />}
     </div>
   </>
 }
@@ -225,7 +231,7 @@ function StageIcon({ stage }: { stage: TimelineStage }) {
 }
 
 function ProgressTab({ project }: { project: EvidenceProject }) {
-  const stages = useMemo(() => timeline(project.stages), [project.stages])
+  const stages = useMemo(() => timeline(project.stages, inReportStages(project)), [project])
   const c = project.counts
   const share = budgetShare(project)
   return <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
@@ -546,6 +552,116 @@ function SearchLogTab({ project }: { project: EvidenceProject }) {
           <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-600">{(e.durationMs / 1000).toFixed(1)} s</td>
         </tr>)}</tbody>
       </table>
+    </div>
+  </div>
+}
+
+// ── Report: the finished document, what the checks found, and the Word file ─────────────────────────
+
+function Inline({ text }: { text: string | null | undefined }) {
+  return <>{inlineRuns(text).map((run, i) => run.bold ? <strong key={i}>{run.text}</strong> : run.italic ? <em key={i}>{run.text}</em> : <Fragment key={i}>{run.text}</Fragment>)}</>
+}
+
+function ReportBlockView({ block, id }: { block: ReportBlock; id?: string }) {
+  switch (block.type) {
+    case 'title': return <h2 className="mt-1 font-serif text-[26px] font-semibold leading-tight text-slate-900">{block.text}</h2>
+    case 'subtitle': return <p className="text-[11.5px] font-semibold uppercase tracking-wide text-slate-500">{block.text}</p>
+    case 'heading': return block.level <= 1
+      ? <h3 id={id} className="mt-8 scroll-mt-4 text-[18px] font-semibold text-slate-900">{block.text}</h3>
+      : <h4 id={id} className="mt-5 scroll-mt-4 text-[15px] font-semibold text-slate-900">{block.text}</h4>
+    case 'note': return <p className="mt-2 text-[12.5px] italic text-slate-600"><Inline text={block.text} /></p>
+    case 'reference': return <p className="mt-2 pl-6 -indent-6 text-[13.5px] leading-relaxed text-slate-800 break-words"><Inline text={block.text} /></p>
+    case 'bullets': return <ul className="mt-2 list-disc space-y-1 pl-5 text-[14px] leading-relaxed text-slate-800">{(block.items ?? []).map((item, i) => <li key={i}><Inline text={item} /></li>)}</ul>
+    case 'numbered': return <ol className="mt-2 list-decimal space-y-1 pl-5 text-[14px] leading-relaxed text-slate-800">{(block.items ?? []).map((item, i) => <li key={i}><Inline text={item} /></li>)}</ol>
+    case 'checklist': return <ul className="mt-2 space-y-1.5 text-[14px] text-slate-800">{(block.items ?? []).map((item, i) => <li key={i} className="flex gap-2"><span aria-hidden className="mt-1 h-3.5 w-3.5 shrink-0 rounded-sm border border-slate-400" /><span><Inline text={item} /></span></li>)}</ul>
+    case 'table': return <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+      <table className="w-full text-left text-[12.5px]">
+        <thead className="bg-slate-50 text-slate-700"><tr>{(block.columns ?? []).map((c, i) => <th key={i} scope="col" className="px-3 py-2 font-semibold">{c}</th>)}</tr></thead>
+        <tbody>{(block.rows ?? []).map((r, i) => <tr key={i} className="border-t border-slate-100 align-top">{r.map((cell, j) => <td key={j} className="px-3 py-2 text-slate-800"><Inline text={cell} /></td>)}</tr>)}</tbody>
+      </table>
+    </div>
+    case 'pagebreak': return <hr className="my-8 border-slate-200" />
+    default: return <p className="mt-2.5 text-[14px] leading-relaxed text-slate-800"><Inline text={block.text} /></p>
+  }
+}
+
+function ReportTab({ project }: { project: EvidenceProject }) {
+  const [report, setReport] = useState<EvidenceReport | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    setFailed(false)
+    evidenceEngineApi.report(project.id).then(r => { if (live) setReport(r) }).catch(() => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [project.id, project.status])
+
+  const headings = useMemo(() => report ? reportHeadings(report.document.blocks) : [], [report])
+
+  const download = async () => {
+    setDownloading(true)
+    try {
+      const blob = await evidenceEngineApi.reportDocx(project.id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url; link.download = reportFileName(report?.document.title ?? project.topic)
+      document.body.appendChild(link); link.click(); link.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) { toast.error(apiErrorMessage(err, 'The Word file could not be downloaded.')) } finally { setDownloading(false) }
+  }
+
+  if (failed) return <Banner tone="error">The report could not be loaded. Reload the page to try again.</Banner>
+  if (!report) return <p className="text-[13px] text-slate-500">Loading the report…</p>
+
+  const v = report.validation
+  const hard = v?.findings.filter(f => f.severity === 'HardStop') ?? []
+  const warnings = v?.findings.filter(f => f.severity !== 'HardStop') ?? []
+  const anchors = new Map(headings.map(h => [h.index, h.id]))
+
+  return <div>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-[13px] text-slate-700">{v ? reportSummary(report.wordCount, v.citedPublications, v.citedSentenceShare) : `${report.wordCount.toLocaleString('en-GB')} words`}</p>
+      <button type="button" className={primary} disabled={downloading} onClick={() => void download()}><Download size={14} /> {downloading ? 'Preparing…' : 'Download Word file'}</button>
+    </div>
+
+    {!report.publishable && <Banner tone="error">This is a review copy: {hard.length} check{hard.length === 1 ? '' : 's'} failed and {hard.length === 1 ? 'was' : 'were'} not fixed after two rewrites. Read the flagged passages below before using it.</Banner>}
+
+    {v && <details className="mt-3 rounded-lg border border-slate-200 bg-white" open={!report.publishable}>
+      <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium text-slate-800">
+        What was checked: {hard.length === 0 ? 'no failed checks' : `${hard.length} failed`}, {warnings.length} note{warnings.length === 1 ? '' : 's'} to read
+      </summary>
+      <div className="space-y-3 border-t border-slate-100 px-3 py-3 text-[13px] text-slate-700">
+        {[...hard, ...warnings].length > 0 && <ul className="space-y-2">
+          {[...hard, ...warnings].map((f, i) => <li key={i}>
+            <span className={cn('mr-2 rounded px-1.5 py-0.5 text-[11.5px] font-medium', f.severity === 'HardStop' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800')}>{f.severity === 'HardStop' ? 'Failed' : 'Note'}</span>
+            <span className="font-medium text-slate-900">{findingPlace(f)}.</span> {f.message}
+            {f.quote && <span className="mt-0.5 block text-[12.5px] text-slate-500">“{f.quote}”</span>}
+          </li>)}
+        </ul>}
+        {v.missingInputs.length > 0 && <div>
+          <p className="font-medium text-slate-900">Sources or decisions the report still needs</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">{v.missingInputs.map((m, i) => <li key={i}>{m}</li>)}</ul>
+        </div>}
+        {v.notYetBuilt.length > 0 && <div>
+          <p className="font-medium text-slate-900">Not checked in this report</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">{v.notYetBuilt.map((m, i) => <li key={i}>{m}</li>)}</ul>
+        </div>}
+      </div>
+    </details>}
+
+    <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_220px]">
+      <article className="min-w-0 rounded-xl border border-slate-200 bg-white px-5 py-6 sm:px-8">
+        {report.document.blocks.map((block, i) => <ReportBlockView key={i} block={block} id={anchors.get(i)} />)}
+      </article>
+      <nav aria-label="Report contents" className="hidden lg:block">
+        <div className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">Contents</p>
+          <ul className="mt-2 space-y-1.5 text-[13px]">
+            {headings.filter(h => h.level <= 1).map(h => <li key={h.id}><a href={`#${h.id}`} className="text-slate-600 hover:text-purple-accent">{h.text}</a></li>)}
+          </ul>
+        </div>
+      </nav>
     </div>
   </div>
 }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import type { EvidenceMatrix, EvidenceMatrixRow, EvidencePlan, EvidenceProject, EvidenceSearchLog } from '../../api/evidenceEngine'
+import type { EvidenceMatrix, EvidenceMatrixRow, EvidencePlan, EvidenceProject, EvidenceReport, EvidenceSearchLog } from '../../api/evidenceEngine'
 
 // Every paper and DOI here is synthetic.
 
@@ -61,7 +61,7 @@ const LOG: EvidenceSearchLog = {
 
 const api = vi.hoisted(() => ({
   create: vi.fn(), list: vi.fn(), get: vi.fn(), plan: vi.fn(), approvePlan: vi.fn(), matrix: vi.fn(), setExcluded: vi.fn(), addPaper: vi.fn(),
-  approveMatrix: vi.fn(), searchLog: vi.fn(), pause: vi.fn(), resume: vi.fn(), cancel: vi.fn(),
+  approveMatrix: vi.fn(), searchLog: vi.fn(), pause: vi.fn(), resume: vi.fn(), cancel: vi.fn(), report: vi.fn(), reportDocx: vi.fn(),
 }))
 vi.mock('../../api/evidenceEngine', () => ({ evidenceEngineApi: api }))
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
@@ -85,7 +85,78 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
+const block = (patch: Partial<EvidenceReport['document']['blocks'][number]>) => ({ type: 'paragraph' as const, text: null, level: 0, items: null, columns: null, rows: null, ...patch })
+
+const REPORT: EvidenceReport = {
+  status: 'ReportReady', publishable: true, wordCount: 5200, generatedAt: '2026-12-09T08:20:00Z',
+  document: {
+    title: 'A synthetic topic used only for tests', wordCount: 5200, publishable: true, generatedAt: '2026-12-09T08:20:00Z',
+    blocks: [
+      block({ type: 'title', text: 'A synthetic topic used only for tests' }),
+      block({ type: 'heading', level: 1, text: '1 Research problem and context' }),
+      block({ text: 'A synthetic sample of 120 participants was reported (Fixture, 2020a).' }),
+      block({ type: 'table', columns: ['Study', 'Evidence read'], rows: [['Fixture (2020a)', 'Full text']] }),
+      block({ type: 'heading', level: 1, text: '13 References' }),
+      block({ type: 'reference', text: 'Fixture, A. (2020a). Synthetic Study A. *Journal of Synthetic Fixtures*. https://doi.org/10.5555/synthetic.a' }),
+    ],
+  },
+  validation: {
+    findings: [{ rule: 'V4', severity: 'Warning', section: 's6.2', message: 'A paragraph of claims carries no citation.', quote: 'A synthetic paragraph.' }],
+    hardStops: 0, warnings: 1, wordCount: 5200, citedPublications: 5, citedEvidenceRecords: 12, citedSentenceShare: 0.5, peerReviewedShare: 1,
+    missingInputs: ['A foundational source for the synthetic theory'], notYetBuilt: ['No risk-of-bias rating.'],
+  },
+}
+
+const reportStages = (['Synthesis', 'Outline', 'Writing', 'Validation'] as const).map(stage => ({
+  stage, status: 'Completed', attempt: 1, startedAt: null, endedAt: null, elapsedSeconds: 20, estimatedRemainingSeconds: null,
+  itemsTotal: stage === 'Writing' ? 15 : 1, itemsDone: stage === 'Writing' ? 15 : 1, cacheHits: 0, tokensIn: 0, tokensOut: 0, costUsd: 0.01, error: null,
+}))
+
 describe('Deep Research project page', () => {
+  it('opens a finished project on its report, with the checks and a Word download', async () => {
+    const base = project()
+    api.get.mockResolvedValue(project({ status: 'ReportReady', stages: [...base.stages, ...reportStages] }))
+    api.report.mockResolvedValue(REPORT)
+    api.reportDocx.mockResolvedValue(new Blob(['synthetic']))
+    const createUrl = vi.fn(() => 'blob:synthetic'); const revokeUrl = vi.fn()
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl })
+    open('/app/deep-research/projects/e1')
+
+    expect(await screen.findByRole('heading', { name: '1 Research problem and context' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Report' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText(/5,200 words · 5 sources cited · 50% of sentences/)).toBeTruthy()
+    expect(screen.getByText('A synthetic sample of 120 participants was reported (Fixture, 2020a).')).toBeTruthy()
+    expect(screen.getByText('Journal of Synthetic Fixtures').tagName).toBe('EM')          // italics in a reference are rendered, not shown as asterisks
+    expect(screen.getByText(/no failed checks, 1 note to read/)).toBeTruthy()
+    expect(screen.getByText('Section 6.2.')).toBeTruthy()
+    expect(screen.getByText('No risk-of-bias rating.')).toBeTruthy()
+    expect(within(screen.getByRole('navigation', { name: 'Report contents' })).getByText('13 References')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: /Download Word file/ }))
+    await waitFor(() => expect(api.reportDocx).toHaveBeenCalledWith('e1'))
+    expect(createUrl).toHaveBeenCalled()
+  })
+
+  it('says plainly when the report is a review copy', async () => {
+    const base = project()
+    api.get.mockResolvedValue(project({ status: 'ReportBlocked', stages: [...base.stages, ...reportStages] }))
+    api.report.mockResolvedValue({ ...REPORT, status: 'ReportBlocked', publishable: false, validation: { ...REPORT.validation!, hardStops: 1,
+      findings: [{ rule: 'V6', severity: 'HardStop', section: 's1', message: 'The figure 87.5 does not appear in the source this sentence cites.', quote: null }] } })
+    open('/app/deep-research/projects/e1')
+    expect(await screen.findByText(/This is a review copy: 1 check failed/)).toBeTruthy()
+    expect(screen.getByText(/The figure 87.5 does not appear/)).toBeTruthy()
+  })
+
+  it('keeps following a project while its report is being written', async () => {
+    const base = project()
+    api.get.mockResolvedValue(project({ status: 'Writing', activity: 'Writing sections 4/15', stages: [...base.stages, ...reportStages.slice(0, 2), { ...reportStages[2], status: 'Running', itemsDone: 4 }] }))
+    open('/app/deep-research/projects/e1')
+    expect(await screen.findByText(/Write the sections/)).toBeTruthy()
+    expect(screen.getByText('4 of 15 sections')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Report' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: /Pause/ })).toBeTruthy()
+  })
+
   it('opens on the evidence matrix when the project is waiting for review, and says what each paper rests on', async () => {
     open()
     const a = (await screen.findByText('Synthetic Study A')).closest('tr')!

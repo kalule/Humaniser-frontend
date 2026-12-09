@@ -9,8 +9,12 @@ const base = '/api/v1/research/deep-research-projects'
 export type EvidenceProjectStatus =
   | 'Created' | 'Planning' | 'AwaitingPlanApproval' | 'Searching' | 'Resolving' | 'Screening' | 'RetrievingFullText'
   | 'Extracting' | 'AwaitingMatrixApproval' | 'MatrixApproved' | 'Paused' | 'Cancelled' | 'Failed' | 'BudgetExceeded'
+  // The report stages, which follow an approved matrix when the server has reports switched on.
+  | 'Synthesising' | 'Outlining' | 'Writing' | 'Validating' | 'ReportReady' | 'ReportBlocked'
 
-export type EvidenceStageName = 'Plan' | 'Strategy' | 'Retrieval' | 'Resolve' | 'Screening' | 'FullText' | 'Extraction'
+export type EvidenceStageName =
+  | 'Plan' | 'Strategy' | 'Retrieval' | 'Resolve' | 'Screening' | 'FullText' | 'Extraction'
+  | 'Synthesis' | 'Outline' | 'Writing' | 'Validation'
 
 export interface EvidenceStage {
   stage: EvidenceStageName
@@ -134,6 +138,44 @@ export interface EvidenceMatrixRow {
 
 export interface EvidenceMatrix { status: EvidenceProjectStatus; canApprove: boolean; rows: EvidenceMatrixRow[]; counts: EvidenceCounts }
 
+/** One block of the finished report. Text may carry *italic* and **bold**. */
+export interface ReportBlock {
+  type: 'title' | 'subtitle' | 'heading' | 'paragraph' | 'bullets' | 'numbered' | 'checklist' | 'table' | 'note' | 'reference' | 'pagebreak'
+  text: string | null
+  level: number
+  items: string[] | null
+  columns: string[] | null
+  rows: string[][] | null
+}
+
+export interface ReportDocument { title: string; blocks: ReportBlock[]; wordCount: number; publishable: boolean; generatedAt: string }
+
+export interface ReportFinding { rule: string; severity: 'HardStop' | 'Warning'; section: string; message: string; quote: string | null }
+
+/** What the checks found, and what this report was produced without. */
+export interface ReportValidation {
+  findings: ReportFinding[]
+  hardStops: number
+  warnings: number
+  wordCount: number
+  citedPublications: number
+  citedEvidenceRecords: number
+  citedSentenceShare: number
+  peerReviewedShare: number
+  missingInputs: string[]
+  notYetBuilt: string[]
+}
+
+export interface EvidenceReport {
+  status: EvidenceProjectStatus
+  /** False when a check that blocks publication failed: the report is a review copy. */
+  publishable: boolean
+  wordCount: number
+  generatedAt: string
+  document: ReportDocument
+  validation: ReportValidation | null
+}
+
 export interface CreateEvidenceProjectPayload {
   topic: string
   reportType?: string
@@ -156,6 +198,9 @@ export const evidenceEngineApi = {
   addPaper: (id: string, doi: string) => client.post<EvidenceProject>(`${base}/${id}/matrix/papers`, { doi }).then(data),
   approveMatrix: (id: string) => client.post<EvidenceProject>(`${base}/${id}/matrix/approve`).then(data),
   searchLog: (id: string) => client.get<EvidenceSearchLog>(`${base}/${id}/search-log`).then(data),
+  report: (id: string) => client.get<EvidenceReport>(`${base}/${id}/report`).then(data),
+  /** The report as a Word file. */
+  reportDocx: (id: string) => client.get<Blob>(`${base}/${id}/report/docx`, { responseType: 'blob' }).then(data),
   pause: (id: string) => client.post<EvidenceProject>(`${base}/${id}/pause`).then(data),
   resume: (id: string) => client.post<EvidenceProject>(`${base}/${id}/resume`).then(data),
   cancel: (id: string) => client.post<EvidenceProject>(`${base}/${id}/cancel`).then(data),
