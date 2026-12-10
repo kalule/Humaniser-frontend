@@ -68,9 +68,12 @@ export function sidePanelLine(status: Pick<DiscoveryStatus, 'status' | 'uniqueCo
 /** The cap facts for one database from the stored run, or null when it never hit its limit (then the screen says nothing extra). */
 export function capNote(run: DiscoveryDatabaseRun | undefined): { short: string; long: string } | null {
   if (!run || run.callsAtLimit <= 0) return null
+  // The limit varies as the cap is shared out, so a range is given when the searches had different limits (F1, review 398a5e8f).
+  const low = run.minLimit && run.minLimit > 0 ? Math.min(run.minLimit, run.limit) : run.limit
+  const limit = low < run.limit ? `${low}–${run.limit}` : `up to ${run.limit}`
   return {
-    short: `Yes: up to ${run.limit} per query, reached on ${run.callsAtLimit} of ${run.calls}`,
-    long: `Capped at ${run.limit} records per query (reached on ${run.callsAtLimit} of ${run.calls} queries). Not an exhaustive search of this database.`,
+    short: `Yes: ${limit} per query, reached on ${run.callsAtLimit} of ${run.calls}`,
+    long: `Capped at ${low < run.limit ? `between ${low} and ${run.limit}` : run.limit} records per query (reached on ${run.callsAtLimit} of ${run.calls} queries). Not an exhaustive search of this database.`,
   }
 }
 
@@ -142,3 +145,25 @@ export function buildSearchLog({ question, yearFrom, yearTo, status, providers, 
 }
 
 export const searchLogFileName = (iso: string | null | undefined) => `search-log-${(iso ? new Date(iso) : new Date()).toISOString().slice(0, 10)}.md`
+
+// ── Before a search: how long, and how many records (F2/F4, review 398a5e8f) ───────────────────────────
+
+/** How long a search usually takes, from recent runs when the server has enough of them, else "usually 1–2 minutes". */
+export function searchEstimate(typicalSeconds: number | null | undefined): string {
+  if (!typicalSeconds || typicalSeconds <= 0) return 'Usually 1–2 minutes'
+  if (typicalSeconds < 60) return 'Usually under a minute'
+  const minutes = Math.round(typicalSeconds / 60)
+  return minutes <= 1 ? 'Usually about a minute' : `Usually about ${minutes} minutes`
+}
+
+/**
+ * The cap as the Search tab states it before searching: records per database per search when the number of searches is known, else the
+ * total. The per-search figure is an even share of the cap, never below the per-call minimum (the server's rule).
+ */
+export function capLine(o: { cap: number; databases: number; queries: number; minPerCall?: number }): string {
+  const total = o.cap.toLocaleString('en-US')
+  if (o.databases <= 0 || o.queries <= 0) return `Up to ${total} unique records in total, shared over the databases and search strings.`
+  const share = Math.max(o.minPerCall ?? 1, Math.ceil(o.cap / (o.databases * o.queries)))
+  const per = Math.min(o.cap, share)
+  return `Up to ${per.toLocaleString('en-US')} records per database per search (${total} unique records in total).`
+}

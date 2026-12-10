@@ -187,6 +187,8 @@ export interface DiscoveryDatabase {
   enabled:     boolean
   available:   boolean
   description: string
+  /** Why it is or is not ticked by default for the topic's field (review 398a5e8f F3). Absent from an older server. */
+  hint?:       string | null
 }
 
 export interface LiteratureSearchQuery {
@@ -208,6 +210,16 @@ export interface DiscoveryConfig {
   topicScope:   TopicScope
   dimensions:   LiteratureDimension[]
   queries:      LiteratureSearchQuery[]
+  // Review 398a5e8f F3/F4/F2. Absent from an older server.
+  /** The field the default databases follow, in words ("health and medicine"). */
+  field?: string | null
+  /** The cap the review's level and length give; candidateCap is this unless the author chose another under Advanced. */
+  recommendedCandidateCap?: number
+  candidateCapChosen?: boolean
+  /** The fewest records one query x database call asks for while any of the cap is left. */
+  perCallMinimum?: number
+  /** How long a search usually takes, from recent runs; null when there are too few to go on. */
+  typicalSearchSeconds?: number | null
 }
 
 export type DiscoveryStatusPhase = 'NotStarted' | 'Running' | 'Completed' | 'Error'
@@ -237,9 +249,12 @@ export interface DiscoveryStatus {
   run?:                 DiscoveryRun | null
 }
 
-/** The most records one search of a database was asked for, the searches that answered, and those that returned all of it. */
-export interface DiscoveryDatabaseRun { limit: number; calls: number; callsAtLimit: number }
-export interface DiscoveryRun { startedAt: string | null; queryCount: number; candidateCap: number; databases: Record<string, DiscoveryDatabaseRun> }
+/**
+ * The most records one search of a database was asked for, the searches that answered, and those that returned all of it. minLimit (the
+ * smallest limit), hits (every record returned), unique (distinct records kept) and the timings are absent from older servers.
+ */
+export interface DiscoveryDatabaseRun { limit: number; calls: number; callsAtLimit: number; minLimit?: number; hits?: number; unique?: number | null; elapsedMs?: number; wallMs?: number }
+export interface DiscoveryRun { startedAt: string | null; queryCount: number; candidateCap: number; databases: Record<string, DiscoveryDatabaseRun>; searchMs?: number; finishedAt?: string | null }
 
 export interface ImportManualPaperPayload {
   title:    string

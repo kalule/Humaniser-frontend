@@ -112,12 +112,30 @@ describe('Sources step: idle', () => {
     expect([...sent.selectedDatabases].sort()).toEqual(['openalex', 'pubmed'])
   })
 
-  it('does not rewrite the saved selection when the student did not change it', async () => {
+  // F1 (review 398a5e8f): the selection is saved on every start, so an untouched default can never fall back to a database the
+  // student did not see ticked (Consensus was searched though unticked).
+  it('saves the selection the student sees on every start, even when unchanged, before the search starts', async () => {
     renderStep()
-    await screen.findAllByRole('checkbox')
+    const boxes = await screen.findAllByRole('checkbox')
+    const ticked = boxes.filter(b => (b as HTMLInputElement).checked).length
     fireEvent.click(screen.getByRole('button', { name: 'Search databases' }))
     await waitFor(() => expect(research.startDiscovery).toHaveBeenCalled())
-    expect(research.updateDiscoveryConfig).not.toHaveBeenCalled()
+    expect(research.updateDiscoveryConfig).toHaveBeenCalledTimes(1)
+    const sent = research.updateDiscoveryConfig.mock.calls[0][1] as { selectedDatabases: string[] }
+    expect(sent.selectedDatabases).toHaveLength(ticked)
+    expect(research.updateDiscoveryConfig.mock.invocationCallOrder[0]).toBeLessThan(research.startDiscovery.mock.invocationCallOrder[0])
+  })
+
+  // F2/F4 (review 398a5e8f): the tab says how long a search takes and how many records it collects; the cap is changed under Advanced.
+  it('states the time estimate and the cap, and sends a cap changed under Advanced with the search', async () => {
+    renderStep()
+    expect(await screen.findByText(/Usually 1–2 minutes/)).toBeTruthy()
+    expect(screen.getByText(/500 unique records in total/)).toBeTruthy()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Most unique records to collect' }), { target: { value: '1000' } })
+    expect(screen.getByText(/1,000 unique records in total/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Search databases' }))
+    await waitFor(() => expect(research.startDiscovery).toHaveBeenCalled())
+    expect((research.updateDiscoveryConfig.mock.calls[0][1] as { candidateCap: number }).candidateCap).toBe(1000)
   })
 })
 

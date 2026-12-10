@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, Loader2, MinusCircle, MoveRight } from 'lucide-react'
 import { researchApi } from '../../api/research'
 import type { ProviderOutcome, Review } from '../../lib/literatureReview'
-import { buildSearchLog, capNote, DATABASE_NOTES, progressLine, runSummary, searchLogFileName } from '../../lib/literatureReviewSearch'
+import { buildSearchLog, capLine, capNote, DATABASE_NOTES, progressLine, runSummary, searchEstimate, searchLogFileName } from '../../lib/literatureReviewSearch'
 import { downloadBlob } from '../../lib/utils'
 import type { ScreeningCandidate } from '../../types/research'
 import { Loading, Notice, Panel } from './ui'
@@ -51,7 +51,8 @@ export function SearchTab({ review, search, onEditScope }: { review: Review; sea
 // ── Idle: what the search will use, and nothing dead ────────────────────────────────────────────────────
 
 function IdleSettings({ review, search, onEditScope, headingRef }: { review: Review; search: DiscoverySearch; onEditScope: () => void; headingRef: React.RefObject<HTMLHeadingElement> }) {
-  const { databases, selected, toggle, busy } = search
+  const { databases, selected, toggle, busy, config, cap, setCap, queries } = search
+  const capNow = cap ?? config?.candidateCap ?? null
   return (
     <Panel>
       <div className="flex items-start justify-between gap-3">
@@ -76,7 +77,7 @@ function IdleSettings({ review, search, onEditScope, headingRef }: { review: Rev
                     className="mt-1 h-4 w-4 rounded border-slate-400 text-purple-accent focus-visible:ring-2 focus-visible:ring-purple-accent/40" />
                   <span className="min-w-0">
                     <span className="block text-[14px] font-medium text-slate-900">{d.name}</span>
-                    <span id={`db-note-${d.id}`} className="block text-[13px] text-slate-700">{note}</span>
+                    <span id={`db-note-${d.id}`} className="block text-[13px] text-slate-700">{note}{d.hint ? <span className="block text-slate-600">{d.hint}</span> : null}</span>
                   </span>
                 </label>
               </li>
@@ -86,8 +87,25 @@ function IdleSettings({ review, search, onEditScope, headingRef }: { review: Rev
         {selected.length === 1 ? <p className="mt-1.5 text-[13px] text-slate-700">Keep at least one database selected.</p> : null}
       </fieldset>
       <p className="mt-3 text-[13px] text-slate-700">
-        Each database returns the most relevant records for each query, not everything it holds. Usually under a minute; the search keeps running if you leave this page.
+        Each database returns the most relevant records for each query, not everything it holds. {searchEstimate(config?.typicalSearchSeconds)}; the search keeps running if you leave this page.
       </p>
+      {capNow ? (
+        <p className="mt-1 text-[13px] text-slate-700">{capLine({ cap: capNow, databases: selected.length, queries: queries.length, minPerCall: config?.perCallMinimum })}</p>
+      ) : null}
+      {capNow ? (
+        <details className="mt-2 text-[13px] text-slate-800">
+          <summary className="cursor-pointer text-slate-700">Advanced</summary>
+          <label className="mt-2 flex flex-wrap items-center gap-2">
+            <span>Most unique records to collect</span>
+            <input type="number" min={50} max={5000} step={50} value={capNow} disabled={!!busy}
+              onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0) setCap(Math.round(v)) }}
+              className="w-24 rounded border border-slate-300 px-2 py-1" aria-describedby="lr-cap-note" />
+          </label>
+          <p id="lr-cap-note" className="mt-1 text-slate-700">
+            {config?.recommendedCandidateCap ? `Suggested for this review's level and length: ${config.recommendedCandidateCap.toLocaleString('en-US')}.` : ''} A larger number finds more but takes longer and gives you more to screen.
+          </p>
+        </details>
+      ) : null}
     </Panel>
   )
 }
@@ -106,7 +124,7 @@ function Running({ search, headingRef }: { search: DiscoverySearch; headingRef: 
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
           <div className="h-full bg-purple-accent transition-[width]" style={{ width: `${Math.max(3, status?.progressPct ?? 0)}%` }} />
         </div>
-        <p className="mt-2 text-slate-700">Usually under a minute. It keeps running if you leave this page.</p>
+        <p className="mt-2 text-slate-700">{searchEstimate(search.config?.typicalSearchSeconds)}. It keeps running if you leave this page.</p>
       </div>
       <ul className="grid gap-2 sm:grid-cols-2" aria-label="What each database did">
         {providers.map(p => (
