@@ -1,3 +1,4 @@
+import { createCiteRenderer } from './citeTokens'
 import { describe, expect, it } from 'vitest'
 import type { OutlineSection, Section, Theme } from './literatureReview'
 import {
@@ -106,8 +107,10 @@ describe('server-kept section history helpers', () => {
     expect(serverTracked([sec('a', { stale: false }), sec('b')])).toBe(false)
     expect(serverTracked([])).toBe(false)
   })
-  it('turns citation tokens into author-year for reading a version', () => {
-    const label = (id: string, narrative: boolean) => (narrative ? `Smith (${id})` : `Smith, ${id}`)
-    expect(plainText('A {{cite:2020}} and {{cite:n:2021}} and {{cite:unknown:S9}}.', label)).toBe('A (Smith, 2020) and (Smith (2021)) and [S9].')
-  })
+  it('writes citation tokens out in the review\'s style for reading a version: one bracket, narrative unbracketed', () => {
+    const pool = [{ id: 'a', title: 'A', authors: 'Margot van der Doef', year: 2020 }, { id: 'b', title: 'B', authors: 'Haji Mohamud RY', year: 2021 }]
+    const text = 'A {{cite:a}}{{cite:b}} and {{cite:n:b}} said so {{cite:unknown:S9}}.'
+    expect(plainText(text, createCiteRenderer([text], pool, 'harvard')))
+      .toBe('A (van der Doef, 2020; Haji Mohamud, 2021) and Haji Mohamud (2021) said so [source not in this review: S9].')
+  }, 30000)
 })

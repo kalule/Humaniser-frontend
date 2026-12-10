@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, FilePen, History, ListTree, PenLine, Play, Square, X } from 'lucide-react'
 import { researchPaperApi } from '../../api/researchPaper'
 import { useRunPoll } from '../../hooks/useRunPoll'
-import { splitCitations } from '../../lib/literatureReview'
+import { createCiteRenderer, type CiteRenderer } from '../../lib/citeTokens'
 import { Chip, Loading, Notice, Panel, RunBanner } from '../literatureReview/ui'
 import { btn, inputClass } from '../literatureReview/styles'
 import {
@@ -55,6 +55,10 @@ export function WritingStage({ paper, onChanged, onNext, focusSection }: { paper
     try { setEvidence({ section, sourceId, claims: await researchPaperApi.claims(paper.id, section.code) }) } catch { setEvidence({ section, sourceId, claims: [] }) }
   }
 
+  // Citations in the paper's own style, numbered across the whole paper in reading order, as the export prints them (A1/A2/A4).
+  const cite = useMemo(() => createCiteRenderer((sections ?? []).map(s => s.text), Object.values(sources), paper.citationStyle),
+    [sections, sources, paper.citationStyle])
+
   const needsInput = outline?.sections.some(s => USER_INPUT_KINDS.includes(s.kind)) ?? false
   const approved = !!outline?.approved
 
@@ -82,7 +86,7 @@ export function WritingStage({ paper, onChanged, onNext, focusSection }: { paper
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           <article aria-label="Paper" className="space-y-4">
             {sections.map(s => (
-              <SectionCard key={s.code} paper={paper} section={s} sources={sources} issues={issues.filter(i => i.sectionCode === s.code)} busy={busy || writing}
+              <SectionCard key={s.code} paper={paper} section={s} sources={sources} cite={cite} issues={issues.filter(i => i.sectionCode === s.code)} busy={busy || writing}
                 onCite={id => void openEvidence(s, id)} onChanged={load} onRun={r => revise.setRun(r)} onDraftRun={r => draft.setRun(r)} setError={setError} />
             ))}
           </article>
@@ -185,8 +189,8 @@ function ResultsInputPanel({ paper, onSaved }: { paper: Paper; onSaved: () => vo
 
 const SENTENCE = /(?<=[.!?])\s+(?=[A-Z"“([{])/
 
-function SectionCard({ paper, section, sources, issues, busy, onCite, onChanged, onRun, onDraftRun, setError }: {
-  paper: Paper; section: Section; sources: Record<string, PaperSource>; issues: PaperIssue[]; busy: boolean
+function SectionCard({ paper, section, sources, cite, issues, busy, onCite, onChanged, onRun, onDraftRun, setError }: {
+  paper: Paper; section: Section; sources: Record<string, PaperSource>; cite: CiteRenderer; issues: PaperIssue[]; busy: boolean
   onCite: (sourceId: string) => void; onChanged: () => void; onRun: (r: Awaited<ReturnType<typeof researchPaperApi.revise>>) => void
   onDraftRun: (r: Awaited<ReturnType<typeof researchPaperApi.revise>>) => void; setError: (e: string | null) => void
 }) {
@@ -217,7 +221,7 @@ function SectionCard({ paper, section, sources, issues, busy, onCite, onChanged,
 
       {mode === 'edit' ? <SectionEditor paper={paper} section={section} sources={sources} onDone={() => { setMode('read'); onChanged() }} setError={setError} />
         : mode === 'history' ? <VersionHistory paper={paper} section={section} onRestored={() => { setMode('read'); onChanged() }} setError={setError} />
-        : <SectionText text={section.text} sources={sources} issues={issues} onCite={onCite} />}
+        : <SectionText text={section.text} cite={cite} issues={issues} onCite={onCite} />}
 
       {mode === 'notes' ? (
         <div className="mt-3 space-y-2">
@@ -249,7 +253,7 @@ function SectionCard({ paper, section, sources, issues, busy, onCite, onChanged,
 }
 
 /** The section text with citations as buttons and sentences with open findings marked. */
-function SectionText({ text, sources, issues, onCite }: { text: string; sources: Record<string, PaperSource>; issues: PaperIssue[]; onCite: (id: string) => void }) {
+function SectionText({ text, cite, issues, onCite }: { text: string; cite: CiteRenderer; issues: PaperIssue[]; onCite: (id: string) => void }) {
   if (!text) return <p className="text-[14px] text-slate-600">Not written yet.</p>
   return (
     <div className="space-y-3 text-[15px] leading-relaxed text-slate-900">
@@ -257,11 +261,15 @@ function SectionText({ text, sources, issues, onCite }: { text: string; sources:
         <p key={pi}>
           {para.split(SENTENCE).map((sentence, si) => {
             const issue = issues.find(i => i.claimText && (i.claimText.trim() === sentence.trim() || sentence.includes(i.claimText.trim())))
-            const body = splitCitations(sentence).map((part, k) => part.kind === 'text' ? <span key={k}>{part.text}</span>
-              : part.kind === 'unknown' ? <span key={k} className="rounded bg-red-50 px-1 text-red-900">[citation not in this paper]</span>
-              : <button key={k} type="button" onClick={() => onCite(part.sourceId)} className="rounded px-0.5 text-purple-deep underline decoration-dotted outline-none hover:bg-purple-tint focus-visible:ring-2 focus-visible:ring-purple-accent/40">
-                  {part.narrative ? shortCite(sources[part.sourceId], true) : `(${shortCite(sources[part.sourceId])})`}
-                </button>)
+            // One bracket per cluster in the paper's style; each source inside it is its own button that opens its evidence.
+            const body = cite.segments(sentence).map((part, k) => part.kind === 'text' ? <span key={k}>{part.text}</span>
+              : <span key={k}>
+                  {part.pieces.map((piece, p) => piece.kind === 'text' ? <span key={p}>{piece.text}</span>
+                    : <button key={p} type="button" onClick={() => onCite(piece.kind === 'source' ? piece.sourceId : piece.sourceIds[0])}
+                        title={piece.kind === 'group' && piece.sourceIds.length > 1 ? `${piece.sourceIds.length} sources: opens the first` : undefined}
+                        className="rounded px-0.5 text-purple-deep underline decoration-dotted outline-none hover:bg-purple-tint focus-visible:ring-2 focus-visible:ring-purple-accent/40">{piece.text}</button>)}
+                  {part.unknownIds.map(id => <span key={id} className="ml-0.5 rounded bg-red-50 px-1 text-red-900">[citation not in this paper]</span>)}
+                </span>)
             return issue
               ? <mark key={si} title={issue.message} className={issue.severity === 'Critical' ? 'bg-red-50 underline decoration-red-500 decoration-wavy' : 'bg-amber-50 underline decoration-amber-500 decoration-wavy'}>{body} <span className="sr-only">({issue.severity === 'Critical' ? 'must fix' : 'important'}: {issue.message})</span></mark>
               : <span key={si}>{body} </span>

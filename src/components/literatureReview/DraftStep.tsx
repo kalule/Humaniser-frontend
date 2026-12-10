@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Circle, CircleSlash, History, Pencil, PenLine, RefreshCw, Trash2 } from 'lucide-react'
 import { literatureReviewApi } from '../../api/literatureReview'
 import {
-  errorMessage, fromEditable, gateRefusal, isRunActive, shortCite, splitCitations, toEditable,
+  errorMessage, fromEditable, gateRefusal, isRunActive, shortCite, toEditable,
   type Outline, type OutlineSection, type PoolSource, type Review, type SearchStrategy, type Section, type SectionVersion, type Theme,
 } from '../../lib/literatureReview'
 import {
@@ -19,6 +19,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { TextLevelBadge, TextLevelSummary } from './TextLevel'
 import { StepFooter } from './StepFooter'
 import { hasUnlimitedCredits } from '../../lib/usageMeter'
+import { createCiteRenderer, type CitePiece, type CiteRenderer, type CiteSegment } from '../../lib/citeTokens'
 
 /** What the server charges for one model-written section (LiteratureReviewStudio:DraftCreditsPerSection). */
 const CREDITS_PER_SECTION = 4
@@ -145,6 +146,12 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
   const summary = useMemo(() => creditSummary(sections, CREDITS_PER_SECTION, unlimited), [sections, unlimited])
   const totals = useMemo(() => wordTotals(sections), [sections])
   const poolById = useMemo(() => new Map(pool.map(p => [p.id, p])), [pool])
+  // Citations in the review's own style, numbered across the whole review in outline order, as the export prints them (A1/A2/A4).
+  const cite = useMemo(() => {
+    const order = new Map((outline?.sections ?? []).map((o, i) => [o.code, i]))
+    const texts = [...sections].sort((a, b) => (order.get(a.code) ?? 1e6) - (order.get(b.code) ?? 1e6)).map(s => s.text)
+    return createCiteRenderer(texts, pool, review.citationStyle)
+  }, [outline, sections, pool, review.citationStyle])
 
   const replaceSection = (updated: Section) => setSections(list => list.map(x => x.code === updated.code ? updated : x))
   const setMark = (code: string, on: boolean) => {
@@ -290,7 +297,7 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
         ) : null}
 
         {sections.map(s => (
-          <SectionCard key={s.code} reviewId={review.id} section={s} poolById={poolById} themes={themes} themeIds={outlineByCode.get(s.code)?.themeIds ?? []}
+          <SectionCard key={s.code} reviewId={review.id} section={s} poolById={poolById} cite={cite} themes={themes} themeIds={outlineByCode.get(s.code)?.themeIds ?? []}
             busy={busyAll} stale={stale.has(s.code)} reviewed={reviewedSet.has(s.code)} accepted={acceptedSet.has(s.code)} unlimited={unlimited}
             history={tracked} onRestore={v => void restore(s, v)}
             onRegenerate={() => void regenerate(s)} onDraft={() => void start(() => literatureReviewApi.draftSection(review.id, s.code))}
@@ -312,7 +319,21 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
   )
 }
 
-function CitationChip({ source, narrative, quotes }: { source: PoolSource | undefined; narrative?: boolean; quotes: { quote: string; field: string }[] }) {
+/** One citation as the review's style prints it. Each source inside a bracket is its own chip; a chip opens the source and its checked passages. */
+function CitationText({ segment, poolById, quotesOf }: {
+  segment: Extract<CiteSegment, { kind: 'cite' }>; poolById: Map<string, PoolSource>; quotesOf: (sourceId: string) => { quote: string; field: string }[]
+}) {
+  const chip = (piece: Extract<CitePiece, { kind: 'source' | 'group' }>, key: number) => (
+    <CitationChip key={key} label={piece.text} sourceIds={piece.kind === 'source' ? [piece.sourceId] : piece.sourceIds} poolById={poolById} quotesOf={quotesOf} />)
+  return <>
+    {segment.pieces.map((piece, i) => piece.kind === 'text' ? <Fragment key={i}>{piece.text}</Fragment> : chip(piece, i))}
+    {segment.unknownIds.map(id => <span key={id} className="mx-0.5 rounded bg-red-100 px-1 text-[12px] text-red-900" title="This citation is not a source in the review">not in the review: {id}</span>)}
+  </>
+}
+
+function CitationChip({ label, sourceIds, poolById, quotesOf }: {
+  label: string; sourceIds: string[]; poolById: Map<string, PoolSource>; quotesOf: (sourceId: string) => { quote: string; field: string }[]
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -321,21 +342,26 @@ function CitationChip({ source, narrative, quotes }: { source: PoolSource | unde
     document.addEventListener('mousedown', onDoc)
     return () => document.removeEventListener('mousedown', onDoc)
   }, [open])
-  const label = shortCite(source, narrative)
   return (
-    <span ref={ref} className="relative mx-0.5 inline-block" onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
+    <span ref={ref} className="relative inline" onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
       <button type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(v => !v)}
-        className="rounded border border-purple-300 bg-purple-100 px-1 text-[12px] font-medium text-purple-950 outline-none hover:bg-purple-200 focus-visible:ring-2 focus-visible:ring-purple-accent/50">{label}</button>
+        className="rounded px-0.5 text-purple-950 underline decoration-purple-400 decoration-dotted underline-offset-2 outline-none hover:bg-purple-100 focus-visible:ring-2 focus-visible:ring-purple-accent/50">{label}</button>
       {open ? (
         <span role="dialog" aria-label={`Source for ${label}`} className="absolute left-0 top-full z-30 mt-1 block w-72 rounded-lg border border-slate-300 bg-white p-3 text-left text-[12px] font-normal leading-snug text-slate-900 shadow-lg">
-          {source ? <>
-            <span className="block font-semibold">{displayTitle(source.title)}</span>
-            <span className="mt-0.5 block text-slate-800">{source.authors || 'Unknown authors'}{source.year ? ` (${source.year})` : ''}{source.journal ? `, ${source.journal}` : ''}</span>
-            {quotes.length > 0 ? <span className="mt-2 block"><span className="block font-medium">Checked passage{quotes.length === 1 ? '' : 's'} from this source</span>
-              {quotes.map((q, i) => <span key={i} className="mt-1 block border-l-2 border-purple-300 pl-2 italic">&ldquo;{q.quote}&rdquo; <span className="not-italic text-slate-700">({q.field})</span></span>)}</span>
-              : <span className="mt-2 block text-slate-700">No checked passage is stored for this section&rsquo;s themes.</span>}
-            {source.doi ? <a href={`https://doi.org/${source.doi}`} target="_blank" rel="noreferrer" className={cn(btn.link, 'mt-2 inline-block')}>Open source</a> : null}
-          </> : <span>This source is no longer in the review.</span>}
+          {sourceIds.map(id => {
+            const source = poolById.get(id)
+            const quotes = quotesOf(id)
+            return <span key={id} className="mb-2 block border-b border-slate-100 pb-2 last:mb-0 last:border-b-0 last:pb-0">
+              {source ? <>
+                <span className="block font-semibold">{displayTitle(source.title)}</span>
+                <span className="mt-0.5 block text-slate-800">{source.authors || 'Unknown authors'}{source.year ? ` (${source.year})` : ''}{source.journal ? `, ${source.journal}` : ''}</span>
+                {quotes.length > 0 ? <span className="mt-2 block"><span className="block font-medium">Checked passage{quotes.length === 1 ? '' : 's'} from this source</span>
+                  {quotes.map((q, i) => <span key={i} className="mt-1 block border-l-2 border-purple-300 pl-2 italic">&ldquo;{q.quote}&rdquo; <span className="not-italic text-slate-700">({q.field})</span></span>)}</span>
+                  : <span className="mt-2 block text-slate-700">No checked passage is stored for this section&rsquo;s themes.</span>}
+                {source.doi ? <a href={`https://doi.org/${source.doi}`} target="_blank" rel="noreferrer" className={cn(btn.link, 'mt-2 inline-block')}>Open source</a> : null}
+              </> : <span>This source is no longer in the review.</span>}
+            </span>
+          })}
           <button type="button" onClick={() => setOpen(false)} className={cn(btn.small, 'mt-2')}>Close</button>
         </span>
       ) : null}
@@ -343,8 +369,8 @@ function CitationChip({ source, narrative, quotes }: { source: PoolSource | unde
   )
 }
 
-function SectionCard({ reviewId, section, poolById, themes, themeIds, busy, stale, reviewed, accepted, unlimited, history, onRestore, onRegenerate, onDraft, onMark, onAcceptLength, onAddEvidence, onSaved }: {
-  reviewId: string; section: Section; poolById: Map<string, PoolSource>; themes: Theme[]; themeIds: string[]; busy: boolean; stale: boolean; reviewed: boolean
+function SectionCard({ reviewId, section, poolById, cite, themes, themeIds, busy, stale, reviewed, accepted, unlimited, history, onRestore, onRegenerate, onDraft, onMark, onAcceptLength, onAddEvidence, onSaved }: {
+  reviewId: string; section: Section; poolById: Map<string, PoolSource>; cite: CiteRenderer; themes: Theme[]; themeIds: string[]; busy: boolean; stale: boolean; reviewed: boolean
   accepted: boolean; unlimited: boolean; history: boolean; onRestore: (v: SectionVersion) => void; onRegenerate: () => void; onDraft: () => void; onMark: (on: boolean) => void; onAcceptLength: () => void
   onAddEvidence?: () => void; onSaved: (s: Section) => void
 }) {
@@ -395,9 +421,8 @@ function SectionCard({ reviewId, section, poolById, themes, themeIds, busy, stal
           <div className="space-y-3 text-[14px] leading-relaxed text-slate-900">
             {section.text.split('\n\n').map((para, i) => (
               <p key={i}>
-                {splitCitations(para).map((part, j) => part.kind === 'text' ? <Fragment key={j}>{part.text}</Fragment>
-                  : part.kind === 'cite' ? <CitationChip key={j} source={poolById.get(part.sourceId)} narrative={part.narrative} quotes={quotesFor(themes, themeIds, part.sourceId)} />
-                    : <span key={j} className="mx-0.5 rounded bg-red-100 px-1 text-[12px] text-red-900" title="This citation is not a source in the review">not in the review: {part.label}</span>)}
+                {cite.segments(para).map((part, j) => part.kind === 'text' ? <Fragment key={j}>{part.text}</Fragment>
+                  : <CitationText key={j} segment={part} poolById={poolById} quotesOf={id => quotesFor(themes, themeIds, id)} />)}
               </p>
             ))}
           </div>
@@ -425,15 +450,15 @@ function SectionCard({ reviewId, section, poolById, themes, themeIds, busy, stal
           {history && (section.versionCount ?? 0) > 0 ? <button type="button" aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)} className={btn.small}><History size={13} aria-hidden /> History ({section.versionCount})</button> : null}
         </div>
       ) : null}
-      {showHistory && !editing ? <HistoryPanel reviewId={reviewId} section={section} poolById={poolById} busy={busy} onRestore={v => { onRestore(v); setShowHistory(false) }} /> : null}
+      {showHistory && !editing ? <HistoryPanel reviewId={reviewId} section={section} cite={cite} busy={busy} onRestore={v => { onRestore(v); setShowHistory(false) }} /> : null}
       {section.kind === 'Methods' && section.text.includes('Search strategy appendix') ? <SearchStrategyAppendix reviewId={reviewId} /> : null}
     </article>
   )
 }
 
 /** The section's earlier texts, newest first, each beside the current text so the difference can be read, with Restore. */
-function HistoryPanel({ reviewId, section, poolById, busy, onRestore }: {
-  reviewId: string; section: Section; poolById: Map<string, PoolSource>; busy: boolean; onRestore: (v: SectionVersion) => void
+function HistoryPanel({ reviewId, section, cite, busy, onRestore }: {
+  reviewId: string; section: Section; cite: CiteRenderer; busy: boolean; onRestore: (v: SectionVersion) => void
 }) {
   const [versions, setVersions] = useState<SectionVersion[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -443,7 +468,7 @@ function HistoryPanel({ reviewId, section, poolById, busy, onRestore }: {
     literatureReviewApi.sectionVersions(reviewId, section.code).then(v => { if (live) setVersions(v) }).catch(e => { if (live) setError(errorMessage(e, 'The history could not be loaded.')) })
     return () => { live = false }
   }, [reviewId, section.code, section.wordCount, section.text])
-  const read = (t: string) => plainText(t, (id, narrative) => shortCite(poolById.get(id), narrative))
+  const read = (t: string) => plainText(t, cite)
   const REASON = { Regenerate: 'Before a regeneration', Edit: 'The draft, before your first edit', Restore: 'Before a restore' } as const
   return (
     <div role="region" aria-label={`History of ${section.title}`} className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[13px] text-slate-900">

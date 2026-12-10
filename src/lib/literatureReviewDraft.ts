@@ -1,3 +1,4 @@
+import type { CiteRenderer } from './citeTokens'
 import type { Evidence, OutlineSection, Section, Theme } from './literatureReview'
 
 // Pure rules for the Draft step (step 5). No React, no network: everything the page shows about credits, length, staleness and
@@ -102,13 +103,12 @@ export function footerSummary(sections: Section[], reviewed: ReadonlySet<string>
 /** The server tracks stale, reviewed and accepted length (and keeps history) once its sections carry these fields. */
 export const serverTracked = (sections: Section[]) => sections.length > 0 && sections.every(s => s.stale !== undefined)
 
-/** Text for reading a section's history: citation tokens as author-year, nothing else changed. */
-export function plainText(text: string, label: (sourceId: string, narrative: boolean) => string): string {
-  return text.replace(/\{\{cite:([^}]+)\}\}/g, (_, v: string) => {
-    if (v.startsWith('unknown:')) return `[${v.slice(8)}]`
-    const narrative = v.startsWith('n:')
-    return `(${label(narrative ? v.slice(2) : v, narrative)})`
-  })
+/**
+ * Text for reading a section's history: citation tokens written out by the review's citation renderer (citeTokens.ts), so a
+ * version reads exactly as the page and the export print it; nothing else changed.
+ */
+export function plainText(text: string, cite: Pick<CiteRenderer, 'plain'>): string {
+  return cite.plain(text)
 }
 
 /** "29 Nov, 10:42" for a history row. */
