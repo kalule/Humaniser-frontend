@@ -1,5 +1,5 @@
 // Research Paper Studio (backend docs/research-paper-studio-audit.md). Types mirror api/v1/research-papers.
-import { errorMessage, isRunActive, shortCite, type ReviewRun } from './literatureReview'
+import { errorMessage, isRunActive, shortCite, type AuthorDetail, type ReviewRun } from './literatureReview'
 
 export { errorMessage, isRunActive, shortCite }
 
@@ -28,7 +28,7 @@ export interface SearchLogEntry { query: string; database: string; searchedAt: s
 export interface SearchLog { entries: SearchLogEntry[]; totalRecords: number; uniqueRecords: number; duplicates: number; databasesSearched: string[]; databasesFailed: string[]; completedAt: string | null }
 export interface EvidenceStatus { state: 'NotSearched' | 'Searching' | 'BelowTarget' | 'MeetsTarget'; includedSources: number; candidateSources: number; minSourceTarget: number; isCoverageLimit: boolean; message: string; suggestions: { code: string; message: string }[] }
 
-export interface PaperSource { id: string; title: string; authors: string; year: number; journal: string | null; doi: string | null; evidenceLevel: EvidenceLevel; verification: string | null; verificationNote: string | null; verifiedAt: string | null; retrievedFrom: string | null; retrievedAt: string | null; isRetracted: boolean }
+export interface PaperSource { id: string; title: string; authors: string; year: number; journal: string | null; doi: string | null; authorDetails?: AuthorDetail[] | null; evidenceLevel: EvidenceLevel; verification: string | null; verificationNote: string | null; verifiedAt: string | null; retrievedFrom: string | null; retrievedAt: string | null; isRetracted: boolean }
 export type EvidenceLevel = 'FullText' | 'AbstractOnly' | 'MetadataOnly'
 export interface Candidate { id: string; title: string; authors: string; year: string; doi: string | null; database: string; topicMatchScore: number; semanticScore: number | null; rankScore: number; hasAbstract: boolean; screeningVerdict: string }
 export interface CandidateList { items: Candidate[]; total: number; semanticRankingCurrent: boolean }

@@ -1,0 +1,29 @@
+{
+  "about": "Shared author-name test vectors (review 398a5e8f, A3). The same file is in the frontend (src/lib/fixtures/name-vectors.json) and the backend (HumaniseAI.IntegrationTests/Fixtures/name-vectors.json). Both test suites assert its SHA-256 (line endings normalised to LF), so a change to one copy fails until the other is changed the same way. 'input' is one author as a provider writes it; 'structured' is a Crossref/OpenAlex family/given record; 'family'/'given' is what every name parser must return.",
+  "vectors": [
+    { "input": "Margot van der Doef", "family": "van der Doef", "given": "Margot" },
+    { "input": "Maria van Zyl-Cillié", "family": "van Zyl-Cillié", "given": "Maria" },
+    { "input": "Jan de Vries", "family": "de Vries", "given": "Jan" },
+    { "input": "Ludwig van Beethoven", "family": "van Beethoven", "given": "Ludwig" },
+    { "input": "Ana de la Cruz", "family": "de la Cruz", "given": "Ana" },
+    { "input": "Ronan MacDonald", "family": "MacDonald", "given": "Ronan" },
+    { "input": "Sean McCarthy", "family": "McCarthy", "given": "Sean" },
+    { "input": "Haji Mohamud RY", "family": "Haji Mohamud", "given": "RY", "note": "PubMed byline: every word before the initials is the family name" },
+    { "input": "Njung'e WW", "family": "Njung'e", "given": "WW" },
+    { "input": "Ndoko-Seitlheko L", "family": "Ndoko-Seitlheko", "given": "L" },
+    { "input": "de Vries J", "family": "de Vries", "given": "J", "note": "PubMed byline with a particle" },
+    { "input": "Liao YJ", "family": "Liao", "given": "YJ" },
+    { "input": "Ahmad bin Abdullah", "family": "bin Abdullah", "given": "Ahmad" },
+    { "input": "Ibn Rushd", "family": "Ibn Rushd", "given": "" },
+    { "input": "Abu al-Walid Ibn Rushd", "family": "Ibn Rushd", "given": "Abu al-Walid" },
+    { "input": "Nguyễn Văn An", "family": "An", "given": "Nguyễn Văn", "note": "Ambiguous: Vietnamese writes the family name first, which a flat string cannot show. Read as Given Family; structured authorDetails override it." },
+    { "input": "Müller-Lüdenscheidt", "family": "Müller-Lüdenscheidt", "given": "" },
+    { "input": "Hans Müller-Lüdenscheidt", "family": "Müller-Lüdenscheidt", "given": "Hans" },
+    { "input": "JP Bruwer", "family": "Bruwer", "given": "JP" },
+    { "input": "Christopher Kelly", "family": "Kelly", "given": "Christopher" },
+    { "input": "van der Doef, M.", "family": "van der Doef", "given": "M.", "note": "comma form, family first" },
+    { "input": "Smith, J.", "family": "Smith", "given": "J." },
+    { "structured": { "family": "van der Doef", "given": "Margot" }, "family": "van der Doef", "given": "Margot", "note": "Crossref family/given wins over any parsing" },
+    { "structured": { "family": "Nguyễn", "given": "Văn An" }, "family": "Nguyễn", "given": "Văn An", "note": "structured record settles the family-first case" }
+  ]
+}

@@ -74,6 +74,10 @@ function extractSurname(token: string): string | null {
   const commaForm = normalized.match(/^([^,]+),/)
   if (commaForm) return commaForm[1]
 
+  // PubMed "Family INITIALS" byline, read as a whole: "Haji Mohamud RY" is the family name "Haji Mohamud" (it used to give "RY").
+  const pubMed = pubMedByline(normalized)
+  if (pubMed) return pubMed.family
+
   // Narrow compatibility for a common legacy MEDLINE shape. Structured fields
   // are authoritative; do not reinterpret arbitrary all-capital or multiword names.
   const medlineForm = normalized.match(/^([A-Z][a-z'-]{4,})\s+[A-Z]{2,4}$/)
@@ -265,9 +269,32 @@ export function formatEssayNarrativeCitation(meta: EssayReferenceMeta, style: Es
 // parallel journal title ("A = B") was printed whole. The helpers below put names into the style's own form and tidy the title
 // and venue. They only ever re-format what the record holds; nothing is invented.
 
+// Lower-case surname particles that belong to the family name: "van der Doef", "de la Cruz", "bin Abdullah", "Ibn Rushd".
+// Mac/Mc are part of the word itself ("MacDonald") and need no rule. Mirrors PersonName.Particles on the server
+// (HumaniseAI.Application/Shared/Names/PersonName.cs); both are checked against the shared name-vectors.json.
 const NAME_PARTICLES = new Set(['de', 'del', 'della', 'der', 'den', 'di', 'da', 'dos', 'das', 'du', 'la', 'le', 'van', 'von', 'bin', 'ibn', 'al', 'el', 'ten', 'ter'])
 
 interface PersonName { family: string; given: string }
+
+// "II", "JR": generational suffixes are not initials.
+const NAME_SUFFIX = /^(?:II|III|IV|JR|SR)\.?$/
+
+/**
+ * PubMed writes every author as "Family INITIALS" with no comma: "Haji Mohamud RY", "Ndoko-Seitlheko L", "de Vries J". Read as a
+ * whole, every word before the trailing initials is the family name. Only when each of those words is a particle or a capitalised
+ * name with a lower-case letter, so "JP Bruwer" or "EL Mernissi" never qualify.
+ */
+export function pubMedByline(token: string): PersonName | null {
+  const words = foldNamePunctuation(token).trim().split(/\s+/).filter(Boolean)
+  if (words.length < 2) return null
+  const last = words[words.length - 1]
+  if (!/^(?:\p{Lu}\.?){1,4}$/u.test(last) || NAME_SUFFIX.test(last)) return null
+  const head = words.slice(0, -1)
+  const particle = (w: string) => NAME_PARTICLES.has(w.toLowerCase())
+  if (!head.every(w => particle(w) || (/^\p{Lu}/u.test(w) && /\p{Ll}/u.test(w)))) return null
+  if (head.every(particle)) return null
+  return { family: head.join(' '), given: last }
+}
 
 /** CSL input uses the same conservative name parsing as existing metadata displays. */
 export function referenceAuthorNames(meta: EssayReferenceMeta): Array<{ family: string; given: string } | { literal: string }> {
@@ -291,7 +318,8 @@ export function referenceAuthorNames(meta: EssayReferenceMeta): Array<{ family: 
 
 function isTwoOrThreeCapInitials(w: string): boolean { return /^[A-Z]{1,3}$/.test(w) }
 
-function parsePerson(token: string): PersonName | null {
+/** One author's name as family and given. The single name rule for the frontend (citations, chips, CSL input). */
+export function parsePerson(token: string): PersonName | null {
   const t = foldNamePunctuation(token).trim()
   if (!t) return null
   const comma = t.indexOf(',')
@@ -299,6 +327,8 @@ function parsePerson(token: string): PersonName | null {
 
   const words = t.split(/\s+/)
   if (words.length === 1) return { family: words[0].replace(/\./g, ''), given: '' }
+  const pubMed = pubMedByline(t)
+  if (pubMed) return pubMed
 
   const surname = extractSurname(t)
   const bare = words.map(w => w.replace(/\./g, ''))

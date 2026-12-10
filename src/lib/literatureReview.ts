@@ -1,3 +1,5 @@
+import { referenceAuthorNames } from './citationFormat'
+
 // Literature Review Studio (backend docs/OPEN_ITEMS.md #113): types that mirror api/v1/literature-reviews and the
 // pure helpers the studio's steps share. Enum values travel as strings ("Thematic", "PotentiallyRelevant").
 
@@ -49,7 +51,10 @@ export function gateRefusal(err: unknown): GateRefusal | null {
 
 export interface ScopeAdvice { assessment: 'Clear' | 'Vague' | 'TooBroad' | 'TooNarrow'; issues: string[]; suggestedQuestions: string[]; keyConcepts: string[] }
 
-export interface PoolSource { id: string; title: string; authors: string; year: number | null; journal: string | null; doi: string | null; evidenceLevel: 'FullText' | 'AbstractOnly' | 'MetadataOnly'; origin: 'Library' | 'Search'
+export interface PoolSource { id: string; title: string; authors: string; year: number | null; journal: string | null; doi: string | null
+  /** Structured names (server AuthorsJson); absent for rows not yet backfilled. */
+  authorDetails?: AuthorDetail[] | null
+  volume?: string | null; issue?: string | null; pages?: string | null; evidenceLevel: 'FullText' | 'AbstractOnly' | 'MetadataOnly'; origin: 'Library' | 'Search'
   /** What drafting read (server flag LiteratureReviewStudio:EvidenceLevels); absent while the flag is off. */
   textLevel?: 'FullText' | 'AbstractOnly' | 'TitleOnly' | null }
 
@@ -367,38 +372,27 @@ export function splitCitations(text: string): TextPart[] {
   return parts
 }
 
+/** Structured author names as the server stores them (project_literature.AuthorsJson); absent for older rows. */
+export interface AuthorDetail { family?: string | null; given?: string | null; literal?: string | null; uncertain?: boolean }
+
 /**
- * Short author-year label for a source, as shown inline ("Nakato, 2019"; narrative "Nakato (2019)"). The surname is the first author's
- * last word, so a byline written "Christopher Kelly, Alan Karthikesalingam" shows "Kelly et al.", not "Christopher Kelly et al.".
+ * The family names of a byline, in order, by the one name rule (citationFormat.ts parsePerson): particles stay with the family name
+ * ("van der Doef", "de la Cruz"), a PubMed byline is read whole ("Haji Mohamud RY" -> "Haji Mohamud"), and structured
+ * authorDetails win when the record has them. An organisation or an unreadable byline is kept whole.
  */
-/** "J.", "MH", "MÁ" are initials; "Yu" or "Li" are names because they have a lower-case letter. */
-function isInitials(s: string): boolean {
-  const letters = [...s].filter((c) => /\p{L}/u.test(c))
-  if (letters.length === 0) return true
-  if (s.includes('.')) return letters.length <= 3 && s.replace(/[.\s]/g, '').length <= 3
-  return letters.length <= 4 && letters.every((c) => c === c.toUpperCase() && c !== c.toLowerCase())
+export function authorFamilies(authors: string | null | undefined, authorDetails?: readonly AuthorDetail[] | null): string[] {
+  const details = authorDetails?.map(a => ({ family: a.family ?? null, given: a.given ?? null, name: a.literal ?? null }))
+  return referenceAuthorNames({ title: '', authors: authors ?? null, authorDetails: details?.length ? details : undefined })
+    .map(n => 'family' in n ? n.family : n.literal)
 }
 
-/** Surnames from "Smith, J., Jones, A." (Crossref), "Christopher Kelly, Alan Beam" (OpenAlex) or "Harbi MH, Xu G" (PubMed). Mirrors LitReviewNames on the server. */
-export function surnames(authors: string | null | undefined): string[] {
-  if (!authors?.trim()) return []
-  const parts = (authors.includes(';') ? authors.split(';') : authors.split(',')).map((p) => p.trim()).filter(Boolean)
-  const out: string[] = []
-  for (const part of parts) {
-    if (isInitials(part)) continue
-    const comma = part.indexOf(',')
-    if (comma > 0) { out.push(part.slice(0, comma).trim()); continue } // "Nakato, J." in a semicolon list
-    const words = part.split(/\s+/).filter(Boolean)
-    if (words.length === 1) out.push(words[0].replace(/\.+$/, ''))
-    else if (isInitials(words[words.length - 1])) out.push(words.slice(0, -1).join(' '))
-    else out.push(words[words.length - 1])
-  }
-  return out
-}
-
-export function shortCite(source: { authors: string; year: number | null } | undefined, narrative = false): string {
+/**
+ * Short author-year label for a source, as shown in lists ("Nakato, 2019"; narrative "Nakato (2019)"). In-text citations in drafted
+ * text use citeTokens.ts instead, which renders them in the review's citation style.
+ */
+export function shortCite(source: { authors: string; year: number | null; authorDetails?: readonly AuthorDetail[] | null } | undefined, narrative = false): string {
   if (!source) return 'source not in this review'
-  const people = surnames(source.authors)
+  const people = authorFamilies(source.authors, source.authorDetails)
   const year = source.year ?? 'n.d.'
   const who = people.length === 0 ? 'Unknown' : people.length === 1 ? people[0] : people.length === 2 ? `${people[0]} and ${people[1]}` : `${people[0]} et al.`
   return narrative ? `${who} (${year})` : `${who}, ${year}`
