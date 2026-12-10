@@ -22,7 +22,8 @@ import { coverageNote } from '../../lib/literatureReviewCoverage'
 import { ScreeningFlowSummary } from './ScreeningFlowSummary'
 import type { Coverage } from '../../lib/literatureReview'
 import type { DiscoveryRun } from '../../types/research'
-import { batchLimit, countsInfo, creditNote, relevanceGate, rereadOffer, sourceQuality } from '../../lib/literatureReviewExtractInfo'
+import { batchLimit, chargeable, chargedLine, countsInfo, creditNote, keepMatrix, relevanceGate, rereadOffer, sourceQuality, withChargeable } from '../../lib/literatureReviewExtractInfo'
+import { refreshCredits } from '../../lib/refreshCredits'
 import { useAuthStore } from '../../store/authStore'
 import { evidenceFooter, extractFooter, footerSummary, readSub, screenFooter, SUB_STEPS, writeSub, type FlowFacts, type SubStep } from '../../lib/literatureReviewScreenFlow'
 import { Loading, Notice, Panel } from './ui'
@@ -437,7 +438,8 @@ function ScreeningPanel({ review, onChanged, summary, onFacts, onBack, onCommitt
   const excludedTotal = overall ? (overall.Excluded ?? 0) + (overall.NotRelevant ?? 0) : 0
   const aiSuggests = !!list?.aiSuggestions
   const suggested = overall?.Suggested ?? 0
-  const strong = Math.min(list?.strongSuggestions ?? 0, suggested)
+  // The server counts only strong suggestions still awaiting a decision (G1, review 398a5e8f), so no clamp is needed here.
+  const strong = list?.strongSuggestions ?? 0
   const partial = suggested - strong
   const segment = activeSegment(view)
   const inExcluded = segment?.key === 'excluded'
@@ -689,7 +691,7 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
       setState(e)
       if (e.matrixId) {
         const [m, page] = await Promise.all([literatureMatrixApi.get(e.matrixId), literatureMatrixApi.studies(e.matrixId)])
-        setMatrix(m)
+        setMatrix(cur => keepMatrix(cur, m))
         setRows(page.items)
       }
     } catch (err) { setError(errorMessage(err, 'The extraction status could not be loaded.')) }
@@ -703,11 +705,24 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
     if (part !== 'extract') return
     literatureReviewApi.screening(review.id, { page: 1, pageSize: 1 }).then(l => setPartialInReview(l.partialInReview ?? 0)).catch(() => setPartialInReview(0))
   }, [part, review.id, review.revision])
+  // G2 (review 398a5e8f): while a run is going only the run is polled. The review, the matrix and its rows are reloaded once, when it
+  // ends; reloading them every tick replaced the matrix and re-rendered the whole step every 3 seconds. The table does not poll the run too.
+  const runActive = isRunActive(state?.run)
   useEffect(() => {
-    if (!isRunActive(state?.run)) return
-    const t = window.setTimeout(() => { void load(); onChanged() }, 3000)
-    return () => window.clearTimeout(t)
-  }, [state, load, onChanged])
+    if (!runActive) return
+    const timer = window.setInterval(() => { literatureReviewApi.extraction(review.id).then(setState).catch(() => undefined) }, 3000)
+    return () => window.clearInterval(timer)
+  }, [runActive, review.id])
+  const onChangedRef = useRef(onChanged)
+  onChangedRef.current = onChanged
+  const wasActive = useRef(runActive)
+  useEffect(() => {
+    if (wasActive.current && !runActive) {
+      void load(); setRefreshRows(n => n + 1); onChangedRef.current()
+      void refreshCredits() // G3: the run charged credits; show the balance the server now holds
+    }
+    wasActive.current = runActive
+  }, [runActive, load])
 
   const extractedNow = state?.extracted
   useEffect(() => { if (extractedNow !== undefined) onFacts({ extracted: extractedNow }) }, [extractedNow, onFacts])
@@ -777,8 +792,11 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
     ? { ...plan, count: limit.now, credits: limit.now * state.creditsPerStudy, ids: sendIds ?? null,
         label: `Extract ${limit.now} of ${plan.count} ${plan.count === 1 ? 'source' : 'sources'} now · up to ${limit.now * state.creditsPerStudy} credits` }
     : plan
+  // G3: the estimate counts only the sources the run will really send (not extracted yet, with text); details-only ones are skipped free.
+  const sendable = chargeable(rows, eff.ids, eff.count, hiddenSet)
+  const sendableEff = sendable ? withChargeable(eff, sendable.charged, state.creditsPerStudy) : eff
   const footer = extracting
-    ? extractFooter({ plan: eff, remaining, matrixRows: state.inMatrix, poolSize: state.poolSize, running, consentOk, limitReason: limit?.blocked ? limit.note : null })
+    ? extractFooter({ plan: sendableEff, remaining, matrixRows: state.inMatrix, poolSize: state.poolSize, running, consentOk, limitReason: limit?.blocked ? limit.note : null })
     : evidenceFooter({ extracted: state.extracted })
   const onPrimary = () => { if (footer.action === 'extract') void start(); else onContinue() }
   const title = extracting ? 'Extract the evidence' : 'Review the evidence'
@@ -787,10 +805,10 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
   const quality = rows ? sourceQuality(rows, hiddenSet) : null
   const gate = extracting && remaining > 0 ? relevanceGate(partialInReview) : null
   const creditsLeft = user ? user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed : null
-  const cost = creditNote({ creditsPerStudy: state.creditsPerStudy, count: eff.count, creditsLeft, unlimitedWords: user?.plan === 'Unlimited' })
+  const cost = creditNote({ creditsPerStudy: state.creditsPerStudy, count: sendable?.charged ?? eff.count, free: sendable?.free, creditsLeft, unlimitedWords: user?.plan === 'Unlimited' })
   const table = matrix ? (
     <div className="mt-4 h-[70vh] min-h-[420px] overflow-hidden rounded-xl border border-slate-200">
-      <MatrixWorkspace embedded evidence={!extracting} matrix={matrix} onMatrixChange={setMatrix} onDeleted={() => { setMatrix(null); void load() }} hiddenStudyIds={hidden}
+      <MatrixWorkspace embedded runOwnedByParent evidence={!extracting} matrix={matrix} onMatrixChange={setMatrix} onDeleted={() => { setMatrix(null); void load() }} hiddenStudyIds={hidden}
         onSelectionChange={setPicked} resetSelectionToken={resetPicked} refreshToken={refreshRows} />
     </div>
   ) : null
@@ -830,7 +848,7 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
                   </span>
                   <button type="button" className={btn.small} disabled={busy} onClick={() => void stop()}>Stop</button>
                 </span>
-              ) : `Last run: ${run.status.toLowerCase()}, ${run.studiesDone} done, ${run.studiesSkipped} unchanged, ${run.studiesFailed} could not be read.`}
+              ) : `Last run: ${run.status.toLowerCase()}, ${run.studiesDone} done, ${run.studiesSkipped} unchanged, ${run.studiesFailed} could not be read.${chargedLine(run, running)}`}
               {run.message ? ` ${run.message}` : ''}
             </Notice>
           </div>

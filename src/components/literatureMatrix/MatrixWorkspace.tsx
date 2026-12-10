@@ -27,7 +27,7 @@ const POLL_MS = 3000
  * One matrix: the table is the screen. Rows are loaded once (a matrix holds at most a few hundred), searched,
  * filtered and sorted here, and shown a page at a time so a 500-row matrix stays quick.
  */
-export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudyIds, embedded, evidence, onSelectionChange, resetSelectionToken, refreshToken }: {
+export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudyIds, embedded, evidence, onSelectionChange, resetSelectionToken, refreshToken, runOwnedByParent }: {
   matrix: Matrix; onMatrixChange: (m: Matrix) => void; onDeleted: () => void
   /** Rows kept on the server but not shown, extracted, exported or handed off (a literature review's sources taken out of it). */
   hiddenStudyIds?: readonly string[]
@@ -47,6 +47,11 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
   resetSelectionToken?: number
   /** Changing this reloads the rows and the latest run (the flow started an extraction). */
   refreshToken?: number
+  /**
+   * The parent polls the extraction run and shows its progress (the literature review flow): the table neither polls the run nor shows its
+   * banner, and reloads its rows when the parent changes refreshToken at the run's end (G2, review 398a5e8f).
+   */
+  runOwnedByParent?: boolean
 }) {
   const [rows, setRows] = useState<MatrixStudy[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -91,7 +96,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
   // While a run is going, poll it; when it ends, reload the rows once.
   const active = isRunActive(run)
   useEffect(() => {
-    if (!active) return
+    if (!active || runOwnedByParent) return
     const timer = window.setInterval(() => {
       literatureMatrixApi.latestRun(matrix.id).then(next => {
         setRun(next)
@@ -99,7 +104,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
       }).catch(() => undefined)
     }, POLL_MS)
     return () => window.clearInterval(timer)
-  }, [active, matrix.id, loadRows])
+  }, [active, matrix.id, loadRows, runOwnedByParent])
 
   const allColumns = useMemo(() => matrix.columns.filter(c => c.isVisible).sort((a, b) => a.ordinal - b.ordinal), [matrix.columns])
   const visibleColumns = useMemo(() => evidence ? columnsForMode(allColumns, columnMode) : allColumns, [evidence, allColumns, columnMode])
@@ -232,7 +237,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
           </div>
         </div>
 
-        {run ? <RunBanner run={run} /> : null}
+        {run && !runOwnedByParent ? <RunBanner run={run} /> : null}
         {!matrix.extractionAvailable ? <p className="mt-2 text-[13px] text-slate-700">Extraction is switched off at the moment. You can still add sources and enter values yourself.</p> : null}
         {notice ? <p role="status" className="mt-2 rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-[13px] text-emerald-900">{notice}</p> : null}
         {actionError ? <div className="mt-2"><ErrorAlert message={actionError} /></div> : null}
