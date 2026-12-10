@@ -23,7 +23,8 @@
     {
         "file":  "ieee.csl",
         "source":  "https://raw.githubusercontent.com/citation-style-language/styles/master/ieee.csl",
-        "sha256":  "b4c7619fc16c45a31e4cc3271eab94ffe83192d3b4c7fc729470a3b459448de3",
+        "sha256":  "dcf8c590f558f6fca9e313012bbdb8c9ac7c4640d22fa92cfec64d4df2b9db4d",
+        "modified":  "citation collapse=\"citation-number\" added so adjacent numbers collapse into ranges",
         "title":  "IEEE Reference Guide version 11.29.2023",
         "license":  "http://creativecommons.org/licenses/by-sa/3.0/"
     },
