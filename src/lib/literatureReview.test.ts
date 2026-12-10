@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cleanList, fromEditable, importSummary, reachedStep, readinessText, shortCite, splitCitations, STEPS, stepIndex, toEditable,
+  cleanList, fromEditable, importSummary, outlineWordsLabel, reachedStep, readinessText, shortCite, splitCitations, STEPS, stepIndex, toEditable,
 } from './literatureReview'
 import { LAUNCH_TOOLS, isToolEnabled } from '../config/features'
 import { NAV_SECTIONS, TOOLS, isNavItemActive, resolvePageTitle, toolForPath } from '../config/navigation'
@@ -110,5 +110,16 @@ describe('shortCite bylines', () => {
     expect(shortCite({ authors: 'Smith, J., Jones, A.', year: 2020 })).toBe('Smith and Jones, 2020')
     expect(shortCite({ authors: 'Christopher Kelly, Alan Karthikesalingam, Mustafa Suleyman', year: 2019 }, true)).toBe('Kelly et al. (2019)')
     expect(shortCite({ authors: 'Kun-Hsing Yu', year: null })).toBe('Yu, n.d.')
+  })
+})
+
+describe('outlineWordsLabel', () => {
+  const s = (kind: string, targetWords: number) => ({ code: kind, title: kind, kind, purpose: null, themeIds: [], targetWords })
+  it('gives the prose total the student gets, and the generated sections apart', () => {
+    expect(outlineWordsLabel({ sections: [s('Introduction', 400), s('Methods', 300), s('Theme', 2600)], totalWords: 3000, generatedWords: 300 }))
+      .toMatch(/^3 sections · about 3\D?000 words of written text, plus about 300 words in the sections generated from your records \(tables not counted\)$/)
+  })
+  it('reads an older server outline (no generated estimate) as before', () => {
+    expect(outlineWordsLabel({ sections: [s('Introduction', 400)], totalWords: 400 })).toBe('1 section · about 400 words of written text')
   })
 })

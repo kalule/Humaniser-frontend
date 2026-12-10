@@ -19,6 +19,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { TextLevelBadge, TextLevelSummary } from './TextLevel'
 import { StepFooter } from './StepFooter'
 import { hasUnlimitedCredits } from '../../lib/usageMeter'
+import { outlineWordsLabel } from '../../lib/literatureReview'
 
 /** What the server charges for one model-written section (LiteratureReviewStudio:DraftCreditsPerSection). */
 const CREDITS_PER_SECTION = 4
@@ -256,7 +257,7 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
         <div role="status" aria-live="polite" className="sr-only">{announce}</div>
 
         {(!anyWritten || showOutline || editingOutline) ? (
-          <Panel title="Outline" id="lr-outline" description={`${outline.sections.length} sections · about ${outline.totalWords.toLocaleString()} words`}
+          <Panel title="Outline" id="lr-outline" description={outlineWordsLabel(outline)}
             actions={<button type="button" onClick={() => setEditingOutline(v => !v)} className={btn.secondary} aria-expanded={editingOutline}>{editingOutline ? 'Close' : 'Edit outline'}</button>}>
             {editingOutline ? <OutlineEditor reviewId={review.id} outline={outline} onSaved={o => { setOutline(o); setEditingOutline(false); void load() }} />
               : <ol className="list-decimal space-y-0.5 pl-5 text-[13px] text-slate-900">{outline.sections.map(s => <li key={s.code ?? s.title}>{s.title}</li>)}</ol>}

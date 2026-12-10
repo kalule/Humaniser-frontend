@@ -202,7 +202,21 @@ export interface Gap {
 }
 
 export interface OutlineSection { code: string | null; title: string; kind: string; purpose: string | null; themeIds: string[]; targetWords: number }
-export interface Outline { sections: OutlineSection[]; totalWords: number }
+/**
+ * totalWords: the drafted prose the outline asks for (the review's target, shared among the prose sections). generatedWords: the estimate
+ * for the sections written from the review's records (search and selection, evidence by design), tables not counted. Absent from an older
+ * server, whose totalWords counted every section.
+ */
+export interface Outline { sections: OutlineSection[]; totalWords: number; generatedWords?: number }
+
+/** The outline's length as the student will get it (review 398a5e8f, E2): the prose total, then the generated sections' estimate apart. */
+export function outlineWordsLabel(outline: Pick<Outline, 'sections' | 'totalWords' | 'generatedWords'>): string {
+  const n = outline.sections.length
+  const base = `${n} ${n === 1 ? 'section' : 'sections'} · about ${outline.totalWords.toLocaleString()} words of written text`
+  return outline.generatedWords
+    ? `${base}, plus about ${outline.generatedWords.toLocaleString()} words in the sections generated from your records (tables not counted)`
+    : base
+}
 
 export interface Section {
   code: string; title: string; kind: string; sortOrder: number; status: 'NotDrafted' | 'Drafted' | 'Edited' | 'Failed'; failureReason: string | null
