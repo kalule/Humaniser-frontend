@@ -207,6 +207,15 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
     el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
     el?.focus?.({ preventScroll: true })
   }
+  // "Go to section" on the Review step links here with #lr-sec-<code>: once that section is on the page, bring it into view.
+  const sectionCount = sections.length
+  useEffect(() => {
+    const hash = typeof window === 'undefined' ? '' : window.location.hash
+    if (!hash.startsWith('#lr-sec-') || sectionCount === 0) return
+    const code = decodeURIComponent(hash.slice('#lr-sec-'.length))
+    if (document.getElementById(secId(code))) jump(code)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- jump only reads the DOM
+  }, [sectionCount])
 
   if (outline === undefined && !error) return <Panel><Loading /></Panel>
   if (!outline) return <Panel title="Draft" id="lr-draft"><Notice>Build the outline in the Themes step first.</Notice></Panel>

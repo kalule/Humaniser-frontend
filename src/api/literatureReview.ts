@@ -109,10 +109,16 @@ export const literatureReviewApi = {
   issues: (id: string) => client.get<IssueList>(`${base}/${id}/issues`).then(data),
   repair: (id: string, issueId: string) => client.post<ReviewRun>(`${base}/${id}/issues/${issueId}/repair`).then(data),
   dismiss: (id: string, issueId: string, reason: string) => client.post<Issue>(`${base}/${id}/issues/${issueId}/dismiss`, { reason }).then(data),
-  /** The server refuses (409) while anything blocking is open; the client turns that blob body back into a message. */
-  exportFile: async (id: string, format: 'docx' | 'pdf'): Promise<Blob> =>
-    (await client.get<Blob>(`${base}/${id}/export`, { params: { format }, responseType: 'blob' })).data,
-  handOff: (id: string) => client.post<unknown>(`${base}/${id}/handoff/editor`).then(data),
+  /**
+   * The server refuses (409 EXPORT_BLOCKED) while blocking issues are open, unless acknowledgeBlockingIssues is sent: the export is then
+   * recorded and the file marked as a draft. The client turns the refusal's blob body back into JSON (acknowledgeable, blockingIssues).
+   */
+  exportFile: async (id: string, format: 'docx' | 'pdf', acknowledgeBlockingIssues = false): Promise<Blob> =>
+    (await client.get<Blob>(`${base}/${id}/export`, {
+      params: acknowledgeBlockingIssues ? { format, acknowledgeBlockingIssues: true } : { format }, responseType: 'blob',
+    })).data,
+  handOff: (id: string, acknowledgeBlockingIssues = false) =>
+    client.post<unknown>(`${base}/${id}/handoff/editor`, undefined, acknowledgeBlockingIssues ? { params: { acknowledgeBlockingIssues: true } } : undefined).then(data),
 
   // Source gate: counts against the minimum, thin themes, source kinds, landmarks; continue-anyway is recorded on the server.
   sourceCheck: (id: string) => client.get<SourceCheck>(`${base}/${id}/source-check`).then(data),

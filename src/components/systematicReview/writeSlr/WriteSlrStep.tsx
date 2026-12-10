@@ -193,7 +193,7 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
             {exportError && <div className="mt-3"><Notice tone="error" role="alert">{exportError}</Notice></div>}
             {exportIssues && exportIssues.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <span className="text-[13px] text-slate-800">The issues are listed above.</span>
+                <span className="text-[13px] text-slate-800">The issues are listed above. Exporting anyway is recorded, and the file is marked as a draft.</span>
                 <button type="button" className={btn.secondary} disabled={exporting} onClick={() => void exportDocx(true)}>Export anyway</button>
               </div>
             )}
