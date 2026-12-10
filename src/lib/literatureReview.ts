@@ -408,7 +408,10 @@ export function shortCite(source: { authors: string; year: number | null; author
 export function readinessText(r: Readiness): string {
   const blocking = `${r.blockingOpen} blocking issue${r.blockingOpen === 1 ? '' : 's'}`
   if (r.ready && r.blockingOpen > 0) return `Ready to export, with ${blocking} open. Read them before you rely on the text.`
-  if (!r.ready && r.acknowledgeRequired) return `${blocking} open. Fix them, or export anyway: you will be asked to confirm, the export is recorded and the file is marked as a draft.`
+  if (!r.ready && r.acknowledgeRequired) {
+    const open = [r.blockingOpen > 0 ? `${blocking} open` : '', r.notVerified.length ? `${r.notVerified.length} section${r.notVerified.length === 1 ? '' : 's'} changed since the last check` : ''].filter(Boolean).join(', ')
+    return `${open}. Fix them or check again, or export anyway: you will be asked to confirm, the export is recorded and the file is marked as a draft.`
+  }
   if (r.ready) return r.warningsOpen > 0 ? `Ready to export. ${r.warningsOpen} warning${r.warningsOpen === 1 ? '' : 's'} to consider.` : 'Ready to export.'
   const parts: string[] = []
   if (r.notDrafted.length) parts.push(`${r.notDrafted.length} section${r.notDrafted.length === 1 ? '' : 's'} not written`)

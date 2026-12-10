@@ -116,4 +116,9 @@ describe('Step lists come from STEPS (G4)', () => {
     expect(reachedStep('Reviewing')).toBe(STEPS.length - 1)
     expect(reachedStep('Extracting')).toBe(stepIndex('screen'))
   })
+
+  it('B2: names sections changed since the last check in the export confirmation', () => {
+    expect(acknowledgePrompt(0, 1)).toBe('1 section has changed since the last check. Export anyway? This is recorded.')
+    expect(acknowledgePrompt(2, 3)).toBe('2 blocking issues are open and 3 sections have changed since the last check. Export anyway? This is recorded.')
+  })
 })

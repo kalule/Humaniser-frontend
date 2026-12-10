@@ -19,8 +19,11 @@ import { ShareDocumentButton } from '../sharing/ShareDocumentDialog'
 export const ISSUES_SHOWN_PER_CODE = 5
 
 /** The confirmation asked before exporting with blocking issues open (the server records the answer). */
-export function acknowledgePrompt(count: number): string {
-  return `${count} blocking issue${count === 1 ? ' is' : 's are'} open. Export anyway? This is recorded.`
+export function acknowledgePrompt(count: number, unchecked = 0): string {
+  const parts: string[] = []
+  if (count > 0) parts.push(`${count} blocking issue${count === 1 ? ' is' : 's are'} open`)
+  if (unchecked > 0) parts.push(`${unchecked} section${unchecked === 1 ? ' has' : 's have'} changed since the last check`)
+  return `${parts.join(' and ') || 'Checks are open'}. Export anyway? This is recorded.`
 }
 
 /** The server's 409 when blocking issues are open and the request did not acknowledge them ("3 blocking issues are open. ..."). */
@@ -66,8 +69,8 @@ export function ReviewStep({ review, onChanged }: { review: Review; onChanged: (
     setError(null)
     try { await literatureReviewApi.dismiss(review.id, issue.id, reason); load(); onChanged() } catch (e) { setError(errorMessage(e, 'The issue could not be dismissed.')) }
   }
-  const askToAcknowledge = (count: number) => confirm({
-    title: 'Export with open issues?', message: acknowledgePrompt(count), confirmLabel: 'Export anyway', cancelLabel: 'Cancel', tone: 'warning',
+  const askToAcknowledge = (count: number, unchecked = 0) => confirm({
+    title: 'Export with open issues?', message: acknowledgePrompt(count, unchecked), confirmLabel: 'Export anyway', cancelLabel: 'Cancel', tone: 'warning',
   })
   /**
    * Runs an export with the gate: asks first when the check says blocking issues are open, and asks once more if the server finds
@@ -77,7 +80,7 @@ export function ReviewStep({ review, onChanged }: { review: Review; onChanged: (
     const readiness = data?.readiness
     let acknowledge = false
     if (readiness && !readiness.ready && readiness.acknowledgeRequired) {
-      if (!await askToAcknowledge(readiness.blockingOpen)) return null
+      if (!await askToAcknowledge(readiness.blockingOpen, readiness.notVerified.length)) return null
       acknowledge = true
     }
     try { return await call(acknowledge) } catch (e) {
