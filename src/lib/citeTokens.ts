@@ -29,7 +29,7 @@ interface RawCluster { start: number; end: number; narrative: boolean; ids: stri
 
 const TOKEN = /\{\{cite:([^}]+)\}\}/g
 // Between two parenthetical tokens, nothing, white space, ";", "," or "and" means one bracket (the server's rule, LitReviewStyle).
-const GLUE = /^\s*(?:;|,|,?\s*and)?\s*$/i
+const GLUE = /^[ \t]*(?:;|,|,?[ \t]*and)?[ \t]*$/i
 const NUMERIC: ReadonlySet<FormatStyle> = new Set(['ieee', 'vancouver'])
 
 /** The review's stored style ("harvard", "apa7", "APA", "Vancouver") as a bundled CSL style. Unknown styles fall back to Harvard. */

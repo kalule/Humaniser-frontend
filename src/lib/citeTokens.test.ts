@@ -30,6 +30,7 @@ describe('parseCiteClusters', () => {
     expect(parseCiteClusters(`{{cite:${A}}}{{cite:n:${B}}}`).map(c => c.ids)).toEqual([[A], [B]])
     expect(parseCiteClusters(`{{cite:n:${A}}} and {{cite:n:${B}}}`).map(c => c.ids)).toEqual([[A], [B]])
     expect(parseCiteClusters(`stress {{cite:${A}}} and burnout {{cite:${B}}}`).map(c => c.ids)).toEqual([[A], [B]])
+    expect(parseCiteClusters(`end {{cite:${A}}}\n\n{{cite:${B}}} start`).map(c => c.ids)).toEqual([[A], [B]])
   })
 })
 

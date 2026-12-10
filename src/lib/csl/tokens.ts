@@ -3,7 +3,7 @@ import { renderCslDocument, type CslSource } from './render'
 
 // Nothing, white space, ";", "," or "and" between two parenthetical tokens makes one bracket (as citeTokens.ts and the server's
 // EssayCslCompiler do), so "[S1]; [S2]" is "(A, 2020; B, 2021)", never "(A, 2020); (B, 2021)".
-const CLUSTER_GLUE = /^\s*(?:;|,|,?\s*and)?\s*$/i
+const CLUSTER_GLUE = /^[ \t]*(?:;|,|,?[ \t]*and)?[ \t]*$/i
 
 export interface CitationToken { start: number; end: number; sourceIds: string[]; narrative: boolean }
 export function citationTokens(text: string): CitationToken[] {
