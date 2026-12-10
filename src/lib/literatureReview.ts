@@ -223,9 +223,16 @@ export interface SearchStrategy { text: string; queries: string[] }
 export interface Issue {
   id: string; sectionCode: string | null; severity: 'Blocking' | 'Warning'; code: string; message: string; claimText: string | null; sourceIds: string[]
   status: 'Open' | 'Repaired' | 'Dismissed' | 'Stale'; repairAttempts: number; canDismiss: boolean; dismissReason: string | null; createdAt: string
+  /** The outline title of sectionCode; absent from an older server or for a review-wide issue. */
+  sectionTitle?: string | null
 }
-/** issuesShown false (server LiteratureReviewStudio:BlockExportOnIssues off): the Review step hides the readiness line and the issue lists. */
-export interface Readiness { ready: boolean; blockingOpen: number; warningsOpen: number; notDrafted: string[]; notVerified: string[]; issuesShown?: boolean }
+/**
+ * acknowledgeRequired: export and the editor hand-off go ahead only after the student confirms the open blocking issues (the server
+ * records it and marks the file as a draft). Issues are always listed; issuesShown is kept for older servers and no longer hides them.
+ */
+export interface Readiness {
+  ready: boolean; blockingOpen: number; warningsOpen: number; notDrafted: string[]; notVerified: string[]; issuesShown?: boolean; acknowledgeRequired?: boolean
+}
 export interface IssueList { issues: Issue[]; readiness: Readiness }
 
 // ── Steps ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -245,16 +252,15 @@ export function stepIndex(id: string | null | undefined): number {
   return i < 0 ? 0 : i
 }
 
+/** The step each review status belongs to, by step id, so every step number comes from STEPS (G4, review 398a5e8f). */
+const STATUS_STEP: Record<ReviewStatus, StepId> = {
+  Scoping: 'scope', Gathering: 'sources', Screening: 'screen', Extracting: 'screen',
+  Synthesising: 'themes', Outlining: 'themes', Drafting: 'draft', Reviewing: 'review', Ready: 'review',
+}
+
 /** The furthest step the review's status says has been reached (the student may always go back). */
 export function reachedStep(status: ReviewStatus): number {
-  switch (status) {
-    case 'Scoping': return 0
-    case 'Gathering': return 1
-    case 'Screening': case 'Extracting': return 2
-    case 'Synthesising': case 'Outlining': return 3
-    case 'Drafting': return 4
-    case 'Reviewing': case 'Ready': return 5
-  }
+  return stepIndex(STATUS_STEP[status])
 }
 
 /** 1-based workflow step the review has reached, for "Step 3 of 6". */
@@ -400,6 +406,9 @@ export function shortCite(source: { authors: string; year: number | null; author
 
 /** One sentence for the export gate. */
 export function readinessText(r: Readiness): string {
+  const blocking = `${r.blockingOpen} blocking issue${r.blockingOpen === 1 ? '' : 's'}`
+  if (r.ready && r.blockingOpen > 0) return `Ready to export, with ${blocking} open. Read them before you rely on the text.`
+  if (!r.ready && r.acknowledgeRequired) return `${blocking} open. Fix them, or export anyway: you will be asked to confirm, the export is recorded and the file is marked as a draft.`
   if (r.ready) return r.warningsOpen > 0 ? `Ready to export. ${r.warningsOpen} warning${r.warningsOpen === 1 ? '' : 's'} to consider.` : 'Ready to export.'
   const parts: string[] = []
   if (r.notDrafted.length) parts.push(`${r.notDrafted.length} section${r.notDrafted.length === 1 ? '' : 's'} not written`)
