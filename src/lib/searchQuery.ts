@@ -110,15 +110,13 @@ export function databaseNote(source: string, query: string): string {
   const scoped = isScopedBoolean(query)
   switch (source) {
     case 'PubMed':
-      return 'Searched as written, with PubMed adding its own subject (MeSH) mappings. Only records from 2010 onward are returned.'
+      return "Searched as written, with PubMed adding its own subject (MeSH) mappings, within the protocol's years."
     case 'OpenAlex':
-      return scoped
-        ? 'Searched as written; truncation (*) is dropped because OpenAlex already matches word endings. Only records from 2010 onward are returned.'
-        : 'Not in concept form, so OpenAlex keeps only its longest words and requires all of them. Use two or more concepts to search it as written.'
+      return "Searched in titles and abstracts as written, within the protocol's years. Truncation (*) is kept."
     case 'Scopus':
       return scoped ? 'Searched as written.' : 'Not in concept form; unquoted multi-word terms are read as "either word".'
     case 'Semantic Scholar':
-      return 'Ignores AND and OR: it ranks papers by how well they match the words, and returns the top matches.'
+      return "Searched in titles and abstracts with AND, OR and NOT, within the protocol's years. When more match than the limit, the most-cited are kept: this kind of search has no relevance order."
     case 'arXiv':
       return 'Searches preprint titles and abstracts. Preprints are not peer reviewed.'
     case 'ClinicalTrials.gov':

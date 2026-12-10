@@ -53,10 +53,12 @@ describe('validateQuery', () => {
 
 describe('database notes and volume', () => {
   it('says plainly how each database reads the search', () => {
-    expect(databaseNote('Semantic Scholar', generated)).toMatch(/Ignores AND and OR/)
-    expect(databaseNote('OpenAlex', generated)).toMatch(/Searched as written/)
-    expect(databaseNote('OpenAlex', 'mobile learning students')).toMatch(/Not in concept form/)
-    expect(databaseNote('PubMed', generated)).toMatch(/2010 onward/)
+    // A4/A5: what the fetch does since 2026-12-10, with the protocol's years rather than a 2010 floor.
+    expect(databaseNote('Semantic Scholar', generated)).toMatch(/titles and abstracts with AND, OR and NOT/)
+    expect(databaseNote('OpenAlex', generated)).toMatch(/titles and abstracts as written/)
+    expect(databaseNote('OpenAlex', 'mobile learning students')).toMatch(/titles and abstracts as written/)
+    expect(databaseNote('PubMed', generated)).toMatch(/protocol's years/)
+    for (const db of ['PubMed', 'OpenAlex', 'Semantic Scholar']) expect(databaseNote(db, generated)).not.toMatch(/2010/)
   })
   it('estimates the most records a fetch can bring in', () => {
     expect(volumeEstimate(3, 3)).toEqual({ searches: 3, databases: 3, maxRecords: 1350 })

@@ -124,7 +124,7 @@ describe('search card', () => {
     expect(within(card).getByText('Needs fixing')).toBeTruthy()
     fireEvent.click(within(card).getByRole('button', { name: /Search 1/, expanded: false }))
     expect(within(card).getByText('The brackets do not match.')).toBeTruthy()
-    expect(within(card).getByText(/Ignores AND and OR/)).toBeTruthy()
+    expect(within(card).getByText(/titles and abstracts with AND, OR and NOT/)).toBeTruthy()
     expect(within(card).queryByText(/PubMed/)).toBeNull()
   })
 

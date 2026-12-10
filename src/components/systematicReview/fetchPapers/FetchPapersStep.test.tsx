@@ -112,16 +112,20 @@ describe('last fetch report', () => {
       totalFetched: 152,
       lastRun: [
         { searchStringId: 's1', queryText: 'q', source: 'OpenAlex', hitsReturned: 150, recordsAdded: 150, cap: 150, wasCapped: true, failed: false, error: null, ranAt: '2026-11-29T10:00:00Z' },
-        { searchStringId: 's1', queryText: 'q', source: 'Semantic Scholar', hitsReturned: 0, recordsAdded: 0, cap: 100, wasCapped: false, failed: true, error: 'Semantic Scholar rate-limited the search (HTTP 429).', ranAt: '2026-11-29T10:00:01Z' },
+        { searchStringId: 's1', queryText: 'q', source: 'Semantic Scholar', hitsReturned: 0, recordsAdded: 0, cap: 150, wasCapped: false, failed: true, error: 'Semantic Scholar was busy and did not answer. Fetch again to retry.', ranAt: '2026-11-29T10:00:01Z' },
         { searchStringId: 's2', queryText: 'q2', source: 'OpenAlex', hitsReturned: 4, recordsAdded: 2, cap: 150, wasCapped: false, failed: false, error: null, ranAt: '2026-11-29T10:00:02Z' },
+        { searchStringId: 's2', queryText: 'q2', source: 'PubMed', hitsReturned: 0, recordsAdded: 0, cap: 150, wasCapped: false, failed: false, error: null, ranAt: '2026-11-29T10:00:03Z' },
       ],
     }))
     setup(base({ paperCount: 152 }))
     const report = await screen.findByRole('region', { name: 'Last fetch' })
     expect(within(report).getByText(/154 records found, 152 new to this review/)).toBeTruthy()
     expect(within(report).getByText(/Capped/).closest('td')!.textContent).toMatch(/at 150 records; the database had more/)
-    expect(within(report).getByText(/HTTP 429/).textContent).toMatch(/Fetching again retries it/)
-    expect(within(report).getByText('Complete')).toBeTruthy()
+    expect(within(report).getByText(/was busy and did not answer/).closest('td')!.textContent).toMatch(/^Failed\. Semantic Scholar was busy/)
+    // A4: a search that found nothing says so; "Complete" is kept for nothing.
+    expect(within(report).getByText('All 4 retrieved')).toBeTruthy()
+    expect(within(report).getByText('No matches')).toBeTruthy()
+    expect(within(report).queryByText('Complete')).toBeNull()
   })
 })
 

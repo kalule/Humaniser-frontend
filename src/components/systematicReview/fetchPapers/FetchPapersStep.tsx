@@ -74,10 +74,12 @@ function RunReport({ detail, rows }: { detail: SystematicReviewDetail; rows: Sea
                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-900">{r.failed ? '—' : r.recordsAdded.toLocaleString()}</td>
                 <td className="py-1.5">
                   {r.failed
-                    ? <span className="text-red-800"><span className="font-medium">Failed.</span> {r.error ?? 'No reason given.'} Fetching again retries it.</span>
+                    ? <span className="text-red-800"><span className="font-medium">Failed.</span> {r.error ?? 'No reason given. Fetch again to retry.'}</span>
                     : r.wasCapped
                       ? <span className="text-amber-text"><span className="font-medium">Capped</span> at {r.cap} records; the database had more. Narrow or split this search to see the rest.</span>
-                      : <span className="text-slate-800">Complete</span>}
+                      : r.hitsReturned === 0
+                        ? <span className="text-slate-800">No matches</span>
+                        : <span className="text-slate-800">All {r.hitsReturned.toLocaleString()} retrieved</span>}
                 </td>
               </tr>
             ))}
