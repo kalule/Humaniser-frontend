@@ -88,9 +88,12 @@ export interface PrismaBoxRecords {
   boxId:   string
   line:    string | null
   label:   string
-  /** Always equals the box (or line) count. */
+  /** The records listed. total + notStored always equals the box (or line) count. */
   total:   number
   records: PrismaBoxRecord[]
+  /** Records the box counts that have no stored row: a database returned them again and they were skipped at fetch. */
+  notStored?:     number
+  notStoredNote?: string | null
 }
 
 export interface PrismaSnapshotSummary {

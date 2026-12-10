@@ -61,7 +61,7 @@ export default function PrismaRecordsDrawer({ reviewId, box, line, onClose }: {
           <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">Records behind this number</p>
           <h4 id="prisma-drawer-title" className="text-[15px] font-bold text-slate-900">
             {data?.label ?? box.label}
-            {data && <span className="ml-1.5 font-semibold text-slate-600">({formatCount(data.total)})</span>}
+            {data && <span className="ml-1.5 font-semibold text-slate-600">({formatCount(data.total + (data.notStored ?? 0))})</span>}
           </h4>
         </div>
         <button ref={closeRef} onClick={onClose} aria-label="Close records list" className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
@@ -102,6 +102,9 @@ export default function PrismaRecordsDrawer({ reviewId, box, line, onClose }: {
             className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-2 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-100"
           />
         </label>
+        {data?.notStoredNote && (data.notStored ?? 0) > 0 && (
+          <p className="mt-1.5 rounded-md bg-slate-50 px-2.5 py-1.5 text-[11.5px] text-slate-600">{data.notStoredNote}</p>
+        )}
         {data && query && (
           <p className="mt-1.5 text-[11px] text-slate-500" aria-live="polite">
             {formatCount(shown.length)} of {formatCount(data.total)} match
@@ -118,7 +121,7 @@ export default function PrismaRecordsDrawer({ reviewId, box, line, onClose }: {
         ) : !data ? (
           <div className="flex justify-center py-10"><Loader2 size={20} className="animate-spin text-slate-400" aria-label="Loading records" /></div>
         ) : data.total === 0 ? (
-          <p className="py-8 text-center text-[12px] text-slate-500">No records (n = 0).</p>
+          <p className="py-8 text-center text-[12px] text-slate-500">{(data.notStored ?? 0) > 0 ? 'No stored records to list.' : 'No records (n = 0).'}</p>
         ) : (
           <ol className="divide-y divide-slate-100">
             {shown.map(r => (

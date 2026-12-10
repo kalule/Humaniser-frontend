@@ -91,6 +91,19 @@ describe('PrismaView', () => {
     expect(api.boxRecords).toHaveBeenCalledWith('r1', 'reportsExcluded', null)
   })
 
+  it('B1: a box that counts records skipped at fetch shows the full count and says they are not stored', async () => {
+    api.boxRecords.mockImplementation(async (_: string, boxId: string) => ({
+      ...records(boxId, 8), notStored: 4,
+      notStoredNote: '4 record(s) counted here were returned again by a database that had already given them, so they were skipped at fetch and are not stored separately.',
+    }))
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: /^Reports excluded: 8/ }))
+    const drawer = await screen.findByRole('dialog', { name: /Reports excluded/ })
+    await waitFor(() => expect(within(drawer).getAllByRole('listitem')).toHaveLength(8))
+    expect(within(drawer).getByText('(12)')).toBeTruthy()
+    expect(within(drawer).getByText(/not stored separately/)).toBeTruthy()
+  })
+
   it('opens a box from the keyboard', async () => {
     renderView()
     const box = await screen.findByRole('button', { name: /^Records excluded: 69/ })
