@@ -17,6 +17,8 @@ export function useDiscoverySearch(review: Review, onStatus: (s: DiscoveryStatus
   const [config, setConfig] = useState<DiscoveryConfig | null>(null)
   const [queries, setQueries] = useState<LiteratureSearchQuery[]>([])
   const [selected, setSelected] = useState<string[]>([])
+  // The candidate cap the search uses: the level default from the server, or what the student set under Advanced (F4).
+  const [cap, setCap] = useState<number | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -53,6 +55,7 @@ export function useDiscoverySearch(review: Review, onStatus: (s: DiscoveryStatus
   useEffect(() => {
     researchApi.getDiscoveryConfig(projectId).then(c => {
       setConfig(c)
+      setCap(c.candidateCap)
       // Everything the server recommends or the student picked before is on; at least one stays selected.
       const on = c.databases.filter(d => d.enabled && d.available).map(d => d.id)
       setSelected(on.length > 0 ? on : c.databases.filter(d => d.available && d.recommended).map(d => d.id))
@@ -107,14 +110,13 @@ export function useDiscoverySearch(review: Review, onStatus: (s: DiscoveryStatus
         existing = await researchApi.generateDiscoveryQueries(projectId)
       }
       // Only the databases the student left selected are searched. Saved after planning so the plan's dimensions are not overwritten.
+      // Always saved (F1, review 398a5e8f): saving only when the ticks differed from the server's defaults left nothing stored, and the
+      // search then fell back to databases the student had unticked.
       const cfg = await researchApi.getDiscoveryConfig(projectId)
-      const stored = cfg.databases.filter(d => d.enabled && d.available).map(d => d.id)
-      if (selected.length !== stored.length || selected.some(id => !stored.includes(id))) {
-        setBusy('Saving your database choice')
-        await researchApi.updateDiscoveryConfig(projectId, {
-          strategy: cfg.strategy, candidateCap: cfg.candidateCap, selectedDatabases: selected, topicScope: cfg.topicScope, dimensions: cfg.dimensions,
-        })
-      }
+      setBusy('Saving your database choice')
+      await researchApi.updateDiscoveryConfig(projectId, {
+        strategy: cfg.strategy, candidateCap: cap ?? cfg.candidateCap, selectedDatabases: selected, topicScope: cfg.topicScope, dimensions: cfg.dimensions,
+      })
       setBusy('Starting the search')
       await researchApi.startDiscovery(projectId)
       setAnnouncement('Search started.')
@@ -154,7 +156,7 @@ export function useDiscoverySearch(review: Review, onStatus: (s: DiscoveryStatus
 
   const databases: DiscoveryDatabase[] = (config?.databases ?? []).filter(d => d.available)
   return {
-    status, coverage, providers, queries, config, databases, selected, toggle, busy, error, loaded, announcement,
+    status, coverage, providers, queries, config, databases, selected, toggle, cap, setCap, busy, error, loaded, announcement,
     phase, running, progress, toScreen: candidatesToScreen(status),
     start, retryFailed, stop, refresh,
   }

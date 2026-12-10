@@ -112,6 +112,8 @@ export interface MatrixRun {
   createdAt: string
   startedAt: string | null
   completedAt: string | null
+  /** Credits the run committed (G3). Absent from an older server. */
+  creditsCharged?: number
 }
 
 export interface Passage { text: string; basis: 'FullText' | 'Abstract' | 'Title' | string; locator: string | null }

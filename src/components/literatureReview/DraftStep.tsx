@@ -103,7 +103,10 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
   const running = isRunActive(run)
   // Show each section as it is written: without this, every section read "Not written" until the whole run (and its check) ended.
   const progress = running ? `${run?.stage ?? ''}|${run?.done ?? 0}` : null
-  useEffect(() => { if (progress) { void load(); setAnnounce(run?.stage ? `Drafting: ${run.stage}` : 'Drafting') } }, [progress, load, run?.stage])
+  // Only the sections change while drafting runs (G2, review 398a5e8f): reload just them on each progress step; the outline, sources and themes
+  // are reloaded once, when the run ends (above).
+  const loadSections = useCallback(() => { literatureReviewApi.sections(review.id).then(setSections).catch(() => undefined) }, [review.id])
+  useEffect(() => { if (progress) { loadSections(); setAnnounce(run?.stage ? `Drafting: ${run.stage}` : 'Drafting') } }, [progress, loadSections, run?.stage])
 
   const start = async (fn: () => Promise<Awaited<ReturnType<typeof literatureReviewApi.draftAll>>>): Promise<boolean> => {
     setBusy(true)

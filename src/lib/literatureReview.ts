@@ -127,7 +127,9 @@ export interface Coverage {
   yearFrom: number | null; yearTo: number | null
 }
 
-export interface MatrixRunInfo { id: string; status: string; studiesTotal: number; studiesDone: number; studiesSkipped: number; studiesFailed: number; message: string | null; creditsPerStudy: number }
+export interface MatrixRunInfo { id: string; status: string; studiesTotal: number; studiesDone: number; studiesSkipped: number; studiesFailed: number; message: string | null; creditsPerStudy: number
+  /** Credits the run committed (G3, review 398a5e8f). Absent from an older server. */
+  creditsCharged?: number }
 
 export interface Extraction {
   matrixId: string | null; matrixAvailable: boolean; poolSize: number; inMatrix: number; extracted: number; notLinked: number

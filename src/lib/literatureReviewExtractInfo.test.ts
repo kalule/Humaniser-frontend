@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { batchLimit, countsInfo, creditNote, relevanceGate, rereadOffer, sourceQuality } from './literatureReviewExtractInfo'
-import type { MatrixStudy } from './literatureMatrix'
+import { batchLimit, chargeable, chargedLine, countsInfo, creditNote, keepMatrix, relevanceGate, rereadOffer, sourceQuality, withChargeable } from './literatureReviewExtractInfo'
+import type { Matrix, MatrixStudy } from './literatureMatrix'
 
 describe('creditNote', () => {
   it('says what a source costs, what this run can cost at most, and what is left', () => {
@@ -114,5 +114,45 @@ describe('rereadOffer', () => {
     expect(o.later).toBe(1)
     expect(o.credits).toBe(6)
     expect(rereadOffer(e(['a'], { studiesLeftToday: 0 }))!.blocked).toBe(true)
+  })
+})
+
+// G2/G3 (review 398a5e8f)
+
+describe('chargeable', () => {
+  const row = (id: string, material: MatrixStudy['material'], state: MatrixStudy['extractionState'] = 'NotExtracted') => ({ id, material, extractionState: state }) as MatrixStudy
+  const rows = [row('a', 'Abstract'), row('b', 'Metadata'), row('c', 'FullText'), row('d', 'Abstract', 'Extracted'), row('e', 'Abstract')]
+  it('counts the rows a run will send, with details-only rows free and extracted or hidden rows left out', () => {
+    expect(chargeable(rows, null, 10, new Set(['e']))).toEqual({ charged: 2, free: 1 })
+    expect(chargeable(rows, ['b', 'e'], 10, new Set())).toEqual({ charged: 1, free: 1 })
+    expect(chargeable(rows, null, 2, new Set())).toEqual({ charged: 1, free: 1 })   // the run takes only its batch
+    expect(chargeable(null, null, 2, new Set())).toBeNull()
+  })
+  it('re-prices the plan label from the chargeable rows', () => {
+    const p = withChargeable({ label: 'Extract 3 sources · up to 9 credits', credits: 9 } as never, 2, 3)
+    expect(p.label).toBe('Extract 3 sources · up to 6 credits')
+    expect(p.credits).toBe(6)
+  })
+})
+
+describe('chargedLine', () => {
+  it('says what the finished run charged, and nothing while it runs or when the server did not say', () => {
+    expect(chargedLine({ status: 'Completed', creditsCharged: 9 }, false)).toBe(' 9 credits charged.')
+    expect(chargedLine({ status: 'Completed', creditsCharged: 0 }, false)).toBe(' Nothing was charged.')
+    expect(chargedLine({ status: 'Running', creditsCharged: 3 }, true)).toBe('')
+    expect(chargedLine({ status: 'Completed' }, false)).toBe('')
+  })
+})
+
+describe('keepMatrix', () => {
+  const m = (name: string, columns: unknown[] = [{ id: 'c1' }]) => ({ id: 'm1', name, columns }) as unknown as Matrix
+  it('keeps the same object when nothing changed, and the same columns when only other fields changed', () => {
+    const a = m('A')
+    expect(keepMatrix(a, m('A'))).toBe(a)
+    const b = keepMatrix(a, m('B'))
+    expect(b.name).toBe('B')
+    expect(b.columns).toBe(a.columns)
+    const c = m('A', [{ id: 'c2' }])
+    expect(keepMatrix(a, c)).toBe(c)
   })
 })
