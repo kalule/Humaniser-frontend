@@ -63,12 +63,25 @@ describe('chips', () => {
 })
 
 describe('coverage', () => {
-  it('counts the sources used by at least one theme and lists the rest', () => {
-    const themes = [theme('1', { sources: [src('a'), src('b')] }), theme('2', { sources: [src('b'), src('c')] })]
-    const c = coverage(themes, ['a', 'b', 'c', 'd', 'e'].map(poolSource))
-    expect(c.used).toBe(3)
+  const ok = (id: string) => ({ id: `p-${id}`, kind: 'Finding', text: 't', sourceIds: [id], evidence: [{ source: id, field: 'findings', quote: 'q' }], verified: true, failureReason: null })
+  const bad = (id: string, why: string) => ({ ...ok(id), verified: false, evidence: [], failureReason: why })
+
+  it('counts only sources with a checked point in a checked theme, and lists the rest with a reason', () => {
+    const themes = [
+      theme('1', { sources: [src('a'), src('b')], points: [ok('a'), bad('b', 'A quote is not word for word.')] }),
+      theme('2', { sources: [src('c')], verificationState: 'Failed', points: [ok('c')] }),
+    ]
+    const gaps = [{ gapType: 'Unplaced', sourceIds: ['d'], justification: 'its only result is a protocol aim' }, { gapType: 'Insufficient', sourceIds: ['e'], justification: 'x' }]
+    const c = coverage(themes, ['a', 'b', 'c', 'd', 'e'].map(poolSource), gaps)
+    expect(c.used).toBe(1)
     expect(c.total).toBe(5)
-    expect(c.unused.map(s => s.id)).toEqual(['d', 'e'])
+    expect(c.unused.map(s => s.id)).toEqual(['b', 'c', 'd', 'e'])
+    expect(c.reasons).toEqual({
+      b: 'No point from it passed the checks: A quote is not word for word.',
+      c: 'No point from it passed the checks: its theme did not pass its checks',
+      d: 'Not placed in a theme: its only result is a protocol aim',
+      e: 'In no theme. A source that has not been extracted cannot be used until it is.',
+    })
   })
 })
 
