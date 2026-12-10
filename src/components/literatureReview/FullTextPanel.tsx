@@ -54,7 +54,16 @@ export function FullTextPanel({ rows, onRowsChange, hiddenIds, uploadAllowed, up
         try {
           const res = await literatureMatrixApi.findFullText(study.id)
           if (res.found) { t.found++; replace(res.study) } else t.notFound++
-        } catch { t.failed++ }
+        } catch (e) {
+          // The server's lookup limit: stop asking, and leave this one (and those still in flight) unchecked rather than failed.
+          if ((e as { response?: { status?: number } })?.response?.status === 429) {
+            t.limited = true
+            stop.current = true
+            setTally({ ...t })
+            return
+          }
+          t.failed++
+        }
         t.done++
         setTally({ ...t })
       }

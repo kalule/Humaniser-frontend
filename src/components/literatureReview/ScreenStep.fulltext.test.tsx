@@ -67,6 +67,17 @@ describe('full text on the Extract sub-step', () => {
     expect(await screen.findByText('0 free copies found, 1 had none, 1 could not be checked. Upload the PDF for any that matter.')).toBeTruthy()
   })
 
+  it('stops at the server lookup limit and says the rest were not checked, rather than failed', async () => {
+    matrixApi.findFullText.mockImplementation(async (id: string) => {
+      if (id === '1') return { study: study('1', 'FullText'), found: true }
+      throw Object.assign(new Error('Too many requests'), { response: { status: 429 } })
+    })
+    open()
+    fireEvent.click(await within(await panel()).findByRole('button', { name: 'Look up free full text for 2' }))
+    expect(await screen.findByText(/1 free copy found\. The lookup limit was reached, so 1 was not checked\./)).toBeTruthy()
+    expect(screen.queryByText(/could not be checked/)).toBeNull()
+  })
+
   it('uploads a PDF for one source and marks it done', async () => {
     matrixApi.attachFullText.mockResolvedValue(study('3', 'FullText', null))
     open()
