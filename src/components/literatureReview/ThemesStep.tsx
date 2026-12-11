@@ -4,7 +4,7 @@ import { literatureReviewApi } from '../../api/literatureReview'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { errorMessage, isRunActive, type Evidence, type Gap, type Outline, type PoolSource, type Review, type SynthesisPoint, type Theme } from '../../lib/literatureReview'
 import {
-  applyOverlay, countLine, EMPTY_OVERLAY, moveItem, plural, runStage, themesFooter, type Overlay,
+  applyOverlay, countLine, EMPTY_OVERLAY, moveItem, plural, runStage, themesFooter, UNPLACED_GAP_TYPE, type Overlay,
 } from '../../lib/literatureReviewThemes'
 import { Chip, Loading, Notice, Panel, RunBanner } from './ui'
 import { btn } from './styles'
@@ -218,7 +218,7 @@ export function ThemesStep({ review, onChanged, onNext, onBack }: { review: Revi
               {error ? <Notice tone="error">{error} {themes === null ? <button type="button" onClick={() => { setError(null); void load() }} className={btn.link}>Try again</button> : null}</Notice> : null}
               {list.length > 0 ? <p className="text-[13px] font-medium text-slate-900" data-testid="themes-count-line">{countLine(list)}</p> : null}
               {list.length > 0 ? <HowChecked /> : null}
-              {list.length > 0 ? <CoverageLine themes={list} pool={pool} extracted={check?.extracted ?? extracted} busy={busy || running} onAdd={addToTheme} onNewTheme={newTheme} /> : null}
+              {list.length > 0 ? <CoverageLine themes={list} pool={pool} gaps={gaps} extracted={check?.extracted ?? extracted} busy={busy || running} onAdd={addToTheme} onNewTheme={newTheme} /> : null}
               {list.length === 0 && !running && themes ? (
                 <div className="space-y-2">
                   <p className="text-[14px] text-slate-800">No themes yet. Themes are found from the evidence extracted in the previous step.</p>
@@ -251,7 +251,7 @@ export function ThemesStep({ review, onChanged, onNext, onBack }: { review: Revi
 
         <aside className="space-y-3" aria-label="Gaps and outline">
           <SourceCheckPanel reviewId={review.id} check={check} />
-          <GapsCard reviewId={review.id} gaps={gaps} onChanged={() => void load()} />
+          <GapsCard reviewId={review.id} gaps={gaps.filter(g => g.gapType !== UNPLACED_GAP_TYPE)} onChanged={() => void load()} />
           <Panel title="Outline" id="lr-outline-preview" description="Built from the themes in the outline. You edit it in the next step.">
             {outline ? (
               <>

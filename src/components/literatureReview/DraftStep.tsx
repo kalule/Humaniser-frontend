@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Circle, CircleSlash, History, Pencil, PenLine, RefreshCw, Trash2 } from 'lucide-react'
 import { literatureReviewApi } from '../../api/literatureReview'
 import {
-  errorMessage, fromEditable, gateRefusal, isRunActive, shortCite, toEditable,
+  errorMessage, fromEditable, gateRefusal, isRunActive, outlineWordsLabel, shortCite, toEditable,
   type Outline, type OutlineSection, type PoolSource, type Review, type SearchStrategy, type Section, type SectionVersion, type Theme,
 } from '../../lib/literatureReview'
 import {
@@ -275,7 +275,7 @@ export function DraftStep({ review, onChanged, onNext, onBack, onAddEvidence }: 
         <div role="status" aria-live="polite" className="sr-only">{announce}</div>
 
         {(!anyWritten || showOutline || editingOutline) ? (
-          <Panel title="Outline" id="lr-outline" description={`${outline.sections.length} sections · about ${outline.totalWords.toLocaleString()} words`}
+          <Panel title="Outline" id="lr-outline" description={outlineWordsLabel(outline)}
             actions={<button type="button" onClick={() => setEditingOutline(v => !v)} className={btn.secondary} aria-expanded={editingOutline}>{editingOutline ? 'Close' : 'Edit outline'}</button>}>
             {editingOutline ? <OutlineEditor reviewId={review.id} outline={outline} onSaved={o => { setOutline(o); setEditingOutline(false); void load() }} />
               : <ol className="list-decimal space-y-0.5 pl-5 text-[13px] text-slate-900">{outline.sections.map(s => <li key={s.code ?? s.title}>{s.title}</li>)}</ol>}

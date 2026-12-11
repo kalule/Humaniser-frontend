@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import type { PoolSource, ReviewRun, Theme } from '../../lib/literatureReview'
+import type { Gap, PoolSource, ReviewRun, Theme } from '../../lib/literatureReview'
 import { chipLabel, coverage, elapsedText, plural, RUN_STAGES, runStage } from '../../lib/literatureReviewThemes'
 import { btn } from './styles'
 
@@ -71,26 +71,27 @@ export function HowChecked() {
  * How much of the review the themes use: sources that appear in at least one theme, against the sources of the review. Opens to list
  * the ones that do not, each with a way to add it to a theme or start a new one.
  */
-export function CoverageLine({ themes, pool, extracted, busy, onAdd, onNewTheme }: {
-  themes: Theme[]; pool: PoolSource[]; extracted: number | null; busy: boolean
+export function CoverageLine({ themes, pool, gaps = [], extracted, busy, onAdd, onNewTheme }: {
+  themes: Theme[]; pool: PoolSource[]; gaps?: Gap[]; extracted: number | null; busy: boolean
   onAdd: (literatureId: string, themeId: string) => void; onNewTheme: (literatureId: string) => void
 }) {
-  const c = coverage(themes, pool)
+  const c = coverage(themes, pool, gaps)
   if (c.total === 0) return null
   return (
     <details className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-900" data-testid="themes-coverage">
       <summary className="cursor-pointer font-medium outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
-        {c.used} of {plural(c.total, 'source')} in your review {c.used === 1 ? 'appears' : 'appear'} in a theme
+        {c.used} of {plural(c.total, 'source')} in your review {c.used === 1 ? 'has' : 'have'} checked evidence in a theme
         {extracted !== null ? <span className="font-normal text-slate-700"> · {extracted} extracted</span> : null}
         {c.unused.length > 0 ? <span className="font-normal text-slate-700"> · {c.unused.length} not used</span> : null}
       </summary>
-      {c.unused.length === 0 ? <p className="mt-2 text-slate-800">Every source is in at least one theme.</p> : (
+      {c.unused.length === 0 ? <p className="mt-2 text-slate-800">Every source has checked evidence in at least one theme.</p> : (
         <>
-          <p className="mt-2 text-slate-800">These sources are in no theme. Sources that have not been extracted cannot be used until they are.</p>
+          <p className="mt-2 text-slate-800">The draft can only use sources with checked evidence. These have none yet, and the reason is given for each.</p>
           <ul className="mt-2 max-h-72 space-y-1.5 overflow-auto">
             {c.unused.map(s => (
               <li key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2">
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="font-medium">{chipLabel({ authors: s.authors, year: s.year })}</span> · {s.title}</span>
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="font-medium">{chipLabel({ authors: s.authors, year: s.year })}</span> · {s.title}
+                  {c.reasons[s.id] ? <span className="mt-0.5 block text-[12px] text-slate-700" data-testid="coverage-reason">{c.reasons[s.id]}</span> : null}</span>
                 <label className="sr-only" htmlFor={`lr-add-${s.id}`}>Add {s.title} to a theme</label>
                 <select id={`lr-add-${s.id}`} disabled={busy || themes.length === 0} value="" onChange={e => e.target.value && onAdd(s.id, e.target.value)}
                   className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[13px] text-slate-900">

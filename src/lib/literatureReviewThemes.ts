@@ -1,4 +1,4 @@
-import type { PoolSource, ReviewRun, SynthesisPoint, Theme, ThemeSource } from './literatureReview'
+import type { Gap, PoolSource, ReviewRun, SynthesisPoint, Theme, ThemeSource } from './literatureReview'
 
 // Pure rules of the Themes step (Step 4): what a theme's checks add up to, the wording around them, coverage of the sources, the stages of
 // the run, and what the shared footer says and whether its button is enabled. Kept out of the components so they can be tested directly.
@@ -63,6 +63,7 @@ export function quoteLocation(field: string): string {
 export const POINT_KIND_LABELS: Record<string, string> = {
   Agreement: 'Agreement', Contradiction: 'Contradiction', MethodDifference: 'Methods differ', TheoryDifference: 'Theories differ',
   Limitation: 'Limitation', UnderexploredContext: 'Under-studied context', Trend: 'Change over time',
+  Finding: 'Finding (one source)',
 }
 
 /** Points of one kind written back to back, so the card can show the kind's label once. */
@@ -78,13 +79,50 @@ export function groupAdjacent(points: SynthesisPoint[]): { kind: string; points:
 
 // ── Coverage ────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface Coverage { used: number; total: number; unused: PoolSource[] }
+export interface Coverage {
+  /** Sources with checked evidence: quoted by a point that passed its checks, in a theme that passed its checks (what drafting can use). */
+  used: number
+  total: number
+  /** The rest, each with why it is not used: not placed by the theme synthesis (its stated reason), no point passed, or in no theme. */
+  unused: PoolSource[]
+  reasons: Record<string, string>
+}
 
-/** Sources of the review that appear in at least one theme, and the ones that do not. */
-export function coverage(themes: Pick<Theme, 'sources'>[], pool: PoolSource[]): Coverage {
-  const inThemes = new Set(themes.flatMap(t => t.sources.map(s => s.literatureId)))
-  const unused = pool.filter(p => !inThemes.has(p.id))
-  return { used: pool.length - unused.length, total: pool.length, unused }
+/** The gap type the server stores an unplaced source under (one per source, with the reason as its justification). */
+export const UNPLACED_GAP_TYPE = 'Unplaced'
+
+/**
+ * Sources of the review that drafting can use and the ones it cannot, with the reason for each (review 398a5e8f, D1): the old count took
+ * "in a theme" as used, so a source whose every point failed its checks showed as used and was never cited.
+ */
+export function coverage(themes: Pick<Theme, 'sources' | 'points' | 'verificationState'>[], pool: PoolSource[], gaps: Pick<Gap, 'gapType' | 'sourceIds' | 'justification'>[] = []): Coverage {
+  const withEvidence = new Set<string>()
+  const inThemes = new Set<string>()
+  const failed = new Map<string, string>()
+  for (const t of themes) {
+    for (const s of t.sources) inThemes.add(s.literatureId)
+    for (const p of t.points ?? []) {
+      const ids = [...p.sourceIds, ...p.evidence.map(e => e.source)]
+      for (const id of ids) {
+        inThemes.add(id)
+        if (p.verified && t.verificationState === 'Verified') withEvidence.add(id)
+        else if (!failed.has(id)) failed.set(id, p.verified ? (t.verificationState === 'Verified' ? '' : 'its theme did not pass its checks') : (p.failureReason ?? ''))
+      }
+    }
+  }
+  const unplaced = new Map<string, string>()
+  for (const g of gaps) if (g.gapType === UNPLACED_GAP_TYPE) for (const id of g.sourceIds) unplaced.set(id, g.justification ?? '')
+  const unused = pool.filter(p => !withEvidence.has(p.id))
+  const reasons: Record<string, string> = {}
+  for (const s of unused) {
+    const why = unplaced.get(s.id)
+    reasons[s.id] = why !== undefined
+      ? `Not placed in a theme${why ? `: ${why}` : ''}`
+      : failed.has(s.id) ? `No point from it passed the checks${failed.get(s.id) ? `: ${failed.get(s.id)}` : ''}`
+      : inThemes.has(s.id) ? 'In a theme, but no checked point quotes it'
+      : 'In no theme. A source that has not been extracted cannot be used until it is.'
+  }
+  return { used: pool.length - unused.length, total: pool.length, unused, reasons }
 }
 
 // ── The run ─────────────────────────────────────────────────────────────────────────────────────────────

@@ -205,16 +205,40 @@ describe('card controls', () => {
 })
 
 describe('coverage', () => {
-  it('counts the sources used by a theme and lists the unused ones with actions', async () => {
-    themes = [theme('A', { sources: [src('a'), src('b')] }), theme('B', { sources: [src('b'), src('c')] })]
+  it('counts the sources with checked evidence and lists the others with actions', async () => {
+    themes = [
+      theme('A', { sources: [src('a'), src('b')], points: [pt('A-1', true, { sourceIds: ['a', 'b'], evidence: [...quote('a'), ...quote('b')] })] }),
+      theme('B', { sources: [src('b'), src('c')], points: [pt('B-1', true, { sourceIds: ['c'], evidence: quote('c') })] }),
+    ]
     await mount()
     const cov = screen.getByTestId('themes-coverage')
-    expect(within(cov).getByText(/3 of 4 sources in your review appear in a theme/)).toBeTruthy()
+    expect(within(cov).getByText(/3 of 4 sources in your review have checked evidence in a theme/)).toBeTruthy()
     expect(within(cov).getByText(/1 not used/)).toBeTruthy()
     expect(within(cov).getAllByText(/Paper d/).length).toBeGreaterThan(0)
     fireEvent.change(within(cov).getByLabelText(/Add Paper d to a theme/), { target: { value: 'A' } })
     await waitFor(() => expect(api.setThemeSources).toHaveBeenCalledWith('r1', 'A', [
       { literatureId: 'a', stance: 'Supports' }, { literatureId: 'b', stance: 'Supports' }, { literatureId: 'd', stance: 'Supports' }]))
+  })
+
+  it('does not count a source whose every point failed, and names why each source is not used', async () => {
+    themes = [theme('A', { sources: [src('a'), src('b')], points: [
+      pt('A-1', true, { sourceIds: ['a'], evidence: quote('a') }),
+      pt('A-2', false, { sourceIds: ['b'], failureReason: 'The number 19 is not in any of its quotes.' }),
+    ] })]
+    api.gaps.mockResolvedValueOnce([{ id: 'g1', themeId: null, gapType: 'Unplaced', explanation: 'Not placed in any theme: reports no finding on the question.',
+      justification: 'reports no finding on the question', sourceIds: ['c'], evidence: [], confidence: 'Low', classification: 'Rejected',
+      rejectionReason: 'Not placed in any theme: reports no finding on the question.', status: 'Proposed' }] as never)
+    await mount()
+    const cov = screen.getByTestId('themes-coverage')
+    expect(within(cov).getByText(/1 of 4 sources in your review has checked evidence in a theme/)).toBeTruthy()
+    const reasons = within(cov).getAllByTestId('coverage-reason').map(r => r.textContent)
+    expect(reasons).toEqual([
+      'No point from it passed the checks: The number 19 is not in any of its quotes.',
+      'Not placed in a theme: reports no finding on the question',
+      'In no theme. A source that has not been extracted cannot be used until it is.',
+    ])
+    // The unplaced record is a reason, not a proposed gap.
+    expect(within(screen.getByRole('complementary', { name: 'Gaps and outline' })).queryByText(/reports no finding/)).toBeNull()
   })
 })
 
