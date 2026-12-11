@@ -85,7 +85,7 @@ describe('one run\'s limits', () => {
     const button = await (await footerEl()).findByRole('button', { name: 'Extract 2 of 3 sources now · up to 6 credits' })
     expect(screen.getByText('Extracting 2 now, 1 in the next batch. Your daily limit leaves room for 2 more sources today.')).toBeTruthy()
     fireEvent.click(button)
-    await waitFor(() => expect(api.startExtraction).toHaveBeenCalledWith('r1', true, false, ['a', 'b']))
+    await waitFor(() => expect(api.startExtraction).toHaveBeenCalledWith('r1', true, false, ['a', 'b'], 2))
   })
 
   it('cannot start once today\'s allowance is used up, and says why', async () => {

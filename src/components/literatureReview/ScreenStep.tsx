@@ -729,10 +729,26 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
     setError(null)
     setNote(null)
     try {
-      setState(await literatureReviewApi.startExtraction(review.id, consent || !!state?.consentAccepted, false, sendIds))
+      // The number the button names and prices goes with the request: the server refuses a run that would read more than that.
+      const expected = limit && limit.later > 0 && !limit.blocked ? limit.now : plan?.count
+      setState(await literatureReviewApi.startExtraction(review.id, consent || !!state?.consentAccepted, false, sendIds, expected))
       setResetPicked(n => n + 1); setRefreshRows(n => n + 1); onChanged(); void load()
     }
-    catch (e) { setError(errorMessage(e, 'Extraction could not be started.')) } finally { setBusy(false) }
+    catch (e) {
+      setError(errorMessage(e, 'Extraction could not be started.'))
+      // A refusal means the counts on screen were out of date: read them again, so the button names the true number.
+      setRefreshRows(n => n + 1); void load()
+    } finally { setBusy(false) }
+  }
+  // "Take out of review" on the table's rows: the review changes (not just the table), so the footer count, the source list and the next
+  // extraction all agree. A failure is shown by the table, next to the rows, so it is thrown on with a message that can be shown as it is.
+  const takeOut = async (ids: string[]) => {
+    setError(null)
+    setNote(null)
+    try { setState(await literatureReviewApi.removeFromReview(review.id, ids)) }
+    catch (e) { throw new Error(errorMessage(e, 'The sources were not taken out of the review. Try again.')) }
+    onChanged()
+    void load()
   }
   const reread = async (ids: string[]) => {
     setBusy(true)
@@ -791,7 +807,7 @@ function ExtractionPanel({ part, review, onChanged, summary, onFacts, onBack, on
   const table = matrix ? (
     <div className="mt-4 h-[70vh] min-h-[420px] overflow-hidden rounded-xl border border-slate-200">
       <MatrixWorkspace embedded evidence={!extracting} matrix={matrix} onMatrixChange={setMatrix} onDeleted={() => { setMatrix(null); void load() }} hiddenStudyIds={hidden}
-        onSelectionChange={setPicked} resetSelectionToken={resetPicked} refreshToken={refreshRows} />
+        onSelectionChange={setPicked} resetSelectionToken={resetPicked} refreshToken={refreshRows} onTakeOut={takeOut} />
     </div>
   ) : null
   const run = state.run

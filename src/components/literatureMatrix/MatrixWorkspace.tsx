@@ -27,7 +27,7 @@ const POLL_MS = 3000
  * One matrix: the table is the screen. Rows are loaded once (a matrix holds at most a few hundred), searched,
  * filtered and sorted here, and shown a page at a time so a 500-row matrix stays quick.
  */
-export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudyIds, embedded, evidence, onSelectionChange, resetSelectionToken, refreshToken }: {
+export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudyIds, embedded, evidence, onSelectionChange, resetSelectionToken, refreshToken, onTakeOut }: {
   matrix: Matrix; onMatrixChange: (m: Matrix) => void; onDeleted: () => void
   /** Rows kept on the server but not shown, extracted, exported or handed off (a literature review's sources taken out of it). */
   hiddenStudyIds?: readonly string[]
@@ -47,6 +47,12 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
   resetSelectionToken?: number
   /** Changing this reloads the rows and the latest run (the flow started an extraction). */
   refreshToken?: number
+  /**
+   * Inside a literature review, "remove" means taking the source out of the review, which the review does itself (the rows then arrive in
+   * hiddenStudyIds). Deleting the rows here instead did not last: the next extraction brought every source of the review back and read them all.
+   * Rejects with an Error whose message can be shown as it is.
+   */
+  onTakeOut?: (studyIds: string[]) => Promise<void>
 }) {
   const [rows, setRows] = useState<MatrixStudy[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -169,6 +175,27 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
   }, 'save')
 
   const removeSelected = async () => {
+    if (onTakeOut) {
+      const count = selected.size
+      const sources = count === 1 ? 'source' : 'sources'
+      const ok = await ask({
+        title: `Take ${count} ${sources} out of this review?`,
+        message: `${count === 1 ? 'It' : 'They'} will not be extracted, and will not be used in the themes or the draft. Anything already extracted from ${count === 1 ? 'it' : 'them'} is kept. Your saved sources are not changed.`,
+        confirmLabel: 'Take out of review',
+        tone: 'danger',
+      })
+      if (!ok) return
+      setActionError(null)
+      setNotice(null)
+      try {
+        await onTakeOut([...selected])
+        setSelected(new Set())
+        setNotice(`${count} ${sources} taken out of the review.`)
+      } catch (e) {
+        setActionError(e instanceof Error && e.message ? e.message : 'The sources were not taken out of the review. Try again.')
+      }
+      return
+    }
     const noun = selected.size === 1 ? 'study' : 'studies'
     const ok = await ask({
       title: `Remove ${selected.size} ${noun} from this matrix?`,
@@ -272,7 +299,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
                   <button type="button" className={buttonClass.link} disabled={selected.size < 2 || selected.size > 3} title={selected.size < 2 || selected.size > 3 ? 'Choose two or three studies to compare' : undefined} aria-label={selected.size >= 2 && selected.size <= 3 ? `Compare ${selected.size} selected studies` : undefined} onClick={() => setDialog('compare')}>Compare</button>
                 </>
               ) : null}
-              <button type="button" className={cn(buttonClass.link, embedded && 'text-red-700')} onClick={() => void removeSelected()}>Remove</button>
+              <button type="button" className={cn(buttonClass.link, embedded && 'text-red-700')} onClick={() => void removeSelected()}>{onTakeOut ? 'Take out of review' : 'Remove'}</button>
               <button type="button" className={buttonClass.link} onClick={() => setSelected(new Set())}>Clear selection</button>
             </div>
           ) : null}
@@ -360,7 +387,7 @@ export function MatrixWorkspace({ matrix, onMatrixChange, onDeleted, hiddenStudy
       {dialog === 'handoff' && rows ? <HandOffDialog matrix={matrix} rows={selected.size > 0 ? selectedRows : rows} onClose={() => setDialog(null)} /> : null}
       {drawer ? (
         <EvidenceDrawer studyId={drawer} matrix={matrix} onClose={() => setDrawer(null)} onRowChange={replaceRow}
-          onRemoved={() => { setDrawer(null); loadRows() }} onMatrixChange={onMatrixChange} />
+          onRemoved={() => { setDrawer(null); loadRows() }} onMatrixChange={onMatrixChange} onTakeOut={onTakeOut} />
       ) : null}
       {confirmDialog}
     </div>

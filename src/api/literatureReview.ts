@@ -63,9 +63,14 @@ export const literatureReviewApi = {
   // Extraction (cells and passages use the Literature Matrix routes on extraction.matrixId)
   extraction: (id: string) => client.get<Extraction>(`${base}/${id}/extraction`).then(data),
   syncMatrix: (id: string) => client.post<Extraction>(`${base}/${id}/extraction/sync`).then(data),
-  /** studyIds (matrix row ids) narrows the run to those rows; leave it out to extract everything not yet extracted. */
-  startExtraction: (id: string, consentAccepted: boolean, force = false, studyIds?: string[]) =>
-    client.post<Extraction>(`${base}/${id}/extraction`, { consentAccepted, force, ...(studyIds ? { studyIds } : {}) }).then(data),
+  /**
+   * studyIds (matrix row ids) narrows the run to those rows; leave it out to extract everything not yet extracted.
+   * expectedCount is the number of sources the Extract button named and priced: the server refuses a run that would read more.
+   */
+  startExtraction: (id: string, consentAccepted: boolean, force = false, studyIds?: string[], expectedCount?: number) =>
+    client.post<Extraction>(`${base}/${id}/extraction`, { consentAccepted, force, ...(studyIds ? { studyIds } : {}), ...(expectedCount !== undefined ? { expectedCount } : {}) }).then(data),
+  /** Takes the sources behind these matrix rows out of the review. The rows and anything extracted from them are kept, hidden. */
+  removeFromReview: (id: string, studyIds: string[]) => client.post<Extraction>(`${base}/${id}/extraction/remove`, { studyIds }).then(data),
 
   // Runs, themes, gaps
   latestRun: (id: string, kind: 'Themes' | 'Draft' | 'Verify') => client.get<ReviewRun | null>(`${base}/${id}/runs/latest`, { params: { kind } }).then(data),

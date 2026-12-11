@@ -23,10 +23,10 @@ const extraction = { matrixId: 'm1', matrixAvailable: true, poolSize: 4, inMatri
 
 const api = {
   screening: vi.fn(), reasons: vi.fn(), extraction: vi.fn(), sourceCheck: vi.fn(), sources: vi.fn(),
-  startExtraction: vi.fn(),
+  startExtraction: vi.fn(), removeFromReview: vi.fn(),
   approve: vi.fn(), decide: vi.fn(), exclusions: vi.fn(), bulkDecide: vi.fn(), undoBulk: vi.fn(), acceptSuggestions: vi.fn(),
 }
-const matrixApi = { get: vi.fn(), studies: vi.fn(), latestRun: vi.fn(), startExtraction: vi.fn() }
+const matrixApi = { get: vi.fn(), studies: vi.fn(), latestRun: vi.fn(), startExtraction: vi.fn(), removeStudy: vi.fn() }
 vi.mock('../../api/literatureReview', () => ({ literatureReviewApi: api }))
 vi.mock('../../api/literatureMatrix', () => ({ literatureMatrixApi: matrixApi }))
 vi.mock('../../api/research', () => ({ researchApi: {} }))
@@ -87,11 +87,42 @@ describe('the one Extract button', () => {
     expect(screen.getByText(/2 selected/, { selector: 'span[role="status"]' })).toBeTruthy()
     const bar = screen.getByRole('group', { name: 'Selected studies' })
     const names = within(bar).getAllByRole('button').map(b => b.textContent)
-    expect(names).toEqual(['Remove', 'Clear selection'])   // nothing to verify or compare before extraction
+    expect(names).toEqual(['Take out of review', 'Clear selection'])   // nothing to verify or compare before extraction
 
     fireEvent.click(button)
-    await waitFor(() => expect(api.startExtraction).toHaveBeenCalledWith('r1', true, false, ['a', 'b']))
+    // The count the button named goes with the request, so the server can refuse a run that would read more.
+    await waitFor(() => expect(api.startExtraction).toHaveBeenCalledWith('r1', true, false, ['a', 'b'], 2))
     expect(matrixApi.startExtraction).not.toHaveBeenCalled()   // one path: through the review, never the matrix's own button
+  })
+
+  it('sends the count on the button with an extract-all run too', async () => {
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Extract 3 sources · up to 9 credits' }))
+    await waitFor(() => expect(api.startExtraction).toHaveBeenCalledWith('r1', true, false, undefined, 3))
+  })
+
+  it('takes ticked sources out of the review itself, never just out of the table', async () => {
+    // The server's answer after two sources left the review: 2 in it, 1 row to extract, and the two rows hidden.
+    const after = { ...extraction, poolSize: 2, inMatrix: 1, hiddenStudyIds: ['a', 'b'] }
+    api.removeFromReview.mockImplementation(async () => { api.extraction.mockResolvedValue(after); return after })
+    const onChanged = vi.fn()
+    render(<MemoryRouter initialEntries={['/app/literature-review/r1?step=screen&sub=extract']}><ScreenStep review={review} onChanged={onChanged} onNext={() => {}} /></MemoryRouter>)
+    await screen.findByRole('table')
+    const rowBoxes = () => (screen.getAllByRole('checkbox') as HTMLInputElement[]).filter(b => /^Select /.test(b.getAttribute('aria-label') ?? '') && !/all studies/i.test(b.getAttribute('aria-label') ?? ''))
+    fireEvent.click(rowBoxes()[0])
+    fireEvent.click(rowBoxes()[1])
+    fireEvent.click(within(screen.getByRole('group', { name: 'Selected studies' })).getByRole('button', { name: 'Take out of review' }))
+
+    const dialog = await screen.findByRole('alertdialog').catch(() => screen.findByRole('dialog'))
+    expect(within(dialog).getByText('Take 2 sources out of this review?')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take out of review' }))
+
+    await waitFor(() => expect(api.removeFromReview).toHaveBeenCalledWith('r1', ['a', 'b']))
+    expect(matrixApi.removeStudy).not.toHaveBeenCalled()   // deleting table rows is what let the next run bring all of them back
+    // The button now names and prices the one source left, and the page was told the review changed (its footer count follows).
+    expect(await screen.findByRole('button', { name: 'Extract 1 source · up to 3 credits' })).toBeTruthy()
+    expect(onChanged).toHaveBeenCalled()
+    await waitFor(() => expect(rowBoxes()).toHaveLength(1))
   })
 
   it('goes back to all with one click', async () => {

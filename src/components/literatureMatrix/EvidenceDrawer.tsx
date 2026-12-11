@@ -16,8 +16,10 @@ import { ConsentNotice, ErrorAlert, StatusChip, buttonClass } from './parts'
  * be trusted. The researcher verifies or corrects each value here; a correction is stored beside the extracted
  * value, which stays visible.
  */
-export function EvidenceDrawer({ studyId, matrix, onClose, onRowChange, onRemoved, onMatrixChange }: {
+export function EvidenceDrawer({ studyId, matrix, onClose, onRowChange, onRemoved, onMatrixChange, onTakeOut }: {
   studyId: string; matrix: Matrix; onClose: () => void; onRowChange: (r: MatrixStudy) => void; onRemoved: () => void; onMatrixChange: (m: Matrix) => void
+  /** Inside a literature review: take the source out of the review (its row is kept, hidden) instead of deleting the row. */
+  onTakeOut?: (studyIds: string[]) => Promise<void>
 }) {
   const [evidence, setEvidence] = useState<Evidence | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -83,7 +85,7 @@ export function EvidenceDrawer({ studyId, matrix, onClose, onRowChange, onRemove
                   ))}
                 </ul>
               </section>
-              <RemoveStudy study={study} onRemoved={onRemoved} onError={setActionError} />
+              <RemoveStudy study={study} onRemoved={onRemoved} onError={setActionError} onTakeOut={onTakeOut} />
             </div>
           )}
         </div>
@@ -290,8 +292,20 @@ function DuplicateDecision({ study, onDone, onKept, onError }: { study: MatrixSt
   )
 }
 
-function RemoveStudy({ study, onRemoved, onError }: { study: MatrixStudy; onRemoved: () => void; onError: (m: string) => void }) {
+function RemoveStudy({ study, onRemoved, onError, onTakeOut }: { study: MatrixStudy; onRemoved: () => void; onError: (m: string) => void; onTakeOut?: (studyIds: string[]) => Promise<void> }) {
   const { confirm: ask, dialog } = useConfirm()
+  const takeOut = async () => {
+    const ok = await ask({
+      title: 'Take this source out of the review?',
+      message: 'It will not be extracted, and will not be used in the themes or the draft. Anything already extracted from it is kept. Your saved sources are not changed.',
+      confirmLabel: 'Take out of review',
+      tone: 'danger',
+    })
+    if (!ok) return
+    try { await onTakeOut?.([study.id]); onRemoved() }
+    catch (e) { onError(e instanceof Error && e.message ? e.message : 'The source was not taken out of the review. Try again.') }
+  }
+  if (onTakeOut) return <><button type="button" className={buttonClass.danger} onClick={() => void takeOut()}>Take out of review</button>{dialog}</>
   const remove = async () => {
     const ok = await ask({
       title: 'Remove this study from the matrix?',
