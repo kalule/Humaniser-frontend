@@ -78,6 +78,8 @@ export interface SystematicReviewDetail extends SystematicReview {
   gradingSummary?:          GradingSummary | null
   /** Where the manuscript stands: how many sections, whether it is being written, whether the review changed since. */
   manuscriptStatus?:        ManuscriptStatus | null
+  /** The most records one search takes from one database; from the backend so every estimate uses the same figure. */
+  recordsPerSearch?:        number
   /** The student chose not to do citation chaining (it is optional). Reversible. */
   snowballSkipped?:         boolean
   /** Where citation chaining stands; null until there are included studies or found records. */

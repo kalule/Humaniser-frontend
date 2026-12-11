@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { listSearches, minutesSince, runPlan, summariseRun } from './fetchRun'
 import { makeDetail } from '../components/systematicReview/testFixtures'
+import { volumeEstimate } from './searchQuery'
 import type { SearchRunRow, SearchStringItem } from '../types/systematicReview'
 
 const s = (id: string, queryText = '(a) AND (b)') => ({ id, queryText, terms: [], isUserEdited: false, isValid: true, sortOrder: 0, createdAt: '' }) as SearchStringItem
@@ -9,12 +10,18 @@ const row = (over: Partial<SearchRunRow>): SearchRunRow => ({
 })
 
 describe('runPlan', () => {
-  it('counts runnable searches and each database cap, with Semantic Scholar at 100', () => {
+  it('counts runnable searches and the backend cap for every database, Semantic Scholar included (B2)', () => {
     const plan = runPlan(makeDetail({
       searchStrings: [s('a'), s('b'), s('c', ' ')],
       protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex', 'Semantic Scholar'], dateRangeStart: '2005-01-01', dateRangeEnd: '2015-12-31' },
     }))
-    expect(plan).toMatchObject({ searches: 2, usingAllDatabases: false, yearsLabel: '2005 to 2015', maxRecords: 2 * (150 + 100) })
+    expect(plan).toMatchObject({ searches: 2, usingAllDatabases: false, yearsLabel: '2005 to 2015', maxRecords: 2 * (150 + 150) })
+    const fromServer = runPlan(makeDetail({ searchStrings: [s('a')], recordsPerSearch: 120, protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex'] } }))
+    expect(fromServer.maxRecords).toBe(120)
+  })
+  it('agrees with the Search strings step estimate (B2)', () => {
+    const d = makeDetail({ searchStrings: [s('a'), s('b'), s('c')], protocol: { ...makeDetail().protocol, databasesSearched: ['PubMed', 'OpenAlex', 'Semantic Scholar'] } })
+    expect(runPlan(d).maxRecords).toBe(volumeEstimate(3, 3, d.recordsPerSearch).maxRecords)
   })
   it('says when no database is chosen, so all six are searched, and when there is no year limit', () => {
     const plan = runPlan(makeDetail({ searchStrings: [s('a')], protocol: { ...makeDetail().protocol, databasesSearched: [] } }))

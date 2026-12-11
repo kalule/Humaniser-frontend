@@ -1,5 +1,6 @@
 import type { SearchRunRow, SystematicReviewDetail } from '../types/systematicReview'
 import { yearOf } from './systematicReviewEligibility'
+import { RECORDS_PER_SEARCH } from './searchQuery'
 
 /**
  * What a fetch will do and what the last one did, for the Systematic Review "Fetch papers" step. Mirrors the backend:
@@ -9,7 +10,8 @@ import { yearOf } from './systematicReviewEligibility'
 
 export const ALL_DATABASES = ['PubMed', 'OpenAlex', 'arXiv', 'Semantic Scholar', 'ClinicalTrials.gov', 'Scopus'] as const
 
-export const capFor = (source: string) => (source === 'Semantic Scholar' ? 100 : 150)
+/** Every database returns at most the backend's per-search figure (FetchPapersJob.ResultsPerQueryPerSource). */
+export const capFor = (_source: string, perSearch: number = RECORDS_PER_SEARCH) => perSearch
 
 export interface RunPlan {
   searches: number
@@ -20,11 +22,11 @@ export interface RunPlan {
   maxRecords: number
 }
 
-export function runPlan(detail: Pick<SystematicReviewDetail, 'searchStrings' | 'protocol'>): RunPlan {
+export function runPlan(detail: Pick<SystematicReviewDetail, 'searchStrings' | 'protocol' | 'recordsPerSearch'>): RunPlan {
   const searches = detail.searchStrings.filter(s => s.queryText.trim()).length
   const chosen = detail.protocol.databasesSearched
   const names = chosen.length ? chosen : [...ALL_DATABASES]
-  const databases = names.map(name => ({ name, cap: capFor(name) }))
+  const databases = names.map(name => ({ name, cap: capFor(name, detail.recordsPerSearch) }))
   const from = yearOf(detail.protocol.dateRangeStart)
   const to = yearOf(detail.protocol.dateRangeEnd)
   const yearsLabel = from == null && to == null ? 'Any year' : from != null && to != null ? `${from} to ${to}` : from != null ? `${from} onward` : `Up to ${to}`

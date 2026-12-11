@@ -126,8 +126,8 @@ export function databaseNote(source: string, query: string): string {
   }
 }
 
-export function volumeEstimate(searches: number, databases: number) {
-  return { searches, databases, maxRecords: searches * databases * RECORDS_PER_SEARCH }
+export function volumeEstimate(searches: number, databases: number, perSearch: number = RECORDS_PER_SEARCH) {
+  return { searches, databases, maxRecords: searches * databases * perSearch }
 }
 
 /**

@@ -137,7 +137,7 @@ const safeLocalStorage: StateStorage = {
 
 export const useSystematicReviewStore = create<SystematicReviewStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       reviews: [],
       details: {},
 
@@ -307,6 +307,9 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
           if (!detail) return {}
           return { details: { ...s.details, [id]: { ...detail, latestDedupeRun: run } } }
         })
+        // Deduplication changes the screening pool, the stepper counts and PRISMA: reload the detail so no step shows the old
+        // numbers (B2). A failed reload keeps the new run; the next load catches up.
+        await get().loadDetail(id).catch(() => {})
       },
 
       setKeepSeparate: async (id, paperId, keepSeparate) => {
@@ -316,6 +319,9 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
           if (!detail) return {}
           return { details: { ...s.details, [id]: { ...detail, latestDedupeRun: run } } }
         })
+        // Deduplication changes the screening pool, the stepper counts and PRISMA: reload the detail so no step shows the old
+        // numbers (B2). A failed reload keeps the new run; the next load catches up.
+        await get().loadDetail(id).catch(() => {})
       },
 
       loadLatestDedupeRun: async (id) => {

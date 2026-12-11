@@ -74,7 +74,7 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
     case 'search-strings': {
       const runnable = d.searchStrings.filter(s => s.queryText.trim()).length
       // FetchPapersJob searches every database when none is chosen, so the estimate counts all six in that case.
-      const { maxRecords } = volumeEstimate(runnable, d.protocol.databasesSearched.length || 6)
+      const { maxRecords } = volumeEstimate(runnable, d.protocol.databasesSearched.length || 6, d.recordsPerSearch)
       const count = runnable > 0 ? `${plural(runnable, 'search', 'searches')} · up to ${maxRecords.toLocaleString()} records` : plural(d.searchStrings.length, 'search', 'searches')
       if (d.criteria.length === 0 && d.searchStrings.length === 0) return lock('Needs criteria')
       if (hasQuery(d)) return { state: 'complete', count }

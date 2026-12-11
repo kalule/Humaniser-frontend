@@ -48,9 +48,9 @@ describe('what will run', () => {
   it('states the searches, databases with their caps, years and the maximum, with one primary button', async () => {
     setup(base())
     expect(screen.getByText('2 searches, each run on every database')).toBeTruthy()
-    expect(screen.getByText(/OpenAlex \(up to 150 per search\), Semantic Scholar \(up to 100 per search\)/)).toBeTruthy()
+    expect(screen.getByText(/OpenAlex \(up to 150 per search\), Semantic Scholar \(up to 150 per search\)/)).toBeTruthy()
     expect(screen.getByText('2005 to 2015')).toBeTruthy()
-    expect(screen.getByText(/500 records, before duplicates are removed/)).toBeTruthy()
+    expect(screen.getByText(/600 records, before duplicates are removed/)).toBeTruthy()
     expect(purple().map(b => b.textContent)).toEqual(['Fetch papers'])
     expect(await screen.findByText('No records yet. Fetch papers to run your searches.')).toBeTruthy()
   })
