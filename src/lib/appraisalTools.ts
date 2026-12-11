@@ -47,6 +47,10 @@ export const APPRAISAL_TOOLS: Record<RiskOfBiasTool, AppraisalToolInfo> = {
     levels: [lv('Low', 'Low', 'low'), lv('Moderate', 'Moderate', 'some'), lv('Serious', 'Serious', 'high'), lv('Critical', 'Critical', 'critical'),
       lv('NoInformation', 'No information', 'noinfo')],
   },
+  RobinsE: {
+    id: 'RobinsE', name: 'ROBINS-E', fitsFor: 'observational studies of exposures', unclear: 'SomeConcerns', domains: 7,
+    levels: [lv('Low', 'Low', 'low'), lv('SomeConcerns', 'Some concerns', 'some'), lv('High', 'High', 'high'), lv('VeryHigh', 'Very high', 'critical')],
+  },
 }
 
 export function levelOf(tool: RiskOfBiasTool, value: string): AppraisalLevel {

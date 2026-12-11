@@ -111,4 +111,12 @@ describe('summary lines', () => {
     expect(methodsSentence(summary({ tool: 'RobinsI', ratingsTotal: 7, checked: 7, edited: 0, fromAbstract: 1, levels: { Serious: 1, Critical: 0 } }), 'RobinsI'))
       .toMatch(/ROBINS-I \(7 domains\).*1 study was at serious or critical risk overall\.$/)
   })
+
+  it('F1: counts ROBINS-E studies at high or very high risk, and the tool is a choice with its own levels', () => {
+    expect(methodsSentence(summary({ tool: 'RobinsE', ratingsTotal: 14, checked: 14, edited: 0, fromAbstract: 2, levels: { High: 1, VeryHigh: 1 } }), 'RobinsE'))
+      .toMatch(/ROBINS-E \(7 domains\).*2 studies were at high or very high risk overall\.$/)
+    expect(Object.keys(APPRAISAL_TOOLS)).toEqual(['RobTwo', 'RobinsI', 'RobinsE'])
+    expect(levelOf('RobinsE', 'VeryHigh').label).toBe('Very high')
+    expect(APPRAISAL_TOOLS.RobinsE.fitsFor).toBe('observational studies of exposures')
+  })
 })

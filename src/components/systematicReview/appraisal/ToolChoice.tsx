@@ -10,7 +10,7 @@ import { Notice } from '../../literatureReview/ui'
 const apiMessage = (err: unknown, fallback: string) =>
   (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? fallback
 
-const TOOLS: RiskOfBiasTool[] = ['RobTwo', 'RobinsI']
+const TOOLS = Object.keys(APPRAISAL_TOOLS) as RiskOfBiasTool[]
 
 /**
  * Which appraisal tool the review uses. It can be changed freely until ratings exist; after that, changing it deletes the ratings, so

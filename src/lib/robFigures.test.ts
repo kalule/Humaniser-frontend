@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildRob2FigureData, buildRobinsIFigureData, fetchAllPages, hasAnyRating, layoutLegend, mapRob2Rating,
+  buildAppraisalFigureData, appraisalFilePrefix, buildRob2FigureData, buildRobinsIFigureData, fetchAllPages, hasAnyRating, layoutLegend, mapRob2Rating,
   mapRobinsIRating, robSwatch, roundedPercents, studyLabel, summariseRob, ROB_COLOURS,
 } from './robFigures'
 import { truncateText, wrapText, estimateTextWidth } from './svgText'
@@ -106,6 +106,22 @@ describe('figure data', () => {
     expect(data.studies[0].overall).toBe('high')
     expect(data.levelLabels.some).toBe('Moderate')
     expect(data.levelLabels.high).toBe('Serious')
+  })
+
+  it('F1: builds ROBINS-E data over its 7 domains, Very high drawn as the darkest level', () => {
+    const rec = {
+      ...base, paperId: 'e', title: 'Exposure cohort', authors: 'Lee K', publicationDate: '2021', overall: 'VeryHigh',
+      ratings: [{ domain: 'Confounding', rating: 'SomeConcerns' }, { domain: 'MeasurementOfExposure', rating: 'VeryHigh' }],
+    }
+    const data = buildAppraisalFigureData('RobinsE', [rec])
+    expect(data.toolName).toBe('ROBINS-E')
+    expect(data.domains).toHaveLength(7)
+    expect(data.domains[1].label).toBe('Bias arising from measurement of the exposure')
+    expect(data.studies[0].judgements.slice(0, 3)).toEqual(['some', 'critical', 'na'])
+    expect(data.studies[0].overall).toBe('critical')
+    expect(data.levelLabels.critical).toBe('Very high')
+    expect(appraisalFilePrefix('RobinsE')).toBe('robins-e')
+    expect(appraisalFilePrefix('RobinsI')).toBe('robins-i')
   })
 })
 

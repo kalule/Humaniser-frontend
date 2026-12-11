@@ -1,6 +1,6 @@
 import type {
   RiskOfBiasDomain, RiskOfBiasRating, RiskOfBiasRecord,
-  RiskOfBiasDomainRobinsI, RobinsIRatingValue, RobinsIRecord,
+  RiskOfBiasDomainRobinsI, RobinsIRatingValue, RobinsIRecord, RiskOfBiasTool,
 } from '../types/systematicReview'
 
 // Risk-of-bias figures in the style of robvis (McGuinness & Higgins, MIT-licensed R package):
@@ -93,6 +93,31 @@ export const ROBINS_I_DOMAINS: { domain: RiskOfBiasDomainRobinsI; label: string 
   { domain: 'MeasurementOfOutcomes',               label: 'Bias in measurement of outcomes' },
   { domain: 'SelectionOfReportedResult',           label: 'Bias in selection of the reported result' },
 ]
+
+/** F1: ROBINS-E on the RoB colour scale: Some concerns yellow, High red, Very high dark red. */
+export function mapRobinsERating(rating: string): RobLevel {
+  switch (rating) {
+    case 'Low':          return 'low'
+    case 'SomeConcerns': return 'some'
+    case 'High':         return 'high'
+    case 'VeryHigh':     return 'critical'
+    default:             return 'na'
+  }
+}
+
+export const ROBINS_E_DOMAINS: { domain: string; label: string }[] = [
+  { domain: 'Confounding',               label: 'Bias due to confounding' },
+  { domain: 'MeasurementOfExposure',     label: 'Bias arising from measurement of the exposure' },
+  { domain: 'SelectionOfParticipants',   label: 'Bias in selection of participants into the study (or into the analysis)' },
+  { domain: 'PostExposureInterventions', label: 'Bias due to post-exposure interventions' },
+  { domain: 'MissingData',               label: 'Bias due to missing data' },
+  { domain: 'MeasurementOfOutcome',      label: 'Bias arising from measurement of the outcome' },
+  { domain: 'SelectionOfReportedResult', label: 'Bias in selection of the reported result' },
+]
+
+export const ROBINS_E_LEVEL_LABELS: Partial<Record<RobLevel, string>> = {
+  low: 'Low', some: 'Some concerns', high: 'High', critical: 'Very high', na: 'Not assessed',
+}
 
 export const ROB2_LEVEL_LABELS: Partial<Record<RobLevel, string>> = {
   low: 'Low', some: 'Some concerns', high: 'High', na: 'Not assessed',
@@ -192,12 +217,18 @@ export function buildRobinsIFigureData(records: RobinsIRecord[]): RobFigureData 
 
 /** The figure for whichever tool the review uses, from the step's records (ratings named by level and domain key). */
 export function buildAppraisalFigureData(
-  tool: 'RobTwo' | 'RobinsI',
+  tool: RiskOfBiasTool,
   records: { paperId: string; title: string; authors: string; publicationDate: string; overall: string; ratings: { domain: string; rating: string }[] }[],
 ): RobFigureData {
+  if (tool === 'RobinsE') return buildFigure(records, ROBINS_E_DOMAINS, mapRobinsERating, 'ROBINS-E', ROBINS_E_LEVEL_LABELS)
   return tool === 'RobinsI'
     ? buildRobinsIFigureData(records as unknown as RobinsIRecord[])
     : buildRob2FigureData(records as unknown as RiskOfBiasRecord[])
+}
+
+/** The start of a downloaded figure's file name for the tool. */
+export function appraisalFilePrefix(tool: RiskOfBiasTool): string {
+  return tool === 'RobinsE' ? 'robins-e' : tool === 'RobinsI' ? 'robins-i' : 'rob2'
 }
 
 /** True when at least one record has any non-pending judgement. */

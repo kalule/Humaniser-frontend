@@ -16,6 +16,7 @@ export const CREDIT_COSTS = {
   systematicReviewExtraction: 8,
   systematicReviewRiskOfBias: 8,
   systematicReviewRobinsI: 8,
+  systematicReviewRobinsE: 8,
   systematicReviewEvidenceGrading: 8,
   systematicReviewManuscriptGeneration: 10,
   systematicReviewEffectDataExtraction: 8,

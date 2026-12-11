@@ -129,7 +129,7 @@ export function GradingStep({ detail, onGoToStep }: { detail: SystematicReviewDe
           {loadError && <Notice tone="error" role="alert">Couldn't load the outcomes. Reload the page to try again.</Notice>}
 
           {(records.length > 0 || !loading) && (
-            <OutcomeTable records={records} observational={summary?.observational ?? detail.riskOfBiasTool === 'RobinsI'}
+            <OutcomeTable records={records} observational={summary?.observational ?? detail.riskOfBiasTool !== 'RobTwo'}
               onOpen={setOpenId} onGoToExtraction={() => onGoToStep('extraction')} />
           )}
 

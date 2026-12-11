@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import { checkingProgress, methodsSentence } from '../../../lib/appraisalAids'
 import { APPRAISAL_TOOLS } from '../../../lib/appraisalTools'
-import { buildAppraisalFigureData, fetchAllPages, hasAnyRating } from '../../../lib/robFigures'
+import { appraisalFilePrefix, buildAppraisalFigureData, fetchAllPages, hasAnyRating } from '../../../lib/robFigures'
 import type { StepId } from '../../../lib/systematicReviewSteps'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import type { AppraisalRecord, AppraisalSummary, SystematicReviewDetail } from '../../../types/systematicReview'
@@ -163,7 +163,7 @@ export function AppraisalStep({ detail, onGoToStep }: { detail: SystematicReview
               pageRecords={records}
               refreshKey={summary ? JSON.stringify(summary) : ''}
               toFigure={recs => buildAppraisalFigureData(tool, recs)}
-              filePrefix={tool === 'RobinsI' ? 'robins-i' : 'rob2'}
+              filePrefix={appraisalFilePrefix(tool)}
             />
           )}
 

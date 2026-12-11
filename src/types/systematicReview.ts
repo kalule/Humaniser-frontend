@@ -576,7 +576,8 @@ export interface RiskOfBiasSummary {
   abstractOnly: number
 }
 
-export type RiskOfBiasTool = 'RobTwo' | 'RobinsI'
+/** RoB 2 (randomised trials), ROBINS-I (non-randomised studies of interventions), ROBINS-E (observational studies of exposures). */
+export type RiskOfBiasTool = 'RobTwo' | 'RobinsI' | 'RobinsE'
 
 // ── Risk of bias step, both tools through one set of shapes ──────────────────
 // Ratings are named by level ("Low", "SomeConcerns", "Serious", ...) and domains by key; which tool applies is the review's riskOfBiasTool.

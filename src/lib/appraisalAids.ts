@@ -94,8 +94,9 @@ export function methodsSentence(s: AppraisalSummary, tool: RiskOfBiasTool): stri
   if (s.fromAbstract) from.push(`the abstract of ${plural(s.fromAbstract, 'study', 'studies')}`)
   const source = from.length ? `, reading ${from.join(' and ')}` : ''
   const pct = Math.round((s.edited / s.ratingsTotal) * 100)
-  const high = tool === 'RobinsI' ? (s.levels.Serious ?? 0) + (s.levels.Critical ?? 0) : s.levels.High ?? 0
-  const highText = tool === 'RobinsI' ? 'serious or critical' : 'high'
+  const high = tool === 'RobinsI' ? (s.levels.Serious ?? 0) + (s.levels.Critical ?? 0)
+    : tool === 'RobinsE' ? (s.levels.High ?? 0) + (s.levels.VeryHigh ?? 0) : s.levels.High ?? 0
+  const highText = tool === 'RobinsI' ? 'serious or critical' : tool === 'RobinsE' ? 'high or very high' : 'high'
   return `Risk of bias was assessed with ${t.name} (${plural(t.domains, 'domain')}) by ${model}${source}. `
     + `The reviewer confirmed or set ${s.checked} of ${plural(s.ratingsTotal, 'domain rating')}; ${s.edited} (${pct}%) were changed by hand. `
     + `${plural(high, 'study', 'studies')} ${high === 1 ? 'was' : 'were'} at ${highText} risk overall.`
