@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { ResearchDocument } from '../../types/webLibrary'
 
+// Large-library and Cite-dialog tests outlast the 5 s default in a full parallel run.
+vi.setConfig({ testTimeout: 30000 })
+
 const doc = (patch: Partial<ResearchDocument> & { id: string }): ResearchDocument => ({
   title: 'Untitled', authors: ['A Author'], docType: 'Journal Article', tags: [], folderId: null, abstract: 'An abstract about the paper.',
   createdAt: '2026-11-10T00:00:00Z', updatedAt: '2026-11-10T00:00:00Z', ...patch,

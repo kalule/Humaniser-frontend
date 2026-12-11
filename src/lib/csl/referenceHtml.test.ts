@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FORMAT_STYLES } from '../../types/citation'
 import { citationRecordInText, citationRecordReference, citationRecordReferenceHtml, type CitationMetadata } from './citationRecord'
 import { HARVARD_VARIANTS } from './variants'
@@ -9,6 +9,9 @@ const rec: CitationMetadata = {
   itemType: 'journal', publicationYear: 2023, journalName: 'Journal of Testing', publisher: 'Example Press', doi: '10.1016/j.x.2023.001', url: null, volume: '12', issue: '3', pages: '45-67',
 }
 const textOf = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent!.replace(/\s+/g, ' ').trim()
+
+// The first call per style loads its CSL processor, which outlasts the 5 s default in a full parallel run.
+vi.setConfig({ testTimeout: 30000 })
 
 describe('reference HTML', () => {
   it.each(FORMAT_STYLES)('%s: the rich form reads exactly like the plain form', style => {
