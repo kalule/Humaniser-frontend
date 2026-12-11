@@ -113,7 +113,7 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
 
   const [papers, setPapers] = useState<FetchedPaper[]>([])
   const [total, setTotal] = useState(0)
-  const [loadingPapers, setLoadingPapers] = useState(false)
+  const [loadingPapers, setLoadingPapers] = useState(true)
   const [listError, setListError] = useState(false)
   const [searchFilter, setSearchFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
@@ -124,11 +124,16 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
 
   const running = !!status?.isFetching && !status.stalled
   const wasRunning = useRef(false)
+  // Only the newest list request may update the list: a slow answer to an older filter is dropped (B3).
+  const listRequest = useRef(0)
+  const seenTotal = useRef<number | null>(null)
 
   useEffect(() => { const t = setTimeout(() => setDebounced(text), 350); return () => clearTimeout(t) }, [text])
 
-  const loadList = useCallback(async () => {
-    setLoadingPapers(true)
+  /** quiet: a refresh while a run adds records keeps the current rows on screen instead of a spinner. */
+  const loadList = useCallback(async (quiet = false) => {
+    const mine = ++listRequest.current
+    if (!quiet) setLoadingPapers(true)
     setListError(false)
     try {
       const res = await getPapers(reviewId, {
@@ -137,10 +142,18 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
         search: debounced || undefined,
         page, pageSize,
       })
+      if (mine !== listRequest.current) return
       setPapers(res.items)
       setTotal(res.total)
-    } catch { setListError(true) } finally { setLoadingPapers(false) }
+    } catch {
+      if (mine === listRequest.current && !quiet) setListError(true)
+    } finally {
+      if (mine === listRequest.current) setLoadingPapers(false)
+    }
   }, [getPapers, reviewId, searchFilter, sourceFilter, debounced, page, pageSize])
+  // The poll below is armed once per run, so it reaches the current filters through a ref.
+  const loadListRef = useRef(loadList)
+  loadListRef.current = loadList
 
   useEffect(() => { void loadList() }, [loadList])
 
@@ -155,6 +168,9 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
         setStatus(s)
         setPollFailures(0)
         const live = s.isFetching && !s.stalled
+        // New records arrived during the run: refresh the list in place (B3).
+        if (live && seenTotal.current != null && s.totalFetched !== seenTotal.current) void loadListRef.current(true)
+        seenTotal.current = s.totalFetched
         if (live) {
           wasRunning.current = true
           const age = minutesSince(s.fetchStartedAt) ?? 0
@@ -165,7 +181,7 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
           setAnnouncement(s.lastFetchError ? `Fetch stopped: ${s.lastFetchError}` : `Fetch finished: ${sum.found} records found, ${sum.added} new.`)
           tracker.markSaved()
           void loadDetail(reviewId)
-          void loadList()
+          void loadListRef.current(true)
         }
       } catch {
         if (cancelled) return
@@ -278,6 +294,7 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
             <select id="sr-fp-search" value={searchFilter} onChange={e => { setSearchFilter(e.target.value); setPage(1) }} className={cn(inputClass, 'w-auto py-1.5 text-[13px]')}>
               <option value="all">All searches</option>
               {detail.searchStrings.map((s, i) => <option key={s.id} value={s.id}>Search {i + 1}</option>)}
+              {hasPapers && <option value="earlier">Earlier searches (since replaced)</option>}
             </select>
           </div>
           <div>
@@ -299,7 +316,7 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {papers.map(p => <RecordRow key={p.id} paper={p} searchName={searchLabel(detail, p.searchStringId)} />)}
+            {papers.map(p => <RecordRow key={p.id} paper={p} searchName={searchLabel(detail, p.searchStringId) ?? (!p.isLibrary && p.source !== 'Snowball' ? 'Earlier search' : null)} />)}
           </ul>
         )}
 

@@ -156,3 +156,50 @@ describe('records', () => {
     expect(screen.getByText('We studied apps.')).toBeTruthy()
   })
 })
+
+describe('B3: the records list follows a run and keeps the newest answer', () => {
+  it('reloads the list while a run adds records, keeping the rows on screen meanwhile', async () => {
+    let total = 1
+    api.getFetchStatus.mockImplementation(async () => status({ isFetching: total < 3, fetchStartedAt: new Date().toISOString(), totalFetched: total }))
+    api.getPapers.mockImplementation(async () => ({ items: Array.from({ length: total }, (_, i) => paper({ id: `p${i}`, title: `Record ${i}` })), total, page: 1, pageSize: 10 }))
+    setup(base({ paperCount: 1 }))
+    expect(await screen.findByText('Record 0')).toBeTruthy()
+    total = 2
+    expect(await screen.findByText('Record 1', {}, { timeout: 4000 })).toBeTruthy()
+    expect(screen.queryByRole('status', { name: 'Loading records' })).toBeNull()
+  }, 10_000)
+
+  it('ignores a slow answer to an older request', async () => {
+    const slow: Array<(v: unknown) => void> = []
+    api.getPapers.mockImplementation(async (_: string, p: { source?: string }) =>
+      p.source === 'PubMed'
+        ? { items: [paper({ id: 'new', title: 'PubMed record', source: 'PubMed' })], total: 1, page: 1, pageSize: 10 }
+        : new Promise(resolve => slow.push(resolve)))
+    api.getFetchStatus.mockResolvedValue(status({ totalFetched: 2, sourceCounts: { OpenAlex: 1, PubMed: 1 } }))
+    setup(base({ paperCount: 2 }))
+    const select = await screen.findByLabelText('Database')
+    await waitFor(() => expect(within(select as HTMLElement).queryByText('PubMed')).toBeTruthy())
+    fireEvent.change(select, { target: { value: 'PubMed' } })
+    expect(await screen.findByText('PubMed record')).toBeTruthy()
+    slow.forEach(r => r({ items: [paper({ id: 'old', title: 'Stale record' })], total: 1, page: 1, pageSize: 10 }))
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByText('Stale record')).toBeNull()
+    expect(screen.getByText('PubMed record')).toBeTruthy()
+  })
+
+  it('does not flash "No records yet" before the first answer when the review has records', () => {
+    api.getPapers.mockImplementation(() => new Promise(() => {}))
+    setup(base({ paperCount: 5 }))
+    expect(screen.queryByText(/No records yet/)).toBeNull()
+    expect(screen.getByRole('status', { name: 'Loading records' })).toBeTruthy()
+  })
+
+  it('labels and filters records from searches that were since replaced', async () => {
+    api.getFetchStatus.mockResolvedValue(status({ totalFetched: 1 }))
+    api.getPapers.mockResolvedValue({ items: [paper({ searchStringId: null })], total: 1, page: 1, pageSize: 10 })
+    setup(base({ paperCount: 1 }))
+    expect(await screen.findByText(/Earlier search/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'earlier' } })
+    await waitFor(() => expect(api.getPapers).toHaveBeenLastCalledWith('r1', expect.objectContaining({ queryId: 'earlier' })))
+  })
+})
