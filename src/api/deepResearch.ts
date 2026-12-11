@@ -1,4 +1,5 @@
 import client from './client'
+import { acceptExportBlocked, throwIfExportBlocked } from '../lib/exportBlocked'
 
 // The shared client already unwraps the server's ApiResponse envelope.
 const data = <T>(response: { data: T }) => response.data
@@ -267,8 +268,10 @@ export const deepResearchApi = {
   estimates: async (): Promise<DepthEstimate[]> => data(await client.get(`${base}/estimates`)),
   report: async (id: string): Promise<DeepResearchReport> => data(await client.get(`${base}/${id}/report`)),
   /** Downloads the report as a Word document. */
-  exportReportDocx: async (id: string): Promise<void> => {
-    const res = await client.get(`${base}/${id}/report/docx`, { responseType: 'blob' })
+  exportReportDocx: async (id: string, acknowledgeIssues = false): Promise<void> => {
+    const res = await client.get(`${base}/${id}/report/docx`, { responseType: 'blob', validateStatus: acceptExportBlocked, ...(acknowledgeIssues ? { params: { acknowledgeIssues: true } } : {}) })
+    // 409 with open issues → ExportBlockedError (callers confirm, then repeat with acknowledgeIssues=true).
+    await throwIfExportBlocked(res)
     const url = URL.createObjectURL(new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
     const a = document.createElement('a')
     a.href = url
@@ -280,8 +283,9 @@ export const deepResearchApi = {
   /** Starts writing the full report (credits are held, the write runs in the background). A Ready report is returned unchanged unless `regenerate`. */
   requestAcademicReport: async (id: string, regenerate = false): Promise<AcademicReport> =>
     data(await client.post(`${base}/${id}/academic-report`, null, { params: { regenerate } })),
-  exportAcademicReportDocx: async (id: string): Promise<void> => {
-    const res = await client.get(`${base}/${id}/academic-report/docx`, { responseType: 'blob' })
+  exportAcademicReportDocx: async (id: string, acknowledgeIssues = false): Promise<void> => {
+    const res = await client.get(`${base}/${id}/academic-report/docx`, { responseType: 'blob', validateStatus: acceptExportBlocked, ...(acknowledgeIssues ? { params: { acknowledgeIssues: true } } : {}) })
+    await throwIfExportBlocked(res)
     const url = URL.createObjectURL(new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
     const a = document.createElement('a')
     a.href = url

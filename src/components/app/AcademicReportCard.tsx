@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { deepResearchApi, type AcademicReport } from '../../api/deepResearch'
 import { apiErrorMessage } from '../../lib/deepResearch'
 import { ACADEMIC_FAILURE_LINE, academicFailureDetails } from '../../lib/deepResearchResultsView'
+import { useAcknowledgedExport } from '../../lib/exportAcknowledgement'
 
 const POLL_MS = 5000
 
@@ -18,6 +19,7 @@ export function AcademicReportCard({ sessionId, canWrite }: { sessionId: string;
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const { run: runExport, dialog: exportDialog } = useAcknowledgedExport()
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -43,13 +45,16 @@ export function AcademicReportCard({ sessionId, canWrite }: { sessionId: string;
   const download = async () => {
     if (exporting) return
     setExporting(true)
-    try { await deepResearchApi.exportAcademicReportDocx(sessionId) }
+    try { await runExport(ack => deepResearchApi.exportAcademicReportDocx(sessionId, ack)) }
     catch (err) { toast.error(apiErrorMessage(err, 'Could not download the report.')) }
     finally { setExporting(false) }
   }
 
-  return <AcademicReportView report={report} canWrite={canWrite} busy={busy} exporting={exporting} open={open}
-    onRequest={r => void request(r)} onDownload={() => void download()} onToggle={() => setOpen(o => !o)} />
+  return <>
+    <AcademicReportView report={report} canWrite={canWrite} busy={busy} exporting={exporting} open={open}
+      onRequest={r => void request(r)} onDownload={() => void download()} onToggle={() => setOpen(o => !o)} />
+    {exportDialog}
+  </>
 }
 
 export interface ViewProps {
