@@ -265,8 +265,9 @@ export const systematicReviewApi = {
   findOpenAccess: async (id: string): Promise<{ jobId: string }> =>
     unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/screening/full-text/find-open-access`)),
 
-  getOpenAccessLookupStatus: async (id: string): Promise<{ isRunning: boolean; stillWithoutFullText: number; foundAutomatically: number }> =>
-    unwrap(await client.get<Wrap<{ isRunning: boolean; stillWithoutFullText: number; foundAutomatically: number }>>(
+  /** D1: checked/total are the current lookup's progress; null when none is running. */
+  getOpenAccessLookupStatus: async (id: string): Promise<OpenAccessLookupStatus> =>
+    unwrap(await client.get<Wrap<OpenAccessLookupStatus>>(
       `/api/v1/systematicreview/${id}/screening/full-text/find-open-access/status`,
     )),
 
@@ -606,4 +607,12 @@ export const systematicReviewApi = {
 
   getSnowballRuns: async (id: string): Promise<import('../types/systematicReview').SnowballRun[]> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').SnowballRun[]>>(`/api/v1/systematicreview/${id}/snowball/runs`)),
+}
+
+export interface OpenAccessLookupStatus {
+  isRunning: boolean
+  stillWithoutFullText: number
+  foundAutomatically: number
+  checked?: number | null
+  total?: number | null
 }

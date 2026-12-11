@@ -40,7 +40,9 @@ export function useJobRun<S>({ fetchStatus, isRunning, onFinished, pollMs = 2000
 
   const refresh = useCallback(async (): Promise<S | null> => {
     try {
-      const s = await live.current.fetchStatus()
+      // An empty answer is treated like a failed read, never as a status.
+      const s = (await live.current.fetchStatus()) ?? null
+      if (s === null) { setLoadFailed(true); return null }
       setStatus(s)
       setLoadFailed(false)
       return s
@@ -57,7 +59,7 @@ export function useJobRun<S>({ fetchStatus, isRunning, onFinished, pollMs = 2000
       const s = await refresh()
       if (stopped) return
       setChecking(false)
-      if (!s) {
+      if (s === null) {
         // A failed poll: keep following a run we know of; otherwise there is nothing to follow.
         if (sawRunning.current || grace.current > 0) timer = setTimeout(() => void tick(), 5000)
         return
