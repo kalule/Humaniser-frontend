@@ -86,6 +86,7 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
   StudyNotInIncludedSet: 'Citations to studies that are not included',
   CitationOnProcessStatement: 'Citations on statements about the review itself',
   StudyFactMismatch: 'Study counts or designs the data does not support',
+  ClaimNotInCitedStudy: 'Figures or settings not in the cited study',
 }
 
 export function issueTypeLabel(type: string): string {
