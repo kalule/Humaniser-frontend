@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useBatchedRefresh } from '../../../hooks/useBatchedRefresh'
 import { AnimatePresence } from 'framer-motion'
 import { ChevronDown, ChevronUp, Loader2, UserCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -32,18 +33,14 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
   const [confirmSwitch, setConfirmSwitch] = useState(false)
   const [showAi, setShowAi] = useState(false)
   const loadDetail = useSystematicReviewStore(s => s.loadDetail)
-  const refreshTimer = useRef<number | null>(null)
 
-  // The workspace's step summaries come from the review detail. Refresh it after decisions, at most every few seconds,
-  // so screening quickly with the keyboard does not reload the whole review on every key press.
-  const changed = useCallback(() => {
-    if (refreshTimer.current) window.clearTimeout(refreshTimer.current)
-    refreshTimer.current = window.setTimeout(() => {
-      loadDetail(reviewId).catch(() => {})
-      onChanged?.()
-    }, 2500)
-  }, [loadDetail, reviewId, onChanged])
-  useEffect(() => () => { if (refreshTimer.current) window.clearTimeout(refreshTimer.current) }, [])
+  // The workspace's step summaries (and the footer counts) come from the review detail. Refresh it after decisions in
+  // batches, so screening quickly with the keyboard does not reload the whole review on every key press, but at least every
+  // 5 s while decisions keep coming, and once more when the step closes (C5).
+  const changed = useBatchedRefresh(() => {
+    loadDetail(reviewId).catch(() => {})
+    onChanged?.()
+  }, 2500, 5000)
 
   useEffect(() => {
     screeningLedgerApi.getSettings(reviewId).then(setSettings).catch(() => setSettings(null))
