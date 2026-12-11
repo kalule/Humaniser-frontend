@@ -11,7 +11,7 @@ const sr = vi.hoisted(() => ({
   getAppraisalRecords: vi.fn(), getAppraisalStatus: vi.fn(), runAppraisal: vi.fn(), stopAppraisal: vi.fn(), rerunAppraisalForPaper: vi.fn(),
   updateAppraisalRating: vi.fn(), setAppraisalSkipped: vi.fn(), getAppraisalClearImpact: vi.fn(), clearAppraisal: vi.fn(), setRiskOfBiasTool: vi.fn(),
   getPaperFullText: vi.fn(), exportRiskOfBiasCsv: vi.fn(), getExtractionRecords: vi.fn(), recoverAbstracts: vi.fn(), uploadPdf: vi.fn(),
-  useAbstractFallback: vi.fn(), useAbstractFallbackForAll: vi.fn(),
+  useAbstractFallback: vi.fn(), useAbstractFallbackForAll: vi.fn(), setStudyAppraisalTool: vi.fn(),
 }))
 vi.mock('../../../api/systematicReview', () => ({ systematicReviewApi: sr }))
 vi.mock('../../../hooks/useCreditGate', () => ({ useCreditGate: () => () => true }))
@@ -217,6 +217,51 @@ describe('checking a study', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tablets and engagement' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Assess this study again' }))
     await waitFor(() => expect(sr.rerunAppraisalForPaper).toHaveBeenCalledWith('r1', 'p1', true))
+  })
+})
+
+describe('F2: each study in the tool its design needs', () => {
+  it('shows one tab per tool when studies use different tools, each listing its own studies', async () => {
+    const robins = record({ paperId: 'p9', title: 'A non-randomised study', tool: 'RobinsI', toolSetForStudy: true, overall: 'NoInformation', overallReason: 'No information.' },
+      ROBINS.map((l, i) => rating(i, { id: `n${i}`, domainLabel: l, rating: 'NoInformation' })))
+    sr.getAppraisalRecords.mockImplementation(async (_id: string, params: { tool?: string }) =>
+      params?.tool === 'RobinsI' ? pageOf([robins], summary({ tools: { RobTwo: 1, RobinsI: 1 } }))
+        : pageOf([record({ tool: 'RobTwo' })], summary({ tools: { RobTwo: 1, RobinsI: 1 } })))
+    setup()
+    await screen.findByRole('table')
+    expect(sr.getAppraisalRecords).toHaveBeenLastCalledWith('r1', expect.objectContaining({ tool: 'RobTwo' }))
+    fireEvent.click(screen.getByRole('tab', { name: /ROBINS-I · 1 study/ }))
+    await waitFor(() => expect(sr.getAppraisalRecords).toHaveBeenLastCalledWith('r1', expect.objectContaining({ tool: 'RobinsI', page: 1 })))
+    const table = await screen.findByRole('table')
+    await waitFor(() => expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Study', ...ROBINS, 'Overall']))
+  })
+
+  it('shows the tool a misfit study\'s design points to, and asks before deleting its ratings to switch', async () => {
+    sr.getAppraisalRecords.mockResolvedValue(pageOf([record({ tool: 'RobTwo', suggestedTool: 'RobinsI', designEvidence: 'abstract: "non-randomised"' })]))
+    sr.setStudyAppraisalTool.mockResolvedValue(record({ tool: 'RobinsI', toolSetForStudy: true }))
+    setup()
+    const table = await screen.findByRole('table')
+    expect(within(table).getByText('Design fits ROBINS-I')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tablets and engagement' }))
+    const panel = await screen.findByRole('dialog', { name: /Ratings for/ })
+    expect(within(panel).getByText(/Its own words point to ROBINS-I \(abstract: "non-randomised"\)/)).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Use ROBINS-I for this study' }))
+    expect(sr.setStudyAppraisalTool).not.toHaveBeenCalled()
+    const confirm = within(panel).getByRole('group', { name: /Rate this study with ROBINS-I\?/ })
+    expect(within(confirm).getByText(/deletes this study's 5 RoB 2 ratings/)).toBeTruthy()
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete its ratings and change' }))
+    await waitFor(() => expect(sr.setStudyAppraisalTool).toHaveBeenCalledWith('r1', 'p1', 'RobinsI', true))
+  })
+
+  it('switches a study with no ratings straight away, and can put it back on the review\'s tool', async () => {
+    const unrated = record({ tool: 'RobinsI', toolSetForStudy: true, overall: 'Pending' }, ROBINS.map((l, i) => rating(i, { domainLabel: l, rating: 'Pending' })))
+    sr.getAppraisalRecords.mockResolvedValue(pageOf([unrated]))
+    sr.setStudyAppraisalTool.mockResolvedValue(record({ tool: 'RobTwo' }))
+    setup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tablets and engagement' }))
+    const panel = await screen.findByRole('dialog', { name: /Ratings for/ })
+    fireEvent.click(within(panel).getByRole('button', { name: "Use the review's tool (RoB 2)" }))
+    await waitFor(() => expect(sr.setStudyAppraisalTool).toHaveBeenCalledWith('r1', 'p1', null, false))
   })
 })
 

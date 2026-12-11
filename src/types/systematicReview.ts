@@ -619,6 +619,12 @@ export interface AppraisalRecord {
   overallReason:       string
   overallAdvice:       string | null
   ratings:             AppraisalRating[]
+  /** F2: the tool this study is rated with, and whether the reviewer chose it for this study (otherwise it is the review's). */
+  tool?:               RiskOfBiasTool
+  toolSetForStudy?:    boolean
+  /** F2: the tool the study's own design points to when it is another kind than `tool`, and the words that say so. Advisory. */
+  suggestedTool?:      RiskOfBiasTool | null
+  designEvidence?:     string | null
 }
 
 export interface AppraisalSummary {
@@ -641,6 +647,8 @@ export interface AppraisalSummary {
   fromFullText: number
   fromAbstract: number
   aiModel:      string | null
+  /** F2: how many studies are rated with each tool. */
+  tools?:       Partial<Record<RiskOfBiasTool, number>>
 }
 
 export interface PaginatedAppraisal {

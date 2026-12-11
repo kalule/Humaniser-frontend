@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react'
 import { basisLabel, ratingNote, ratingState, recordBasis } from '../../../lib/appraisalAids'
-import { levelOf } from '../../../lib/appraisalTools'
+import { APPRAISAL_TOOLS, levelOf } from '../../../lib/appraisalTools'
 import type { AppraisalRecord, RiskOfBiasTool } from '../../../types/systematicReview'
 import { btn, inputClass } from '../../literatureReview/styles'
 
@@ -71,6 +71,11 @@ export function AppraisalTable({ tool, records, domains, total, page, pageSize, 
                     <button type="button" className={btn.link + ' text-left text-[14px] no-underline hover:underline'} onClick={() => onOpen(r.paperId)}>{r.title}</button>
                     <p className="text-[13px] text-slate-700">{r.authors.split(',')[0]} · {r.publicationDate}</p>
                     <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 text-[12px] font-medium text-slate-900">{basisLabel(recordBasis(r))}</span>
+                    {r.suggestedTool && (
+                      <span className="ml-1 mt-0.5 inline-block rounded border border-amber-300 bg-amber-50 px-1.5 text-[12px] font-medium text-amber-950">
+                        Design fits {APPRAISAL_TOOLS[r.suggestedTool].name}
+                      </span>
+                    )}
                   </th>
                   {domains.map((d, i) => {
                     const rating = r.ratings.find(x => x.domainIndex === i)

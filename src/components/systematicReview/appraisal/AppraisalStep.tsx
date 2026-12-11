@@ -7,7 +7,7 @@ import { APPRAISAL_TOOLS } from '../../../lib/appraisalTools'
 import { appraisalFilePrefix, buildAppraisalFigureData, fetchAllPages, hasAnyRating } from '../../../lib/robFigures'
 import type { StepId } from '../../../lib/systematicReviewSteps'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
-import type { AppraisalRecord, AppraisalSummary, SystematicReviewDetail } from '../../../types/systematicReview'
+import type { AppraisalRecord, AppraisalSummary, RiskOfBiasTool, SystematicReviewDetail } from '../../../types/systematicReview'
 import RobFiguresSection from '../../app/RobFiguresSection'
 import { Notice } from '../../literatureReview/ui'
 import { btn } from '../../literatureReview/styles'
@@ -48,7 +48,18 @@ export function AppraisalStep({ detail, onGoToStep }: { detail: SystematicReview
   const [openId, setOpenId] = useState<string | null>(null)
   const [openRecord, setOpenRecord] = useState<AppraisalRecord | null>(null)
   const [exporting, setExporting] = useState(false)
+  // F2: studies can use different tools; the table shows one tool's studies at a time (their domains differ).
+  const [viewTool, setViewTool] = useState<RiskOfBiasTool>(tool)
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => { setViewTool(tool); setPage(1) }, [tool])
+  const toolCounts = summary?.tools ?? {}
+  const toolTabs = (Object.keys(APPRAISAL_TOOLS) as RiskOfBiasTool[]).filter(t => (toolCounts[t] ?? 0) > 0 || t === tool)
+  const showTabs = toolTabs.some(t => t !== tool && (toolCounts[t] ?? 0) > 0)
+  useEffect(() => {
+    // A tab whose last study moved back to another tool is left.
+    if (viewTool !== tool && summary?.tools && !(summary.tools[viewTool] ?? 0)) { setViewTool(tool); setPage(1) }
+  }, [summary, viewTool, tool])
 
   useEffect(() => {
     if (debounce.current) clearTimeout(debounce.current)
@@ -60,7 +71,7 @@ export function AppraisalStep({ detail, onGoToStep }: { detail: SystematicReview
     let live = true
     setLoading(true)
     setLoadError(false)
-    systematicReviewApi.getAppraisalRecords(reviewId, { search: search || undefined, page, pageSize: PAGE_SIZE })
+    systematicReviewApi.getAppraisalRecords(reviewId, { search: search || undefined, page, pageSize: PAGE_SIZE, tool: viewTool })
       .then(res => {
         if (!live) return
         setRecords(res.items)
@@ -72,7 +83,7 @@ export function AppraisalStep({ detail, onGoToStep }: { detail: SystematicReview
       .catch(() => { if (live) setLoadError(true) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [reviewId, search, page, refreshKey, tool])
+  }, [reviewId, search, page, refreshKey, tool, viewTool])
 
   const reload = useCallback(async () => {
     setRefreshKey(k => k + 1)
@@ -159,15 +170,29 @@ export function AppraisalStep({ detail, onGoToStep }: { detail: SystematicReview
 
           {hasAnyRating(records) && (
             <RobFiguresSection
-              loadAll={() => fetchAllPages((p, size) => systematicReviewApi.getAppraisalRecords(reviewId, { filter: 'all', page: p, pageSize: size }))}
+              loadAll={() => fetchAllPages((p, size) => systematicReviewApi.getAppraisalRecords(reviewId, { filter: 'all', page: p, pageSize: size, tool: viewTool }))}
               pageRecords={records}
-              refreshKey={summary ? JSON.stringify(summary) : ''}
-              toFigure={recs => buildAppraisalFigureData(tool, recs)}
-              filePrefix={appraisalFilePrefix(tool)}
+              refreshKey={summary ? JSON.stringify(summary) + viewTool : ''}
+              toFigure={recs => buildAppraisalFigureData(viewTool, recs)}
+              filePrefix={appraisalFilePrefix(viewTool)}
             />
           )}
 
-          <AppraisalTable tool={tool} records={records} domains={domains} total={total} page={page} pageSize={PAGE_SIZE} loading={loading} loadError={loadError}
+          {showTabs && (
+            <div role="tablist" aria-label="Studies by appraisal tool" className="flex flex-wrap gap-2">
+              {toolTabs.map(t => {
+                const n = toolCounts[t] ?? 0
+                return (
+                  <button key={t} type="button" role="tab" aria-selected={viewTool === t} className={viewTool === t ? btn.primary : btn.secondary}
+                    onClick={() => { setViewTool(t); setPage(1) }}>
+                    {APPRAISAL_TOOLS[t].name} · {n} {n === 1 ? 'study' : 'studies'}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          <AppraisalTable tool={viewTool} records={records} domains={domains} total={total} page={page} pageSize={PAGE_SIZE} loading={loading} loadError={loadError}
             search={searchInput} onSearch={setSearchInput} onPage={setPage} onOpen={open} />
 
           {sentence && (
@@ -190,7 +215,7 @@ export function AppraisalStep({ detail, onGoToStep }: { detail: SystematicReview
       )}
 
       {openId && openRecord && (
-        <StudyPanel reviewId={reviewId} record={openRecord} tool={tool}
+        <StudyPanel reviewId={reviewId} record={openRecord} tool={openRecord.tool ?? tool} reviewTool={tool}
           onClose={() => { setOpenId(null); setOpenRecord(null) }}
           onRecord={r => { setOpenRecord(r); setRecords(prev => prev.map(p => (p.paperId === r.paperId ? r : p))) }}
           onChanged={() => void reload()} />

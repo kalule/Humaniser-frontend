@@ -23,10 +23,13 @@ function Highlighted({ text, quote }: { text: string; quote: string | null }) {
  * text. The student sets a rating deliberately (a labelled choice, never a click that cycles), confirms the model's rating as read, puts the
  * model's rating back, or has the study assessed again, with a choice to keep the ratings they set.
  */
-export function StudyPanel({ reviewId, record, tool, onClose, onRecord, onChanged }: {
+export function StudyPanel({ reviewId, record, tool, reviewTool, onClose, onRecord, onChanged }: {
   reviewId: string
   record: AppraisalRecord
+  /** The tool this study is rated with. */
   tool: RiskOfBiasTool
+  /** The review's tool: what the study goes back to when it has no tool of its own. Defaults to `tool`. */
+  reviewTool?: RiskOfBiasTool
   onClose: () => void
   /** The study as the server now has it (after a re-read). */
   onRecord: (r: AppraisalRecord) => void
@@ -41,10 +44,12 @@ export function StudyPanel({ reviewId, record, tool, onClose, onRecord, onChange
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [askRerun, setAskRerun] = useState(false)
+  // F2: the tool the reviewer is about to give this study (null: the review's), waiting for them to confirm deleting its ratings.
+  const [askTool, setAskTool] = useState<{ to: RiskOfBiasTool | null } | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => { closeRef.current?.focus() }, [record.paperId])
-  useEffect(() => { setView(hasFullText ? 'fullText' : 'abstract'); setFullText(undefined); setQuote(null); setAskRerun(false) }, [record.paperId, hasFullText])
+  useEffect(() => { setView(hasFullText ? 'fullText' : 'abstract'); setFullText(undefined); setQuote(null); setAskRerun(false); setAskTool(null) }, [record.paperId, hasFullText])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -68,6 +73,23 @@ export function StudyPanel({ reviewId, record, tool, onClose, onRecord, onChange
     setBusy(key)
     setError(null)
     try { await action(); onChanged() } catch (err) { setError(apiMessage(err, failure)) } finally { setBusy(null) }
+  }
+
+  const ratedCount = record.ratings.filter(r => r.rating !== 'Pending').length
+  const ownTool = record.toolSetForStudy ? tool : null
+  const backTo = reviewTool ?? tool
+  const nameOf = (t: RiskOfBiasTool | null) => APPRAISAL_TOOLS[t ?? backTo].name
+
+  const setStudyTool = (to: RiskOfBiasTool | null, clear: boolean) => {
+    setAskTool(null)
+    void act('tool', async () => onRecord(await systematicReviewApi.setStudyAppraisalTool(reviewId, record.paperId, to, clear)),
+      "Couldn't change this study's tool. Nothing was changed.")
+  }
+  // Ratings are the reviewer's work: switching a rated study asks first, and deletes this study's ratings only.
+  const chooseTool = (to: RiskOfBiasTool | null) => {
+    if ((to ?? backTo) === tool) return
+    if (ratedCount > 0) setAskTool({ to })
+    else setStudyTool(to, false)
   }
 
   const rerun = (keepEdits: boolean) => {
@@ -98,6 +120,42 @@ export function StudyPanel({ reviewId, record, tool, onClose, onRecord, onChange
             <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-slate-900">Overall <LevelChip tool={tool} value={record.overall} /></p>
             <p className="mt-1 text-[14px] text-slate-900">{record.overallReason}</p>
             {record.overallAdvice && <p className="mt-1 text-[13px] text-slate-800">{record.overallAdvice}</p>}
+          </section>
+
+          <section aria-label="Appraisal tool for this study" className="rounded-lg border border-slate-200 p-3">
+            <p className="text-[14px] text-slate-900">
+              Rated with <strong>{info.name}</strong>{ownTool ? ' (chosen for this study)' : " (the review's tool)"}.
+            </p>
+            {record.suggestedTool && (
+              <p className="mt-1 text-[13px] text-amber-950">
+                Its own words point to {APPRAISAL_TOOLS[record.suggestedTool].name}{record.designEvidence ? ` (${record.designEvidence})` : ''}: {info.name} is built for {info.fitsFor}, {APPRAISAL_TOOLS[record.suggestedTool].name} for {APPRAISAL_TOOLS[record.suggestedTool].fitsFor}.
+              </p>
+            )}
+            {askTool ? (
+              <div role="group" aria-label={`Rate this study with ${nameOf(askTool.to)}?`} className="mt-2 space-y-2">
+                <Notice tone="warning">
+                  Rate this study with {nameOf(askTool.to)}? This deletes this study's {ratedCount} {info.name} {ratedCount === 1 ? 'rating' : 'ratings'}
+                  {editedCount > 0 ? `, ${editedCount} of them set by you` : ''}. Other studies keep theirs. The next run rates it with {nameOf(askTool.to)}.
+                </Notice>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={btn.primary} onClick={() => setStudyTool(askTool.to, true)}>Delete its ratings and change</button>
+                  <button type="button" className={btn.secondary} onClick={() => setAskTool(null)}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {record.suggestedTool && record.suggestedTool !== tool && (
+                  <button type="button" className={btn.small} disabled={busy !== null} onClick={() => chooseTool(record.suggestedTool === backTo ? null : record.suggestedTool!)}>
+                    Use {APPRAISAL_TOOLS[record.suggestedTool].name} for this study
+                  </button>
+                )}
+                {ownTool && (!record.suggestedTool || record.suggestedTool !== backTo) && (
+                  <button type="button" className={btn.small} disabled={busy !== null} onClick={() => chooseTool(null)}>
+                    Use the review's tool ({APPRAISAL_TOOLS[backTo].name})
+                  </button>
+                )}
+              </div>
+            )}
           </section>
 
           <section aria-label="Text that was read">

@@ -417,7 +417,7 @@ export const systematicReviewApi = {
   // ── Risk of bias, both tools (one set of endpoints; the review's tool says which) ──
 
   getAppraisalRecords: async (
-    id: string, params?: { search?: string; filter?: 'all' | 'toCheck' | 'pending'; page?: number; pageSize?: number }
+    id: string, params?: { search?: string; filter?: 'all' | 'toCheck' | 'pending'; page?: number; pageSize?: number; tool?: import('../types/systematicReview').RiskOfBiasTool }
   ): Promise<import('../types/systematicReview').PaginatedAppraisal> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').PaginatedAppraisal>>(`/api/v1/systematicreview/${id}/appraisal/records`, { params })),
 
@@ -434,6 +434,13 @@ export const systematicReviewApi = {
   rerunAppraisalForPaper: async (id: string, paperId: string, keepEdits = true): Promise<import('../types/systematicReview').AppraisalRecord> =>
     unwrap(await client.post<Wrap<import('../types/systematicReview').AppraisalRecord>>(
       `/api/v1/systematicreview/${id}/appraisal/papers/${paperId}/rerun`, { keepEdits })),
+
+  /** F2: rate one study with its own tool (null: the review's). clearRatings deletes that study's ratings, which the server requires when it has any. */
+  setStudyAppraisalTool: async (
+    id: string, paperId: string, tool: import('../types/systematicReview').RiskOfBiasTool | null, clearRatings: boolean,
+  ): Promise<import('../types/systematicReview').AppraisalRecord> =>
+    unwrap(await client.put<Wrap<import('../types/systematicReview').AppraisalRecord>>(
+      `/api/v1/systematicreview/${id}/appraisal/papers/${paperId}/tool`, { tool, clearRatings })),
 
   updateAppraisalRating: async (
     id: string, ratingId: string, update: import('../types/systematicReview').AppraisalRatingUpdate
