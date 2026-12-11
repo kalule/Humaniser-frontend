@@ -5,13 +5,14 @@ import { ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Scale, Search } from 'luc
 import { cn, disambiguateLabels } from '../../../lib/utils'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { useCreditGate } from '../../../hooks/useCreditGate'
+import { useJobRun } from '../../../hooks/useJobRun'
 import { useAuthStore } from '../../../store/authStore'
 import { btn } from '../../literatureReview/styles'
 import { AI_MIN_CREDITS, aiScreeningEstimate } from '../../../lib/screeningAids'
 import { CREDIT_COSTS } from '../../../config/creditCosts'
 import { ScreeningVerdictBadge } from '../../../components/app/ScreeningVerdictBadge'
 import type {
-  ScreeningAgreementRunStatus, ScreeningAgreementSummary, ScreeningRecord, ScreeningRunStatus,
+  ScreeningAgreementSummary, ScreeningRecord,
   ScreeningSummary, ScreeningVerdict, SystematicReviewDetail,
 } from '../../../types/systematicReview'
 
@@ -47,8 +48,6 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
   const [expanded, setExpanded] = useState(false)
   const [summary, setSummary] = useState<ScreeningAgreementSummary | null>(null)
   const [loadingSummary, setLoadingSummary] = useState(false)
-  const [runStatus, setRunStatus] = useState<ScreeningAgreementRunStatus | null>(null)
-  const [isRunningJob, setIsRunningJob] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
   const [showDisagreements, setShowDisagreements] = useState(false)
 
@@ -68,38 +67,21 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded])
 
-  useEffect(() => {
-    if (!isRunningJob) return
-    let cancelled = false
-    let timer: number | null = null
-    const poll = async () => {
-      try {
-        const status = await getScreeningAgreementRunStatus(reviewId)
-        if (cancelled) return
-        setRunStatus(status)
-        if (status.isRunning) {
-          timer = window.setTimeout(poll, 2000)
-        } else {
-          setIsRunningJob(false)
-          loadSummary()
-        }
-      } catch {
-        if (!cancelled) timer = window.setTimeout(poll, 5000)
-      }
-    }
-    poll()
-    return () => { cancelled = true; if (timer) clearTimeout(timer) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRunningJob, reviewId])
+  // C1: one shared start-and-follow (useJobRun): a "not running" answer right after the start no longer ends the run.
+  const agreementRun = useJobRun({
+    fetchStatus: () => getScreeningAgreementRunStatus(reviewId),
+    isRunning: st => st.isRunning,
+    onFinished: () => { void loadSummary() },
+  })
+  const runStatus = agreementRun.status
+  const isRunningJob = agreementRun.running
 
   const handleRun = async () => {
     if (!hasEnoughCredits(CREDIT_COSTS.systematicReviewScreeningAgreementCheck)) return
     setRunError(null)
     try {
-      setIsRunningJob(true)
-      await runScreeningAgreementCheck(reviewId)
+      await agreementRun.start(() => runScreeningAgreementCheck(reviewId))
     } catch {
-      setIsRunningJob(false)
       setRunError('Could not start the consistency check. Please try again.')
     }
   }
@@ -251,9 +233,6 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
 
-  const [runStatus, setRunStatus] = useState<ScreeningRunStatus | null>(null)
-  const [isRunningJob, setIsRunningJob] = useState(false)
-  const [statusChecking, setStatusChecking] = useState(true)
   const [runError, setRunError] = useState<string | null>(null)
 
   const [editingDecisionId, setEditingDecisionId] = useState<string | null>(null)
@@ -291,46 +270,25 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, sourceFilter, statusFilter, page, pageSize, reviewId])
 
-  // Poll AI screening run status (same shape as the Fetch papers step's fetch-status poll).
-  useEffect(() => {
-    let timer: number | null = null
-    let cancelled = false
-    const poll = async () => {
-      try {
-        const status = await getScreeningRunStatus(reviewId)
-        if (cancelled) return
-        setRunStatus(status)
-        if (status.isRunning) {
-          setIsRunningJob(true)
-          timer = window.setTimeout(poll, 2000)
-        } else if (isRunningJob) {
-          setIsRunningJob(false)
-          setRunError(null)
-          loadRecords()
-          loadDetail(reviewId).catch(() => {})
-          onSaved()
-        }
-      } catch (err) {
-        console.error('Failed to poll screening status', err)
-        if (!cancelled && isRunningJob) timer = window.setTimeout(poll, 5000)
-      }
-    }
-
-    if (isRunningJob) {
-      poll()
-    } else {
-      getScreeningRunStatus(reviewId).then(status => {
-        if (cancelled) return
-        setRunStatus(status)
-        if (status.isRunning) setIsRunningJob(true)
-      }).catch(() => {}).finally(() => {
-        if (!cancelled) setStatusChecking(false)
-      })
-    }
-
-    return () => { cancelled = true; if (timer) clearTimeout(timer) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRunningJob, reviewId])
+  // C1: start and follow the run with useJobRun. The old poll ran together with the start request and took the first
+  // "not running" (the queued job had not started yet) as the end, which re-enabled the button: a second click started a
+  // second paid run.
+  const screeningRun = useJobRun({
+    fetchStatus: () => getScreeningRunStatus(reviewId),
+    isRunning: st => st.isRunning,
+    onFinished: () => {
+      setRunError(null)
+      void loadRecords()
+      loadDetail(reviewId).catch(() => {})
+      onSaved()
+    },
+  })
+  const runStatus = screeningRun.status
+  const isRunningJob = screeningRun.running
+  const statusChecking = screeningRun.checking
+  // This run's own batch when the server reports it (reviewer-led runs screen the next records, not the pool).
+  const progressDone = runStatus?.runTotal != null ? runStatus.runDone ?? 0 : runStatus?.done ?? 0
+  const progressTotal = runStatus?.runTotal ?? runStatus?.total ?? 0
 
   const creditsAvailable = !user || hasUnlimitedCredits(user.creditsLimit) ? null : user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed
   const estimate = aiScreeningEstimate(mode, summary?.pending ?? 0, creditsAvailable)
@@ -339,11 +297,9 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
     if (!hasEnoughCredits(estimate.credits)) return
     setRunError(null)
     try {
-      setIsRunningJob(true)
-      await runAiScreeningAction(reviewId)
+      await screeningRun.start(() => runAiScreeningAction(reviewId))
     } catch (err) {
       console.error('Failed to start AI screening', err)
-      setIsRunningJob(false)
       const status = (err as { response?: { status?: number } })?.response?.status
       setRunError(status === 402 ? `Not enough credits for this run (about ${estimate.credits}).` : 'Could not start AI screening. Please try again.')
     }
@@ -444,7 +400,7 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
         >
           {isRunningJob ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
           {isRunningJob
-            ? `Working… ${runStatus?.done ?? 0}/${runStatus?.total ?? 0}`
+            ? `Working… ${progressDone}/${progressTotal}`
             : mode === 'ReviewerLedger'
               ? `Suggest for the next ${estimate.records} records`
               : `Run AI screening on ${estimate.records} records`}

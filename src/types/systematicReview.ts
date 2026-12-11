@@ -307,6 +307,10 @@ export interface ScreeningRunStatus {
   isRunning: boolean
   done:      number
   total:     number
+  /** C1: papers the current run has screened; null when no run is open. */
+  runDone?:  number | null
+  /** C1: papers the current run set out to screen (its batch, not the pool); null when no run is open. */
+  runTotal?: number | null
 }
 
 // ── Screening agreement check (dual-reviewer QA overlay) ────────────────────

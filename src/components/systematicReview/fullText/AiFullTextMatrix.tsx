@@ -3,11 +3,12 @@ import { ChevronDown, ChevronUp, Loader2, Search, Upload } from 'lucide-react'
 import { cn, disambiguateLabels } from '../../../lib/utils'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { useCreditGate } from '../../../hooks/useCreditGate'
+import { useJobRun } from '../../../hooks/useJobRun'
 import { CREDIT_COSTS } from '../../../config/creditCosts'
 import { btn } from '../../literatureReview/styles'
 import { ScreeningVerdictBadge } from '../../../components/app/ScreeningVerdictBadge'
 import type {
-  FullTextScreeningFilter, FullTextScreeningRecord, FullTextScreeningRunStatus,
+  FullTextScreeningFilter, FullTextScreeningRecord,
   FullTextScreeningSummary, OverallScreeningDecision, ScreeningVerdict, SystematicReviewDetail,
 } from '../../../types/systematicReview'
 
@@ -79,9 +80,6 @@ export function AiFullTextMatrix({ reviewId, detail, onSaved }: AiFullTextMatrix
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
 
-  const [runStatus, setRunStatus] = useState<FullTextScreeningRunStatus | null>(null)
-  const [isRunningJob, setIsRunningJob] = useState(false)
-  const [statusChecking, setStatusChecking] = useState(true)
   const [runError, setRunError] = useState<string | null>(null)
 
   const [editingDecisionId, setEditingDecisionId] = useState<string | null>(null)
@@ -129,56 +127,28 @@ export function AiFullTextMatrix({ reviewId, detail, onSaved }: AiFullTextMatrix
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, sourceFilter, filter, page, pageSize, reviewId])
 
-  // Poll AI screening run status (same shape as the Title and abstract step's poll).
-  useEffect(() => {
-    let timer: number | null = null
-    let cancelled = false
-    const poll = async () => {
-      try {
-        const status = await getFullTextScreeningRunStatus(reviewId)
-        if (cancelled) return
-        setRunStatus(status)
-        if (status.isRunning) {
-          setIsRunningJob(true)
-          timer = window.setTimeout(poll, 2000)
-        } else if (isRunningJob) {
-          setIsRunningJob(false)
-          setRunError(null)
-          loadRecords()
-          loadDetail(reviewId).catch(() => {})
-          onSaved()
-        }
-      } catch (err) {
-        console.error('Failed to poll full text screening status', err)
-        if (!cancelled && isRunningJob) timer = window.setTimeout(poll, 5000)
-      }
-    }
-
-    if (isRunningJob) {
-      poll()
-    } else {
-      getFullTextScreeningRunStatus(reviewId).then(status => {
-        if (cancelled) return
-        setRunStatus(status)
-        if (status.isRunning) setIsRunningJob(true)
-      }).catch(() => {}).finally(() => {
-        if (!cancelled) setStatusChecking(false)
-      })
-    }
-
-    return () => { cancelled = true; if (timer) clearTimeout(timer) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRunningJob, reviewId])
+  // C1: start and follow the run with useJobRun (the old poll took the first "not running" after the start as the end).
+  const fullTextRun = useJobRun({
+    fetchStatus: () => getFullTextScreeningRunStatus(reviewId),
+    isRunning: st => st.isRunning,
+    onFinished: () => {
+      setRunError(null)
+      void loadRecords()
+      loadDetail(reviewId).catch(() => {})
+      onSaved()
+    },
+  })
+  const runStatus = fullTextRun.status
+  const isRunningJob = fullTextRun.running
+  const statusChecking = fullTextRun.checking
 
   const handleRunFullTextScreening = async () => {
     if (!hasEnoughCredits(CREDIT_COSTS.systematicReviewFullTextScreening)) return
     setRunError(null)
     try {
-      setIsRunningJob(true)
-      await runFullTextScreeningAction(reviewId)
+      await fullTextRun.start(() => runFullTextScreeningAction(reviewId))
     } catch (err) {
       console.error('Failed to start full text screening', err)
-      setIsRunningJob(false)
       setRunError('Could not start full text screening. Please try again.')
     }
   }
