@@ -186,6 +186,12 @@ export function extractPlan(
 }
 
 export type RunStatus = 'Queued' | 'Running' | 'Succeeded' | 'PartiallySucceeded' | 'Failed' | 'Cancelled'
+/** GET constructs/check: the studies with no recorded outcome construct and what checking them costs (review 398a5e8f, D-5). */
+export interface ConstructCheck {
+  available: boolean; reason: string | null; studiesToCheck: number; studiesRecorded: number
+  creditsPerStudy: number; totalCredits: number; outcome: string | null; outcomeSource: string
+}
+
 export interface ReviewRun { id: string; kind: string; status: RunStatus; stage: string | null; done: number; total: number; errorCode: string | null; errorMessage: string | null; creditsCharged: number; startedAt: string; finishedAt: string | null }
 
 export interface Evidence { source: string; field: string; quote: string }

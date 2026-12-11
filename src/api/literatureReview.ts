@@ -1,6 +1,6 @@
 import client from './client'
 import type {
-  ApproveResult, BulkResult, BulkUndoResult, Coverage, Exclusion, Extraction, Gap, ImportResult, IssueList, Issue, Outline, OutlineSection, PoolSource,
+  ApproveResult, BulkResult, ConstructCheck, BulkUndoResult, Coverage, Exclusion, Extraction, Gap, ImportResult, IssueList, Issue, Outline, OutlineSection, PoolSource,
   Landmark, Reason, Review, SearchStrategy, SectionVersion, ReviewOptions, ReviewRun, ReviewSummary, ScopeAdvice, ScreeningItem, ScreeningList, Section, SourceCheck, Theme,
   TypeRecommendation,
 } from '../lib/literatureReview'
@@ -68,7 +68,12 @@ export const literatureReviewApi = {
     client.post<Extraction>(`${base}/${id}/extraction`, { consentAccepted, force, ...(studyIds ? { studyIds } : {}) }).then(data),
 
   // Runs, themes, gaps
-  latestRun: (id: string, kind: 'Themes' | 'Draft' | 'Verify') => client.get<ReviewRun | null>(`${base}/${id}/runs/latest`, { params: { kind } }).then(data),
+  latestRun: (id: string, kind: 'Themes' | 'Draft' | 'Verify' | 'Constructs') => client.get<ReviewRun | null>(`${base}/${id}/runs/latest`, { params: { kind } }).then(data),
+  /** Review 398a5e8f (D-5): what "Check constructs" would cost. No model call, nothing charged. */
+  constructCheckEstimate: (id: string) => client.get<ConstructCheck>(`${base}/${id}/constructs/check`).then(data),
+  /** Starts the paid run for the estimated studies; refused when expectedCount no longer matches. Poll latestRun(id, 'Constructs'). */
+  startConstructCheck: (id: string, expectedCount: number) =>
+    client.post<ReviewRun>(`${base}/${id}/constructs/check`, { expectedCount }).then(data),
   synthesise: (id: string) => client.post<ReviewRun>(`${base}/${id}/themes/synthesise`).then(data),
   themes: (id: string) => client.get<Theme[]>(`${base}/${id}/themes`).then(data),
   createTheme: (id: string, body: { title: string; summary?: string; sources?: { literatureId: string; stance?: string }[] }) =>

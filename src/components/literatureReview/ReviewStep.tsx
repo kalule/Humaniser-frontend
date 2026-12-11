@@ -13,6 +13,7 @@ import { Chip, Loading, Notice, Panel, RunBanner } from './ui'
 import { btn, inputClass } from './styles'
 import { useRunPoll } from '../../hooks/useRunPoll'
 import { ShareDocumentButton } from '../sharing/ShareDocumentDialog'
+import { ConstructCheck } from './ConstructCheck'
 
 /**
  * Step 6: the check, the issues and the export. The server refuses export and the editor hand-off while anything
@@ -96,6 +97,7 @@ export function ReviewStep({ review, onChanged }: { review: Review; onChanged: (
         <p className="mt-2 text-[12px] text-slate-600">In the editor the text is yours to change; the studio's checks apply to what you export from here.</p>
       </Panel>
 
+      <ConstructCheck reviewId={review.id} onFinished={() => { load(); onChanged() }} />
       {showIssues ? <IssueGroup title={`Blocking (${blocking.length})`} empty="Nothing blocking." issues={blocking} busy={busy || running} onFix={fix} onDismiss={dismiss} /> : null}
       {showIssues ? <IssueGroup title={`Warnings (${warnings.length})`} empty="No warnings." issues={warnings} busy={busy || running} onFix={fix} onDismiss={dismiss} /> : null}
       {showIssues && data && data.issues.some(i => i.status === 'Dismissed') ? (
