@@ -32,7 +32,7 @@ describe('how a grade is drawn', () => {
 
 describe('where a rating came from', () => {
   it('says it in words', () => {
-    expect(sourceLabel(rating({ source: 'Calculated' }))).toBe('Calculated from the meta-analysis')
+    expect(sourceLabel(rating({ source: 'Calculated' }))).toBe('Calculated from the study data')
     expect(sourceLabel(rating())).toBe('Rated by the model')
     expect(sourceLabel(rating({ source: 'You' }))).toBe('Set by you')
     expect(sourceLabel(rating({ source: 'None' }))).toBe('Not rated yet')
@@ -85,7 +85,7 @@ describe('summary lines', () => {
     expect(methodsSentence(summary())).toBeNull()
     expect(methodsSentence(summary({ ratingsTotal: 15, calculated: 4, byModel: 9, setByYou: 2, checked: 6, aiModel: 'gpt-x', noEvidence: 1 })))
       .toBe('The certainty of the evidence for 2 outcomes was rated with the GRADE approach, starting High for randomised evidence and considering risk of bias, inconsistency, indirectness, imprecision and publication bias. '
-        + 'Of 15 ratings, 4 calculated from the meta-analysis, 9 rated by an AI model (gpt-x), 2 set by the reviewer. The reviewer confirmed or set 6 of them.')
+        + 'Of 15 ratings, 4 calculated from the studies\' risk of bias or the meta-analysis, 9 rated by an AI model (gpt-x), 2 set by the reviewer. The reviewer confirmed or set 6 of them.')
     expect(methodsSentence(summary({ observational: true, ratingsTotal: 8, byModel: 8 }))).toMatch(/starting Low for non-randomised evidence, with upgrades considered/)
   })
 })

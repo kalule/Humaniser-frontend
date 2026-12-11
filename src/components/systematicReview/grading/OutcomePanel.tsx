@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, X } from 'lucide-react'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import {
-  DOMAIN_LEVELS, UPGRADE_LEVELS, gradeStyle, keepEditsSentence, ratingState, sourceLabel, STALE_NOTE,
+  gradeStyle, levelsFor, keepEditsSentence, ratingState, sourceLabel, STALE_NOTE,
 } from '../../../lib/gradingAids'
 import type { GradingRating, GradingRecord } from '../../../types/systematicReview'
 import { Notice } from '../../literatureReview/ui'
@@ -19,7 +19,7 @@ function RatingBlock({ reviewId, rating, busy, act }: {
   act: (key: string, action: () => Promise<unknown>, failure: string) => void
 }) {
   const state = ratingState(rating)
-  const levels = rating.kind === 'Domain' ? DOMAIN_LEVELS : UPGRADE_LEVELS
+  const levels = levelsFor(rating)
   return (
     <li className="rounded-lg border border-slate-200 p-3">
       <fieldset disabled={busy !== null}>

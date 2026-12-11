@@ -36,6 +36,15 @@ export const gradeStyle = (value: string): GradeStyle => STYLES[value] ?? STYLES
 export const DOMAIN_LEVELS = ['NotSerious', 'Serious', 'VerySerious', 'Unclear']
 export const UPGRADE_LEVELS = ['Present', 'Absent']
 
+/**
+ * H2: the levels a reviewer can choose for a rating. Unclear is a GRADE answer for publication bias only; another domain keeps it on show
+ * only while an earlier run's Unclear is still its rating, so the reviewer sees what is there and replaces it.
+ */
+export function levelsFor(r: GradingRating): string[] {
+  if (r.kind !== 'Domain') return UPGRADE_LEVELS
+  return r.key === 'PublicationBias' || r.rating === 'Unclear' ? DOMAIN_LEVELS : DOMAIN_LEVELS.filter(l => l !== 'Unclear')
+}
+
 export type RatingState = 'pending' | 'edited' | 'ok'
 
 export function ratingState(r: GradingRating): RatingState {
@@ -46,7 +55,7 @@ export function ratingState(r: GradingRating): RatingState {
 /** Where a rating came from, in words. */
 export function sourceLabel(r: GradingRating): string {
   switch (r.source) {
-    case 'Calculated': return 'Calculated from the meta-analysis'
+    case 'Calculated': return 'Calculated from the study data'
     case 'Model': return 'Rated by the model'
     case 'You': return 'Set by you'
     default: return 'Not rated yet'
@@ -74,7 +83,7 @@ export function keepEditsSentence(edited: number): string {
   return `You set ${plural(edited, 'rating')} for this outcome. Keep ${edited === 1 ? 'it' : 'them'} and grade the rest again, or replace everything with a fresh grading?`
 }
 
-export const STALE_NOTE = 'A study value or risk-of-bias rating changed after this was graded. Grade it again to bring it up to date.'
+export const STALE_NOTE = 'A study value or risk-of-bias rating changed after this was graded, or the model answered Unclear where GRADE needs a judgement. Grade it again to bring it up to date.'
 export const NO_EVIDENCE_NOTE = 'No included study reported a value for this outcome, so there is nothing to grade.'
 
 export function checkingProgress(s: GradingSummary): string | null {
@@ -102,7 +111,7 @@ export function methodsSentence(s: GradingSummary): string | null {
   if (!s.ratingsTotal) return null
   const model = s.aiModel ? `an AI model (${s.aiModel})` : 'an AI model'
   const sources: string[] = []
-  if (s.calculated) sources.push(`${s.calculated} calculated from the meta-analysis`)
+  if (s.calculated) sources.push(`${s.calculated} calculated from the studies' risk of bias or the meta-analysis`)
   if (s.byModel) sources.push(`${s.byModel} rated by ${model}`)
   if (s.setByYou) sources.push(`${s.setByYou} set by the reviewer`)
   const start = s.observational ? 'Low for non-randomised evidence, with upgrades considered' : 'High for randomised evidence'

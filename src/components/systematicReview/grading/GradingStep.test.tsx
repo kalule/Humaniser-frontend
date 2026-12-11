@@ -164,10 +164,22 @@ describe('checking an outcome', () => {
     setup()
     fireEvent.click(await screen.findByRole('button', { name: 'Exacerbations' }))
     const panel = await screen.findByRole('dialog', { name: /Ratings for Exacerbations/ })
-    expect(within(panel).getByText('Calculated from the meta-analysis')).toBeTruthy()
+    expect(within(panel).getByText('Calculated from the study data')).toBeTruthy()
     const group = within(panel).getByRole('group', { name: 'Imprecision' })
     fireEvent.click(within(group).getByRole('radio', { name: /Very serious/ }))
     await waitFor(() => expect(sr.updateGradingRating).toHaveBeenCalledWith('r1', 'r3', { rating: 'VerySerious' }))
+  })
+
+  it('H2: offers Unclear for publication bias only, and still shows an Unclear an earlier run gave', async () => {
+    const keys = ['RiskOfBias', 'Inconsistency', 'Indirectness', 'Imprecision', 'PublicationBias']
+    sr.getGradingRecords.mockResolvedValue(pageOf([record({ ratings: LABELS.map((_, i) => rating(i, { key: keys[i], rating: i === 2 ? 'Unclear' : 'NotSerious' })) })]))
+    setup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Exacerbations' }))
+    const panel = await screen.findByRole('dialog', { name: /Ratings for Exacerbations/ })
+    expect(within(within(panel).getByRole('group', { name: 'Imprecision' })).queryByRole('radio', { name: /Unclear/ })).toBeNull()
+    expect(within(within(panel).getByRole('group', { name: 'Publication bias' })).getByRole('radio', { name: /Unclear/ })).toBeTruthy()
+    const old = within(within(panel).getByRole('group', { name: 'Indirectness' })).getByRole('radio', { name: /Unclear/ }) as HTMLInputElement
+    expect(old.checked).toBe(true)
   })
 
   it('confirms a rating as read, and puts the original back', async () => {
