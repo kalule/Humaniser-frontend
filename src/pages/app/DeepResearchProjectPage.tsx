@@ -242,7 +242,7 @@ function ProgressTab({ project }: { project: EvidenceProject }) {
         const progress = stageProgress(s)
         const remaining = formatRemaining(s.remainingSeconds)
         const percent = s.itemsTotal > 0 ? Math.round((s.itemsDone / s.itemsTotal) * 100) : 0
-        return <li key={s.stage} className={cn('px-4 py-3', i > 0 && 'border-t border-slate-100')}>
+        return <li key={s.key} className={cn('px-4 py-3', i > 0 && 'border-t border-slate-100')}>
           <div className="flex items-center gap-2.5">
             <StageIcon stage={s} />
             <span className={cn('text-[13.5px] font-medium', s.state === 'waiting' ? 'text-slate-400' : 'text-slate-900')}>{i + 1}. {s.label}</span>
@@ -265,7 +265,8 @@ function ProgressTab({ project }: { project: EvidenceProject }) {
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <h3 className="text-[13.5px] font-semibold text-slate-900">Records so far</h3>
         <dl className="mt-2 space-y-1 text-[13px]">
-          <Count label="Found by the searches" value={c.identified} />
+          <Count label={c.identifiedByCitationChaining ? 'Found by the searches and citation links' : 'Found by the searches'} value={c.identified} />
+          {!!c.identifiedByCitationChaining && <Count label="Of these, through citation links" value={c.identifiedByCitationChaining} />}
           <Count label="After removing duplicates" value={c.afterDeduplication} />
           <Count label="Could not be verified (dropped)" value={c.unresolvable} />
           <Count label="Retracted (dropped)" value={c.retracted} />

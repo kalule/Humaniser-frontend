@@ -220,7 +220,7 @@ describe('Deep Research project page', () => {
     api.pause.mockResolvedValue(project({ status: 'Paused', resumeStatus: 'Extracting', stages }))
     open()
 
-    expect(await screen.findByText('7. Extract evidence')).toBeTruthy()
+    expect(await screen.findByText('8. Extract evidence')).toBeTruthy()
     expect(screen.getByText('2 of 5 papers')).toBeTruthy()
     expect(screen.getByText(/about 3 min left/)).toBeTruthy()
     expect(screen.getByText('14 of 14 searches')).toBeTruthy()

@@ -30,8 +30,28 @@ const plan = (over: Partial<ResearchPlanContent> = {}): ResearchPlanContent => (
 describe('timeline', () => {
   it('lists every stage in pipeline order, with stages not reached yet as waiting', () => {
     const t = timeline([stage({ stage: 'Plan', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'Strategy', status: 'Running', itemsTotal: 1, itemsDone: 0 })])
-    expect(t.map(s => s.stage)).toEqual(['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'FullText', 'Extraction'])
-    expect(t.map(s => s.state)).toEqual(['done', 'running', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
+    expect(t.map(s => s.stage)).toEqual(['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'FullText', 'Extraction'])
+    expect(t.map(s => s.state)).toEqual(['done', 'running', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
+  })
+
+  it('gives the round after the search was widened lines of its own, not "continued"', () => {
+    const t = timeline([
+      stage({ stage: 'Resolve', itemsTotal: 400, itemsDone: 400 }), stage({ stage: 'Screening', itemsTotal: 380, itemsDone: 380, costUsd: 0.04 }),
+      stage({ stage: 'Expansion', itemsTotal: 10, itemsDone: 10 }),
+      stage({ stage: 'Resolve', attempt: 2, itemsTotal: 90, itemsDone: 90 }), stage({ stage: 'Screening', attempt: 2, status: 'Running', itemsTotal: 85, itemsDone: 30, costUsd: 0.01 }),
+    ])
+    expect(t.map(s => s.key)).toEqual(['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'Resolve#2', 'Screening#2', 'FullText', 'Extraction'])
+    const first = t.find(s => s.key === 'Screening')!, second = t.find(s => s.key === 'Screening#2')!
+    expect(first).toMatchObject({ state: 'done', attempts: 1, itemsTotal: 380 })
+    expect(first.costUsd).toBeCloseTo(0.04)
+    expect(second).toMatchObject({ label: 'Screen the new records', state: 'running', attempts: 1, itemsDone: 30, itemsTotal: 85 })
+    expect(t.find(s => s.key === 'Resolve#2')!.label).toBe('Check the new records')
+  })
+
+  it('shows no second round when the widened search found nothing new', () => {
+    const t = timeline([stage({ stage: 'Screening' }), stage({ stage: 'Expansion', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'FullText', status: 'Running' })])
+    expect(t.map(s => s.key)).not.toContain('Screening#2')
+    expect(t.find(s => s.key === 'Expansion')!.state).toBe('done')
   })
 
   it('takes state and counts from the last run of a stage and sums time, cost and reuse over all runs', () => {

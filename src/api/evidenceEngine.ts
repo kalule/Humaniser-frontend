@@ -7,13 +7,13 @@ const data = <T>(response: { data: T }) => response.data
 const base = '/api/v1/research/deep-research-projects'
 
 export type EvidenceProjectStatus =
-  | 'Created' | 'Planning' | 'AwaitingPlanApproval' | 'Searching' | 'Resolving' | 'Screening' | 'RetrievingFullText'
+  | 'Created' | 'Planning' | 'AwaitingPlanApproval' | 'Searching' | 'Resolving' | 'Screening' | 'Expanding' | 'RetrievingFullText'
   | 'Extracting' | 'AwaitingMatrixApproval' | 'MatrixApproved' | 'Paused' | 'Cancelled' | 'Failed' | 'BudgetExceeded'
   // The report stages, which follow an approved matrix when the server has reports switched on.
   | 'Synthesising' | 'Outlining' | 'Writing' | 'Validating' | 'ReportReady' | 'ReportBlocked'
 
 export type EvidenceStageName =
-  | 'Plan' | 'Strategy' | 'Retrieval' | 'Resolve' | 'Screening' | 'FullText' | 'Extraction'
+  | 'Plan' | 'Strategy' | 'Retrieval' | 'Resolve' | 'Screening' | 'Expansion' | 'FullText' | 'Extraction'
   | 'Synthesis' | 'Outline' | 'Writing' | 'Validation'
 
 export interface EvidenceStage {
@@ -42,6 +42,8 @@ export interface EvidenceCounts {
   identified: number; afterDeduplication: number; unresolvable: number; retracted: number; overCap: number
   screened: number; included: number; excluded: number; fullTextObtained: number; abstractOnly: number
   extracted: number; evidenceRecords: number
+  /** Of `identified`, the records reached through the citation links of included papers. Absent from older servers. */
+  identifiedByCitationChaining?: number
 }
 
 export interface EvidenceProject {

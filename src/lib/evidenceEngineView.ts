@@ -6,7 +6,7 @@ import type {
 // What the Deep Research project page shows, worked out from what the server sent. No network, no React:
 // every rule here is covered by evidenceEngineView.test.ts.
 
-export const STAGE_ORDER: EvidenceStageName[] = ['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'FullText', 'Extraction']
+export const STAGE_ORDER: EvidenceStageName[] = ['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'FullText', 'Extraction']
 
 /** The stages that follow an approved matrix. Shown only once the project has reached them. */
 export const REPORT_STAGE_ORDER: EvidenceStageName[] = ['Synthesis', 'Outline', 'Writing', 'Validation']
@@ -17,6 +17,7 @@ export const STAGE_LABEL: Record<EvidenceStageName, string> = {
   Retrieval: 'Search the databases',
   Resolve: 'Check records and remove duplicates',
   Screening: 'Screen titles and abstracts',
+  Expansion: 'Widen the search',
   FullText: 'Find open-access full text',
   Extraction: 'Extract evidence',
   Synthesis: 'Find themes in the evidence',
@@ -32,6 +33,7 @@ export const STAGE_UNIT: Record<EvidenceStageName, [one: string, many: string]> 
   Retrieval: ['search', 'searches'],
   Resolve: ['record', 'records'],
   Screening: ['record', 'records'],
+  Expansion: ['step', 'steps'],
   FullText: ['paper', 'papers'],
   Extraction: ['paper', 'papers'],
   Synthesis: ['step', 'steps'],
@@ -41,7 +43,7 @@ export const STAGE_UNIT: Record<EvidenceStageName, [one: string, many: string]> 
 }
 
 const WORKING: ReadonlySet<EvidenceProjectStatus> = new Set([
-  'Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'RetrievingFullText', 'Extracting', 'Synthesising', 'Outlining', 'Writing', 'Validating',
+  'Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'Expanding', 'RetrievingFullText', 'Extracting', 'Synthesising', 'Outlining', 'Writing', 'Validating',
 ])
 
 /** A worker should be running: the page keeps polling. */
@@ -69,6 +71,7 @@ export function statusLabel(status: EvidenceProjectStatus): string {
     case 'Searching': return 'Searching'
     case 'Resolving': return 'Checking records'
     case 'Screening': return 'Screening'
+    case 'Expanding': return 'Widening the search'
     case 'RetrievingFullText': return 'Finding full text'
     case 'Extracting': return 'Extracting evidence'
     case 'AwaitingMatrixApproval': return 'Waiting for you: review the evidence'
@@ -89,6 +92,8 @@ export function statusLabel(status: EvidenceProjectStatus): string {
 export type StageState = 'done' | 'running' | 'stopped' | 'failed' | 'waiting'
 
 export interface TimelineStage {
+  /** Unique per line: the stage name, or "Resolve#2" and "Screening#2" for the round after the search was widened. */
+  key: string
   stage: EvidenceStageName
   label: string
   state: StageState
@@ -103,20 +108,36 @@ export interface TimelineStage {
   error: string | null
 }
 
+const SECOND_ROUND_LABEL: Partial<Record<EvidenceStageName, string>> = {
+  Resolve: 'Check the new records',
+  Screening: 'Screen the new records',
+}
+
 /**
  * One line per stage in pipeline order. A stage can have several runs (a pause, a failure, a restart after
  * the worker died): the last run decides the state and the counts, and time and cost are summed over all of them.
+ * Runs come in the order they started. Resolve and Screening runs after the search was widened are the second
+ * round, over the new records only, and get lines of their own after "Widen the search" once they have started.
  */
 export function timeline(stages: EvidenceStage[], withReport = stages.some(s => REPORT_STAGE_ORDER.includes(s.stage))): TimelineStage[] {
-  return [...STAGE_ORDER, ...(withReport ? REPORT_STAGE_ORDER : [])].map(name => {
-    const runs = stages.filter(s => s.stage === name)
+  const widenedAt = stages.findIndex(s => s.stage === 'Expansion')
+  const secondRound = (i: number) => widenedAt >= 0 && i > widenedAt
+  const lines: { key: string; name: EvidenceStageName; round: 1 | 2 }[] = []
+  for (const name of [...STAGE_ORDER, ...(withReport ? REPORT_STAGE_ORDER : [])]) {
+    lines.push({ key: name, name, round: 1 })
+    if (name === 'Expansion')
+      for (const again of ['Resolve', 'Screening'] as EvidenceStageName[])
+        if (stages.some((s, i) => s.stage === again && secondRound(i))) lines.push({ key: `${again}#2`, name: again, round: 2 })
+  }
+  return lines.map(({ key, name, round }) => {
+    const runs = stages.filter((s, i) => s.stage === name && (name !== 'Resolve' && name !== 'Screening' || secondRound(i) === (round === 2)))
     const last = runs[runs.length - 1]
     const state: StageState = !last ? 'waiting'
       : last.status === 'Completed' ? 'done'
       : last.status === 'Running' ? 'running'
       : last.status === 'Failed' ? 'failed' : 'stopped'
     return {
-      stage: name, label: STAGE_LABEL[name], state,
+      key, stage: name, label: round === 2 ? SECOND_ROUND_LABEL[name] ?? STAGE_LABEL[name] : STAGE_LABEL[name], state,
       elapsedSeconds: runs.reduce((sum, r) => sum + r.elapsedSeconds, 0),
       remainingSeconds: state === 'running' ? last.estimatedRemainingSeconds : null,
       itemsDone: last?.itemsDone ?? 0, itemsTotal: last?.itemsTotal ?? 0,
