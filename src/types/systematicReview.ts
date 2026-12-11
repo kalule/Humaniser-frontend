@@ -916,6 +916,8 @@ export interface GradingRecord {
   noEvidence:        boolean
   ratings:           GradingRating[]
   upgradeRatings:    GradingRating[]
+  /** Why the outcome needs grading again, in a sentence; null when it is up to date (H3). */
+  staleReason?:      string | null
 }
 
 export interface GradingSummary {

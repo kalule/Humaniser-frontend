@@ -1,4 +1,4 @@
-import { gradeStyle, NO_EVIDENCE_NOTE, STALE_NOTE } from '../../../lib/gradingAids'
+import { gradeStyle, NO_EVIDENCE_NOTE, staleNote } from '../../../lib/gradingAids'
 import type { GradingRecord } from '../../../types/systematicReview'
 import { btn } from '../../literatureReview/styles'
 
@@ -81,7 +81,7 @@ export function OutcomeTable({ records, observational, onOpen, onGoToExtraction 
                       <td className="border-l border-slate-100 px-3 py-2 align-top">
                         <GradeChip value={r.overall} />
                         <p className="mt-1 text-[13px] text-slate-800">{r.certaintyReason}</p>
-                        {r.stale && <p className="mt-1 text-[13px] font-medium text-amber-950">{STALE_NOTE}</p>}
+                        {r.stale && <p className="mt-1 text-[13px] font-medium text-amber-950">{staleNote(r)}</p>}
                       </td>
                     </>
                   )}

@@ -83,6 +83,9 @@ export function keepEditsSentence(edited: number): string {
   return `You set ${plural(edited, 'rating')} for this outcome. Keep ${edited === 1 ? 'it' : 'them'} and grade the rest again, or replace everything with a fresh grading?`
 }
 
+/** The server's reason when it gives one (H3), otherwise the general note. */
+export const staleNote = (r: { staleReason?: string | null }) => r.staleReason || STALE_NOTE
+
 export const STALE_NOTE = 'A study value or risk-of-bias rating changed after this was graded, or the model answered Unclear where GRADE needs a judgement. Grade it again to bring it up to date.'
 export const NO_EVIDENCE_NOTE = 'No included study reported a value for this outcome, so there is nothing to grade.'
 

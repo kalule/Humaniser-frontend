@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, X } from 'lucide-react'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import {
-  gradeStyle, levelsFor, keepEditsSentence, ratingState, sourceLabel, STALE_NOTE,
+  gradeStyle, levelsFor, keepEditsSentence, ratingState, sourceLabel, staleNote,
 } from '../../../lib/gradingAids'
 import type { GradingRating, GradingRecord } from '../../../types/systematicReview'
 import { Notice } from '../../literatureReview/ui'
@@ -114,7 +114,7 @@ export function OutcomePanel({ reviewId, record, onClose, onRecord, onChanged }:
           <section aria-label="Certainty" className="rounded-lg border border-slate-200 p-3">
             <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-slate-900">Certainty <GradeChip value={record.overall} /></p>
             <p className="mt-1 text-[14px] text-slate-900">{record.certaintyReason}</p>
-            {record.stale && <p className="mt-1 text-[13px] font-medium text-amber-950">{STALE_NOTE}</p>}
+            {record.stale && <p className="mt-1 text-[13px] font-medium text-amber-950">{staleNote(record)}</p>}
           </section>
 
           <ul className="space-y-3">
