@@ -431,6 +431,13 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
       {runError && (
         <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{runError}</p>
       )}
+      {/* C2: records the last run could not screen stay Pending; say so (they were not charged) instead of leaving them silently. */}
+      {!isRunningJob && (runStatus?.lastRunNotScreened ?? 0) > 0 && (
+        <p className="text-[12px] text-amber-text bg-amber-tint/60 border border-amber-accent/30 rounded-lg px-3 py-2 mb-4" role="status">
+          {runStatus!.lastRunNotScreened} record{runStatus!.lastRunNotScreened === 1 ? '' : 's'} could not be screened in the last run
+          (the AI call failed). They were not charged and are still waiting; run it again to try them.
+        </p>
+      )}
 
       <AgreementCheckPanel reviewId={reviewId} />
 

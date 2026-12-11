@@ -311,6 +311,8 @@ export interface ScreeningRunStatus {
   runDone?:  number | null
   /** C1: papers the current run set out to screen (its batch, not the pool); null when no run is open. */
   runTotal?: number | null
+  /** C2: records the last finished run set out to screen but could not; null when it screened them all. */
+  lastRunNotScreened?: number | null
 }
 
 // ── Screening agreement check (dual-reviewer QA overlay) ────────────────────

@@ -54,4 +54,10 @@ describe('C1: AI screening start', () => {
     render(<MemoryRouter><AiScreeningMatrix reviewId={detail.id} detail={detail} onSaved={() => {}} mode="ReviewerLedger" /></MemoryRouter>)
     expect(await screen.findByText(/Working… 5\/20/)).toBeTruthy()
   })
+
+  it('C2: says how many records the last run could not screen, instead of leaving them Pending silently', async () => {
+    sr.getScreeningRunStatus.mockResolvedValue({ isRunning: false, done: 15, total: 20, lastRunNotScreened: 5 })
+    render(<MemoryRouter><AiScreeningMatrix reviewId={detail.id} detail={detail} onSaved={() => {}} mode="AiAssisted" /></MemoryRouter>)
+    expect(await screen.findByText(/5 records could not be screened in the last run/)).toBeTruthy()
+  })
 })
