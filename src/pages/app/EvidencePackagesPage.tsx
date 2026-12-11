@@ -14,6 +14,7 @@ import { useAuthStore } from '../../store/authStore'
 import { cn } from '../../lib/utils'
 import { formatLibraryDate, formatLibraryDateTime, humaniseReason, label, labelText, nextStep } from '../../lib/researchLabels'
 import { groupPackages, isInProgress, questionSummary, scopeDetails, type PackageGroup } from '../../lib/evidencePackagesView'
+import { useAcknowledgedExport } from '../../lib/exportAcknowledgement'
 
 const LIST_POLL_MS = 5000
 const secondary = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50'
@@ -112,6 +113,7 @@ function PackageDetails({ evidence, summary, group, onSelectRun }: {
   const qs = questionSummary(evidence.evidenceQuestions)
   const scope = scopeDetails(evidence)
   const [downloading, setDownloading] = useState(false)
+  const { run: runExport, dialog: exportDialog } = useAcknowledgedExport()
 
   const downloadJson = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: 'application/json' }))
@@ -121,7 +123,7 @@ function PackageDetails({ evidence, summary, group, onSelectRun }: {
   }
   const downloadReport = async () => {
     setDownloading(true)
-    try { await deepResearchApi.exportReportDocx(evidence.sessionId) }
+    try { await runExport(ack => deepResearchApi.exportReportDocx(evidence.sessionId, ack)) }
     catch (err) { toast.error(apiErrorMessage(err, 'The Word report could not be made. Open the session in Deep Research to download it.')) }
     finally { setDownloading(false) }
   }
@@ -220,6 +222,7 @@ function PackageDetails({ evidence, summary, group, onSelectRun }: {
         <p className="mt-1">This snapshot keeps the evidence as it was when the run finished. Later source decisions appear in the research session.</p>
       </div></details>
     </div>
+    {exportDialog}
   </article>
 }
 

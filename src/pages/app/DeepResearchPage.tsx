@@ -19,6 +19,7 @@ import {
 } from '../../api/deepResearch'
 import { RUN_STEPS, currentStep, elapsedLabel, stepState, timeLeftLabel } from '../../lib/deepResearchReport'
 import { buildReportLocally, reportToWordHtml } from '../../lib/deepResearchLocalReport'
+import { useAcknowledgedExport } from '../../lib/exportAcknowledgement'
 import {
   POLL_INTERVAL_MS,
   STALL_AFTER_MS, activeSessionFor, apiErrorMessage, reportFailureHint, timeAgo, isQuestionValid, progressPercent, shouldPoll,
@@ -339,6 +340,7 @@ export default function DeepResearchPage() {
   const [retryingReport, setRetryingReport] = useState(false)
   const [generatingReport, setGeneratingReport] = useState(false)
   const [exportingReport, setExportingReport] = useState(false)
+  const { run: runExport, dialog: exportDialog } = useAcknowledgedExport()
   const [followUpQuote, setFollowUpQuote] = useState<FollowUpQuote | null>(null)
   const [continuing, setContinuing] = useState(false)
   const [retrying, setRetrying] = useState(false)
@@ -540,7 +542,7 @@ export default function DeepResearchPage() {
   const exportReport = async () => {
     if (!session || exportingReport) return
     setExportingReport(true)
-    try { await deepResearchApi.exportReportDocx(session.id) }
+    try { await runExport(ack => deepResearchApi.exportReportDocx(session.id, ack)) }
     catch (error) {
       // The server could not make the .docx. Never leave the student without their report: save a Word-readable file instead.
       const local = report ?? (sources.length > 0 ? buildReportLocally(session, sources) : null)
@@ -622,6 +624,7 @@ export default function DeepResearchPage() {
         <BindEvidenceModal open onClose={() => setBindFor(null)} projectId={session.projectId} sessionId={session.id}
           sourceId={bindFor.id} title={bindFor.title} />
       )}
+      {exportDialog}
     </div>
   )
 }
