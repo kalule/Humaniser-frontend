@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
 import { useAuthStore } from '../store/authStore'
 import { NAV_ITEMS } from '../config/navigation'
+import { isToolEnabled } from '../config/features'
 import { SEEDED_PLANS } from '../test/plansFixture'
 import { clearRecordedEvents, recordedEvents } from '../lib/analytics'
 
@@ -56,8 +57,11 @@ describe('HomePage', () => {
   it('shows Beta exactly where the app sidebar does', () => {
     renderHome()
     const grid = screen.getByRole('heading', { level: 2, name: /tools for academic work/ }).closest('section')!
+    const links = within(grid).getAllByRole('link')
+    // The grid follows the launch flags as the sidebar does: a tool held back (Thesis Studio, 2026-12-06) is not offered.
     for (const t of NAV_ITEMS) {
-      const link = within(grid).getAllByRole('link').find(a => a.textContent?.includes(t.description))
+      const link = links.find(a => a.textContent?.includes(t.description))
+      if (!isToolEnabled(t.id)) { expect(link, t.label).toBeUndefined(); continue }
       expect(link, t.label).toBeTruthy()
       expect(link!.textContent!.includes('Beta'), t.label).toBe(t.badge === 'Beta')
     }
