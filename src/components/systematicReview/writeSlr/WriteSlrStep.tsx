@@ -50,6 +50,8 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
   const [blockers, setBlockers] = useState<{ type: string; detail: string }[] | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
   const [confirmAll, setConfirmAll] = useState(false)
+  // L1: "Write it up anyway" starts a paid write; it asks first, with the cost.
+  const [confirmAnyway, setConfirmAnyway] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -148,7 +150,7 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
         <>
           <ChecksPanel checks={checks ? { ...checks, issues: exportIssues ?? checks.issues } : exportIssues ? { readinessBlockers: [], prismaIssues: [], issues: exportIssues } : null}
             staleReasons={staleReasons} hasManuscript={hasManuscript} readinessOverride={blockers} refreshing={refreshing} generating={run.running}
-            onWriteAnyway={() => void write(true)} onRefreshTables={() => void refreshTables()} onOpenPrisma={() => setShowPrisma(true)} />
+            onWriteAnyway={() => setConfirmAnyway(true)} onRefreshTables={() => void refreshTables()} onOpenPrisma={() => setShowPrisma(true)} />
 
           <section aria-labelledby="sr-ms-run" className="rounded-xl border border-slate-200 bg-white p-4">
             <h3 id="sr-ms-run" className="text-[15px] font-semibold text-slate-900">{hasManuscript ? 'Your manuscript' : 'Write the manuscript'}</h3>
@@ -238,6 +240,15 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
             confirmLabel="Write it again"
             onClose={() => setConfirmAll(false)}
             onConfirm={async () => { await write(false) }}
+          />
+        )}
+        {confirmAnyway && (
+          <ConfirmActionModal
+            title="Write it up with screening unfinished?"
+            message={`The manuscript will draw its conclusions from a partly examined set of records, and will say so in its Abstract, Methods and Results. This costs ${CREDIT_COSTS.systematicReviewManuscriptGeneration} credits.`}
+            confirmLabel={`Write it up anyway (${CREDIT_COSTS.systematicReviewManuscriptGeneration} credits)`}
+            onClose={() => setConfirmAnyway(false)}
+            onConfirm={async () => { setConfirmAnyway(false); await write(true) }}
           />
         )}
       </AnimatePresence>

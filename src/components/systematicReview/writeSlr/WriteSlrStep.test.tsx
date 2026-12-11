@@ -116,7 +116,13 @@ describe('writing it', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Write the manuscript' }))
     expect(await screen.findByText('639 of 1140 records have not been screened.')).toBeTruthy()
     sr.startManuscript.mockResolvedValue({ jobId: 'j' })
+    const callsBefore = sr.startManuscript.mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: 'Write it up anyway' }))
+    // L1: a paid write is never started by that button alone; it asks first and says what it costs.
+    expect(await screen.findByText(/Write it up with screening unfinished\?/)).toBeTruthy()
+    expect(screen.getByText(/This costs 10 credits/)).toBeTruthy()
+    expect(sr.startManuscript.mock.calls.length).toBe(callsBefore)
+    fireEvent.click(screen.getByRole('button', { name: 'Write it up anyway (10 credits)' }))
     await waitFor(() => expect(sr.startManuscript).toHaveBeenLastCalledWith('r1', true))
   })
 
