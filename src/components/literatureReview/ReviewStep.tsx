@@ -14,6 +14,7 @@ import { btn, inputClass } from './styles'
 import { useRunPoll } from '../../hooks/useRunPoll'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { ShareDocumentButton } from '../sharing/ShareDocumentDialog'
+import { ConstructCheck } from './ConstructCheck'
 
 /** How many issues of one kind are listed per section before "Show all" (the SR ChecksPanel J1 pattern). */
 export const ISSUES_SHOWN_PER_CODE = 5
@@ -145,6 +146,7 @@ export function ReviewStep({ review, onChanged }: { review: Review; onChanged: (
         <p className="mt-2 text-[12px] text-slate-600">In the editor the text is yours to change; the studio's checks apply to what you export from here.</p>
       </Panel>
 
+      <ConstructCheck reviewId={review.id} onFinished={() => { load(); onChanged() }} />
       <IssueGroup title={`Blocking (${blocking.length})`} empty="Nothing blocking." issues={blocking} busy={busy || running} onFix={fix} onDismiss={dismiss} onGoTo={goToSection} />
       <IssueGroup title={`Warnings (${warnings.length})`} empty="No warnings." issues={warnings} busy={busy || running} onFix={fix} onDismiss={dismiss} onGoTo={goToSection} />
       {data && data.issues.some(i => i.status === 'Dismissed') ? (

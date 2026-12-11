@@ -14,6 +14,8 @@ let list: IssueList
 const api = {
   issues: vi.fn(async () => list), latestRun: vi.fn(async () => null), verify: vi.fn(), repair: vi.fn(), dismiss: vi.fn(),
   exportFile: vi.fn(async () => new Blob(['PK'])), handOff: vi.fn(async () => ({ isLiteratureReview: true })),
+  // Nothing to check: the construct control (C2/D-5) stays hidden in these tests.
+  constructCheckEstimate: vi.fn(async () => ({ available: true, reason: null, studiesToCheck: 0, studiesRecorded: 0, creditsPerStudy: 1, totalCredits: 0, outcome: null, outcomeSource: 'none' })),
 }
 vi.mock('../../api/literatureReview', () => ({ literatureReviewApi: api }))
 vi.mock('../../store/libraryStore', () => ({ useLibraryStore: (sel: (s: unknown) => unknown) => sel({ createDocument: vi.fn(async () => ({ id: 'doc1' })) }) }))
@@ -100,10 +102,16 @@ describe('Review step export gate (B2)', () => {
     await waitFor(() => expect(api.exportFile).toHaveBeenLastCalledWith('r1', 'docx', true))
   })
 
-  it('keeps export closed while a section has not been checked as it reads', async () => {
-    list = { issues: [], readiness: readiness({ ready: false, blockingOpen: 0, acknowledgeRequired: false, notVerified: ['Introduction'] }) }
+  it('keeps export closed while a section is not written (a hard stop)', async () => {
+    list = { issues: [], readiness: readiness({ ready: false, blockingOpen: 0, acknowledgeRequired: false, notDrafted: ['Conclusion'] }) }
     await mount()
     expect((screen.getByRole('button', { name: /Word/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('lets a section changed since the check be exported after confirming it', async () => {
+    list = { issues: [], readiness: readiness({ ready: false, blockingOpen: 0, acknowledgeRequired: true, notVerified: ['Introduction'] }) }
+    await mount()
+    expect((screen.getByRole('button', { name: /Word/ }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
 
