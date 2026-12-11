@@ -3,6 +3,7 @@ import { BarChart3, ChevronDown, ChevronUp, Loader2, Pencil } from 'lucide-react
 import toast from 'react-hot-toast'
 import { cn } from '../../lib/utils'
 import { useCreditGate } from '../../hooks/useCreditGate'
+import { useJobRun } from '../../hooks/useJobRun'
 import { CREDIT_COSTS } from '../../config/creditCosts'
 import {
   metaAnalysisApi,
@@ -34,14 +35,10 @@ export default function MetaAnalysisPanel({ reviewId, onChanged }: { reviewId: s
   const hasEnoughCredits = useCreditGate()
   const [expanded, setExpanded] = useState(true)
   const [data, setData] = useState<MetaAnalysisResponse | null>(null)
-  const [running, setRunning] = useState(false)
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const result = await metaAnalysisApi.get(reviewId)
-      setData(result)
-      setRunning(result.isExtracting)
+      setData(await metaAnalysisApi.get(reviewId))
     } catch {
       setData(null)
     }
@@ -49,32 +46,22 @@ export default function MetaAnalysisPanel({ reviewId, onChanged }: { reviewId: s
 
   useEffect(() => { load() }, [load])
 
-  useEffect(() => {
-    if (!running) return
-    let cancelled = false
-    let timer: number | null = null
-    const poll = async () => {
-      try {
-        const s = await metaAnalysisApi.extractStatus(reviewId)
-        if (cancelled) return
-        setProgress({ done: s.done, total: s.total })
-        if (s.isRunning) timer = window.setTimeout(poll, 2500)
-        else { setRunning(false); await load(); onChanged?.() }
-      } catch {
-        if (!cancelled) timer = window.setTimeout(poll, 5000)
-      }
-    }
-    poll()
-    return () => { cancelled = true; if (timer) clearTimeout(timer) }
-  }, [running, reviewId, load, onChanged])
+  // L3: one shared start-and-follow (useJobRun). The old poll ran with the start request and took the first "not running"
+  // (the queued job had not started) as the end, which re-enabled the button for a second paid run.
+  const extraction = useJobRun({
+    fetchStatus: () => metaAnalysisApi.extractStatus(reviewId),
+    isRunning: st => st.isRunning,
+    pollMs: 2500,
+    onFinished: () => { void load().then(() => onChanged?.()) },
+  })
+  const running = extraction.running
+  const progress = extraction.status
 
   const extract = async () => {
     if (!hasEnoughCredits(CREDIT_COSTS.systematicReviewEffectDataExtraction)) return
     try {
-      setRunning(true)
-      await metaAnalysisApi.extract(reviewId)
+      await extraction.start(() => metaAnalysisApi.extract(reviewId))
     } catch (err) {
-      setRunning(false)
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       toast.error(message ?? 'Could not start outcome data extraction.')
     }
@@ -100,7 +87,7 @@ export default function MetaAnalysisPanel({ reviewId, onChanged }: { reviewId: s
             checked or entered it yourself. {data?.method}
           </p>
           <div className="flex items-center gap-3 mb-4">
-            <button onClick={extract} disabled={running}
+            <button onClick={extract} disabled={running || extraction.checking}
               className="flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[12px] font-semibold disabled:opacity-70">
               {running ? <Loader2 size={13} className="animate-spin" /> : <BarChart3 size={13} />}
               {running ? `Extracting... ${progress?.done ?? 0}/${progress?.total ?? 0}` : 'Extract outcome data'}
