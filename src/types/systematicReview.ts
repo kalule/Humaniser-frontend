@@ -918,6 +918,8 @@ export interface GradingRecord {
   upgradeRatings:    GradingRating[]
   /** Why the outcome needs grading again, in a sentence; null when it is up to date (H3). */
   staleReason?:      string | null
+  /** H5: false when the protocol names outcomes and this is not one of them; null when that cannot be told. */
+  inProtocol?:       boolean | null
 }
 
 export interface GradingSummary {

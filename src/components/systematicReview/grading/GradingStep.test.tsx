@@ -104,6 +104,16 @@ describe('the table', () => {
     expect(screen.getByRole('button', { name: 'Grade 2 outcomes' }).className).not.toContain('bg-purple-accent')
   })
 
+  it('H5: marks an outcome the protocol does not name, in the table and the panel', async () => {
+    sr.getGradingRecords.mockResolvedValue(pageOf([record({ inProtocol: false })]))
+    setup()
+    await screen.findByRole('table')
+    expect(screen.getByText('Not in the protocol')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Exacerbations' }))
+    const panel = await screen.findByRole('dialog', { name: /Ratings for Exacerbations/ })
+    expect(within(panel).getByText(/The protocol's outcomes do not name it/)).toBeTruthy()
+  })
+
   it('H3: says why an outcome needs grading again when the server gives a reason', async () => {
     const reason = 'Inconsistency and imprecision were rated before the model was told how to judge an outcome with no pooled estimate. Grade it again to bring it up to date.'
     sr.getGradingRecords.mockResolvedValue(pageOf([record({ stale: true, staleReason: reason })], summary({ stale: 1, readyToRun: 2 })))

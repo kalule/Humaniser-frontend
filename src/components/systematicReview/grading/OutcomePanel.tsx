@@ -104,6 +104,11 @@ export function OutcomePanel({ reviewId, record, onClose, onRecord, onChanged }:
           <div className="min-w-0 flex-1">
             <h3 className="text-[16px] font-semibold text-slate-900">{record.outcomeName}</h3>
             <p className="text-[13px] text-slate-700">Reported by {record.studyCount} {record.studyCount === 1 ? 'study' : 'studies'}</p>
+            {record.inProtocol === false && (
+              <p className="mt-1 text-[13px] font-medium text-amber-950">
+                The protocol's outcomes do not name it. Grade it only if the review means to report it; otherwise untick it under “Outcomes to grade”.
+              </p>
+            )}
           </div>
           <button ref={closeRef} type="button" className={btn.small} aria-label="Close" onClick={onClose}><X size={14} aria-hidden /></button>
         </header>

@@ -50,6 +50,7 @@ export function OutcomeTable({ records, observational, onOpen, onGoToExtraction 
                 <tr key={r.outcomeVariableId}>
                   <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-2 align-top font-normal">
                     <button type="button" className={btn.link + ' text-left text-[14px] no-underline hover:underline'} onClick={() => onOpen(r.outcomeVariableId)}>{r.outcomeName}</button>
+                    {r.inProtocol === false && <p className="mt-1 text-[13px] font-medium text-amber-950">Not in the protocol</p>}
                   </th>
                   <td className="border-l border-slate-100 px-3 py-2 align-top text-[14px] text-slate-900">{r.studyCount}</td>
                   {r.noEvidence ? (
