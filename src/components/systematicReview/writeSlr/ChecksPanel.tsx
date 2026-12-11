@@ -85,6 +85,7 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
   OverstatedCompleteness: 'Claims of a complete search',
   StudyNotInIncludedSet: 'Citations to studies that are not included',
   CitationOnProcessStatement: 'Citations on statements about the review itself',
+  StudyFactMismatch: 'Study counts or designs the data does not support',
 }
 
 export function issueTypeLabel(type: string): string {
