@@ -106,6 +106,13 @@ describe('createCiteRenderer', () => {
     expect(r.plain(t)).toBe('x (van der Doef, Mbazzi and Verhoeven, 2021) [source not in this review: not-a-source] [source not in this review: S9].')
   }, 30000)
 
+  it.each(['ieee', 'vancouver'])('%s names the authors before the number in a narrative citation, never "[1] report"', style => {
+    const t = `{{cite:n:${A}}} report it, as do {{cite:n:${B}}} and {{cite:n:${C}}}; others agree {{cite:${D}}}.`
+    const out = createCiteRenderer([t], sources, style).plain(t)
+    const [one, two, three, four] = style === 'ieee' ? ['[1]', '[2]', '[3]', '[4]'] : ['(1)', '(2)', '(3)', '(4)']
+    expect(out).toBe(`van der Doef et al. ${one} report it, as do Haji Mohamud and Mohamed ${two} and Smith ${three}; others agree ${four}.`)
+  }, 30000)
+
   it('renders text that was not part of the document (an earlier version) with the same numbering', () => {
     const r = createCiteRenderer([`{{cite:${B}}}`], sources, 'ieee')
     expect(r.plain(`old {{cite:${A}}}{{cite:${B}}}`)).toBe('old [1], [2]')

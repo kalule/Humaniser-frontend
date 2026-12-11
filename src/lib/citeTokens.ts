@@ -1,7 +1,7 @@
 import type { FormatStyle } from '../types/citation'
 import { renderCslDocument, type CslCitation, type CslSource } from './csl/render'
 import type { HarvardVariant } from './csl/variants'
-import { shortCite, type AuthorDetail } from './literatureReview'
+import { citedAuthors, shortCite, type AuthorDetail } from './literatureReview'
 
 // One renderer for {{cite:<id>}} (parenthetical) and {{cite:n:<id>}} (narrative) tokens in drafted text, for every studio screen
 // (Literature Review draft and section history, Research Paper writing). Clusters are rendered by the same CSL engine and style
@@ -193,7 +193,11 @@ export function createCiteRenderer(documentTexts: readonly string[], sources: re
       render([...docClusters, { narrative, ids }])
       label = labels.get(key)
     }
-    return label ?? fallback(narrative, ids)
+    const base = label ?? fallback(narrative, ids)
+    // A numeric style has no narrative form of its own, and "[38] report that" makes a number the subject of the sentence: IEEE and
+    // Vancouver name the authors before the number ("Rossi et al. [38] report"), as the export does (EssayCslCompiler.CompileAsync).
+    const who = narrative && NUMERIC.has(style) && ids.length === 1 ? citedAuthors(byId.get(ids[0])) : null
+    return who ? `${who} ${base}` : base
   }
 
   const segments = (text: string): CiteSegment[] => {

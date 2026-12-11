@@ -420,10 +420,15 @@ export function authorFamilies(authors: string | null | undefined, authorDetails
  */
 export function shortCite(source: { authors: string; year: number | null; authorDetails?: readonly AuthorDetail[] | null } | undefined, narrative = false): string {
   if (!source) return 'source not in this review'
-  const people = authorFamilies(source.authors, source.authorDetails)
+  const who = citedAuthors(source) ?? 'Unknown'
   const year = source.year ?? 'n.d.'
-  const who = people.length === 0 ? 'Unknown' : people.length === 1 ? people[0] : people.length === 2 ? `${people[0]} and ${people[1]}` : `${people[0]} et al.`
   return narrative ? `${who} (${year})` : `${who}, ${year}`
+}
+
+/** "Nakato", "Nakato and Ruiz" or "Nakato et al." (family names by the one name rule); null when the record names no author. */
+export function citedAuthors(source: { authors?: string | null; authorDetails?: readonly AuthorDetail[] | null } | undefined): string | null {
+  const people = source ? authorFamilies(source.authors, source.authorDetails) : []
+  return people.length === 0 ? null : people.length === 1 ? people[0] : people.length === 2 ? `${people[0]} and ${people[1]}` : `${people[0]} et al.`
 }
 
 /** One sentence for the export gate. */
