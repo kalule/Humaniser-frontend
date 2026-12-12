@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EvidenceMatrixRow, EvidenceProject, EvidenceStage, ResearchPlanContent } from '../api/evidenceEngine'
 import {
-  NO_FILTERS, authorShort, budgetShare, designGroup, filterOptions, filterRows, formatDuration, formatRemaining, formatUsd, hasMatrix,
+  NO_FILTERS, authorShort, budgetShare, claimCheckLine, designGroup, filterOptions, filterRows, formatDuration, formatRemaining, formatUsd, hasMatrix,
   isWorking, linesOf, matrixSummary, pausedForPoints, planChanged, planProblems, stageProgress, statusLabel, timeline,
 } from './evidenceEngineView'
 
@@ -84,6 +84,22 @@ describe('timeline', () => {
 
   it('gives no item count for a stage that is one item', () => {
     expect(stageProgress(timeline([stage({ stage: 'Plan', itemsTotal: 1, itemsDone: 1 })])[0])).toBeNull()
+  })
+})
+
+describe('citation judge summary', () => {
+  const c = { pairs: 45, judged: 42, notJudged: 3, supported: 38, partiallySupported: 2, notSupported: 1, contradicted: 0, cannotVerify: 1,
+    limit: 'at most 42 pairs are judged for one report', retractionsChecked: 20, retractionsFailed: 0 }
+  it('says how much the judge read, what it found and what Crossref was asked', () => {
+    expect(claimCheckLine(c)).toBe('Each cited sentence was read against the evidence it cites: 42 of 45 sentence–evidence pairs judged '
+      + '(38 supported, 2 partly supported, 1 not supported, 1 could not be judged). 3 not judged: at most 42 pairs are judged for one report. '
+      + 'Crossref was asked about retractions for 20 cited publications.')
+  })
+  it('says nothing when the judge did not run, and names an unanswered Crossref lookup', () => {
+    expect(claimCheckLine(null)).toBeNull()
+    expect(claimCheckLine(undefined)).toBeNull()
+    expect(claimCheckLine({ ...c, pairs: 0, judged: 0, notJudged: 0, supported: 0, partiallySupported: 0, notSupported: 0, cannotVerify: 0, limit: null, retractionsChecked: 1, retractionsFailed: 2 }))
+      .toBe('No sentence cites evidence, so the citation judge had nothing to read. Crossref was asked about retractions for 1 cited publication; 2 did not answer.')
   })
 })
 

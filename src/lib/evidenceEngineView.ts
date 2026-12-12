@@ -1,5 +1,5 @@
 import type {
-  EvidenceMatrixRow, EvidenceProject, EvidenceProjectStatus, EvidenceStage, EvidenceStageName, ReportBlock, ReportFinding, ResearchPlanContent,
+  ClaimCheckSummary, EvidenceMatrixRow, EvidenceProject, EvidenceProjectStatus, EvidenceStage, EvidenceStageName, ReportBlock, ReportFinding, ResearchPlanContent,
   VerificationStatus,
 } from '../api/evidenceEngine'
 
@@ -339,6 +339,24 @@ export function reportHeadings(blocks: ReportBlock[]): ReportHeading[] {
 }
 
 /** "8,918 words · 29 sources cited · 52% of evidence sentences carry a citation". */
+/** One plain line on what the citation judge read and what Crossref was asked, or null when neither ran. */
+export function claimCheckLine(c: ClaimCheckSummary | null | undefined): string | null {
+  if (!c) return null
+  const parts: string[] = []
+  if (c.pairs === 0) parts.push('No sentence cites evidence, so the citation judge had nothing to read.')
+  else {
+    const counts = [
+      [c.supported, 'supported'], [c.partiallySupported, 'partly supported'], [c.notSupported, 'not supported'],
+      [c.contradicted, 'contradicted'], [c.cannotVerify, 'could not be judged'],
+    ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`)
+    parts.push(`Each cited sentence was read against the evidence it cites: ${c.judged} of ${c.pairs} sentence–evidence pair${c.pairs === 1 ? '' : 's'} judged${counts.length ? ` (${counts.join(', ')})` : ''}.`)
+    if (c.notJudged > 0 && c.limit) parts.push(`${c.notJudged} not judged: ${c.limit}.`)
+  }
+  if (c.retractionsChecked != null)
+    parts.push(`Crossref was asked about retractions for ${c.retractionsChecked} cited publication${c.retractionsChecked === 1 ? '' : 's'}${c.retractionsFailed ? `; ${c.retractionsFailed} did not answer` : ''}.`)
+  return parts.join(' ')
+}
+
 export function reportSummary(wordCount: number, citedPublications: number, citedSentenceShare: number): string {
   return [
     `${wordCount.toLocaleString('en-GB')} words`,

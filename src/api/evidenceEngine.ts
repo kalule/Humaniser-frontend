@@ -166,6 +166,23 @@ export interface ReportValidation {
   peerReviewedShare: number
   missingInputs: string[]
   notYetBuilt: string[]
+  /** R4: how many claim–evidence pairs the citation judge read, and what it said; null when it did not run. */
+  claimChecks?: ClaimCheckSummary | null
+}
+
+export interface ClaimCheckSummary {
+  pairs: number
+  judged: number
+  notJudged: number
+  supported: number
+  partiallySupported: number
+  notSupported: number
+  contradicted: number
+  cannotVerify: number
+  /** Why some pairs were not judged, or null. */
+  limit: string | null
+  retractionsChecked: number | null
+  retractionsFailed: number | null
 }
 
 export interface EvidenceReport {

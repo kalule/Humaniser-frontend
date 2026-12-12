@@ -10,7 +10,7 @@ import { apiErrorMessage } from '../../lib/deepResearch'
 import {
   DIRECTNESS_HELP, NO_FILTERS, VERIFICATION_LABEL, authorShort, budgetShare, designGroup, filterOptions, filterRows, findingPlace, formatDuration,
   formatRemaining, formatUsd, hasMatrix, hasReport, inReportStages, inlineRuns, isFinished, isWorking, linesOf, pausedForPoints, matrixSummary, planChanged,
-  planProblems, publicationTypeLabel, reportFileName, reportHeadings, reportSummary, stageProgress, statusLabel, timeline,
+  planProblems, publicationTypeLabel, reportFileName, reportHeadings, reportSummary, claimCheckLine, stageProgress, statusLabel, timeline,
   type MatrixFilters, type TimelineStage,
 } from '../../lib/evidenceEngineView'
 import { Select } from '../../components/ui/Select'
@@ -637,6 +637,7 @@ function ReportTab({ project }: { project: EvidenceProject }) {
         What was checked: {hard.length === 0 ? 'no failed checks' : `${hard.length} failed`}, {warnings.length} note{warnings.length === 1 ? '' : 's'} to read
       </summary>
       <div className="space-y-3 border-t border-slate-100 px-3 py-3 text-[13px] text-slate-700">
+        {claimCheckLine(v.claimChecks) && <p>{claimCheckLine(v.claimChecks)}</p>}
         {[...hard, ...warnings].length > 0 && <ul className="space-y-2">
           {[...hard, ...warnings].map((f, i) => <li key={i}>
             <span className={cn('mr-2 rounded px-1.5 py-0.5 text-[11.5px] font-medium', f.severity === 'HardStop' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800')}>{f.severity === 'HardStop' ? 'Failed' : 'Note'}</span>

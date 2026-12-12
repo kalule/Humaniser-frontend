@@ -104,6 +104,7 @@ const REPORT: EvidenceReport = {
     findings: [{ rule: 'V4', severity: 'Warning', section: 's6.2', message: 'A paragraph of claims carries no citation.', quote: 'A synthetic paragraph.' }],
     hardStops: 0, warnings: 1, wordCount: 5200, citedPublications: 5, citedEvidenceRecords: 12, citedSentenceShare: 0.5, peerReviewedShare: 1,
     missingInputs: ['A foundational source for the synthetic theory'], notYetBuilt: ['No risk-of-bias rating.'],
+    claimChecks: { pairs: 2, judged: 2, notJudged: 0, supported: 2, partiallySupported: 0, notSupported: 0, contradicted: 0, cannotVerify: 0, limit: null, retractionsChecked: 5, retractionsFailed: 0 },
   },
 }
 
@@ -130,6 +131,7 @@ describe('Deep Research project page', () => {
     expect(screen.getByText(/no failed checks, 1 note to read/)).toBeTruthy()
     expect(screen.getByText('Section 6.2.')).toBeTruthy()
     expect(screen.getByText('No risk-of-bias rating.')).toBeTruthy()
+    expect(screen.getByText(/2 of 2 sentence–evidence pairs judged \(2 supported\)/)).toBeTruthy()
     expect(within(screen.getByRole('navigation', { name: 'Report contents' })).getByText('13 References')).toBeTruthy()
 
     await userEvent.click(screen.getByRole('button', { name: /Download Word file/ }))
