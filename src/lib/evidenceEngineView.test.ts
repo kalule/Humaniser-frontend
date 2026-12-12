@@ -71,6 +71,17 @@ describe('timeline', () => {
     expect(paused).toMatchObject({ state: 'stopped', error: null })
   })
 
+  it('shows the gap test between the themes and the outline, and drops it when the server skipped it', () => {
+    const testing = timeline([stage({ stage: 'Synthesis', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'GapTest', status: 'Running', itemsTotal: 3, itemsDone: 1 })])
+    const report = testing.slice(testing.findIndex(s => s.stage === 'Synthesis'))
+    expect(report.map(s => [s.stage, s.state])).toEqual([['Synthesis', 'done'], ['GapTest', 'running'], ['Outline', 'waiting'], ['Writing', 'waiting'], ['Validation', 'waiting']])
+    expect(stageProgress(report[1])).toBe('1 of 3 gaps')
+    const skipped = timeline([stage({ stage: 'Synthesis', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'Outline', status: 'Running', itemsTotal: 1, itemsDone: 0 })])
+    expect(skipped.some(s => s.stage === 'GapTest')).toBe(false)
+    expect(isWorking('TestingGaps')).toBe(true)
+    expect(statusLabel('TestingGaps')).toBe('Testing the research gaps')
+  })
+
   it('gives no item count for a stage that is one item', () => {
     expect(stageProgress(timeline([stage({ stage: 'Plan', itemsTotal: 1, itemsDone: 1 })])[0])).toBeNull()
   })

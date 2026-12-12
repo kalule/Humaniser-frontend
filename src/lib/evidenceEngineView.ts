@@ -9,7 +9,7 @@ import type {
 export const STAGE_ORDER: EvidenceStageName[] = ['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'FullText', 'Extraction']
 
 /** The stages that follow an approved matrix. Shown only once the project has reached them. */
-export const REPORT_STAGE_ORDER: EvidenceStageName[] = ['Synthesis', 'Outline', 'Writing', 'Validation']
+export const REPORT_STAGE_ORDER: EvidenceStageName[] = ['Synthesis', 'GapTest', 'Outline', 'Writing', 'Validation']
 
 export const STAGE_LABEL: Record<EvidenceStageName, string> = {
   Plan: 'Plan the investigation',
@@ -21,6 +21,7 @@ export const STAGE_LABEL: Record<EvidenceStageName, string> = {
   FullText: 'Find open-access full text',
   Extraction: 'Extract evidence',
   Synthesis: 'Find themes in the evidence',
+  GapTest: 'Search for studies that would close each gap',
   Outline: 'Outline the report',
   Writing: 'Write the sections',
   Validation: 'Check the report',
@@ -37,13 +38,14 @@ export const STAGE_UNIT: Record<EvidenceStageName, [one: string, many: string]> 
   FullText: ['paper', 'papers'],
   Extraction: ['paper', 'papers'],
   Synthesis: ['step', 'steps'],
+  GapTest: ['gap', 'gaps'],
   Outline: ['outline', 'outlines'],
   Writing: ['section', 'sections'],
   Validation: ['check', 'checks'],
 }
 
 const WORKING: ReadonlySet<EvidenceProjectStatus> = new Set([
-  'Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'Expanding', 'RetrievingFullText', 'Extracting', 'Synthesising', 'Outlining', 'Writing', 'Validating',
+  'Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'Expanding', 'RetrievingFullText', 'Extracting', 'Synthesising', 'TestingGaps', 'Outlining', 'Writing', 'Validating',
 ])
 
 /** A worker should be running: the page keeps polling. */
@@ -60,7 +62,7 @@ export const hasReport = (project: EvidenceProject) =>
 /** The project is past the matrix and on its way to a report. */
 export const inReportStages = (project: EvidenceProject) =>
   REPORT_STAGE_ORDER.some(name => project.stages.some(s => s.stage === name))
-  || ['Synthesising', 'Outlining', 'Writing', 'Validating', 'ReportReady', 'ReportBlocked'].includes(project.status)
+  || ['Synthesising', 'TestingGaps', 'Outlining', 'Writing', 'Validating', 'ReportReady', 'ReportBlocked'].includes(project.status)
 /** The evidence matrix exists once extraction has finished at least once. */
 export const hasMatrix = (project: EvidenceProject) =>
   project.status === 'AwaitingMatrixApproval' || project.status === 'MatrixApproved'
@@ -80,6 +82,7 @@ export function statusLabel(status: EvidenceProjectStatus): string {
     case 'AwaitingMatrixApproval': return 'Waiting for you: review the evidence'
     case 'MatrixApproved': return 'Evidence approved'
     case 'Synthesising': return 'Finding themes'
+    case 'TestingGaps': return 'Testing the research gaps'
     case 'Outlining': return 'Outlining the report'
     case 'Writing': return 'Writing the report'
     case 'Validating': return 'Checking the report'
@@ -126,7 +129,10 @@ export function timeline(stages: EvidenceStage[], withReport = stages.some(s => 
   const widenedAt = stages.findIndex(s => s.stage === 'Expansion')
   const secondRound = (i: number) => widenedAt >= 0 && i > widenedAt
   const lines: { key: string; name: EvidenceStageName; round: 1 | 2 }[] = []
+  // Gap testing can be switched off on the server: a project that went on to the outline without it gets no line for it.
+  const gapTestSkipped = !stages.some(s => s.stage === 'GapTest') && stages.some(s => ['Outline', 'Writing', 'Validation'].includes(s.stage))
   for (const name of [...STAGE_ORDER, ...(withReport ? REPORT_STAGE_ORDER : [])]) {
+    if (name === 'GapTest' && gapTestSkipped) continue
     lines.push({ key: name, name, round: 1 })
     if (name === 'Expansion')
       for (const again of ['Resolve', 'Screening'] as EvidenceStageName[])

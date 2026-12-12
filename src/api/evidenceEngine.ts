@@ -10,11 +10,11 @@ export type EvidenceProjectStatus =
   | 'Created' | 'Planning' | 'AwaitingPlanApproval' | 'Searching' | 'Resolving' | 'Screening' | 'Expanding' | 'RetrievingFullText'
   | 'Extracting' | 'AwaitingMatrixApproval' | 'MatrixApproved' | 'Paused' | 'Cancelled' | 'Failed' | 'BudgetExceeded'
   // The report stages, which follow an approved matrix when the server has reports switched on.
-  | 'Synthesising' | 'Outlining' | 'Writing' | 'Validating' | 'ReportReady' | 'ReportBlocked'
+  | 'Synthesising' | 'TestingGaps' | 'Outlining' | 'Writing' | 'Validating' | 'ReportReady' | 'ReportBlocked'
 
 export type EvidenceStageName =
   | 'Plan' | 'Strategy' | 'Retrieval' | 'Resolve' | 'Screening' | 'Expansion' | 'FullText' | 'Extraction'
-  | 'Synthesis' | 'Outline' | 'Writing' | 'Validation'
+  | 'Synthesis' | 'GapTest' | 'Outline' | 'Writing' | 'Validation'
 
 export interface EvidenceStage {
   stage: EvidenceStageName
