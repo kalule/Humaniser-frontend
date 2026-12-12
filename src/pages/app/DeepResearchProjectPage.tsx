@@ -9,7 +9,7 @@ import {
 import { apiErrorMessage } from '../../lib/deepResearch'
 import {
   DIRECTNESS_HELP, NO_FILTERS, VERIFICATION_LABEL, authorShort, budgetShare, designGroup, filterOptions, filterRows, findingPlace, formatDuration,
-  formatRemaining, formatUsd, hasMatrix, hasReport, inReportStages, inlineRuns, isFinished, isWorking, linesOf, matrixSummary, planChanged,
+  formatRemaining, formatUsd, hasMatrix, hasReport, inReportStages, inlineRuns, isFinished, isWorking, linesOf, pausedForPoints, matrixSummary, planChanged,
   planProblems, publicationTypeLabel, reportFileName, reportHeadings, reportSummary, stageProgress, statusLabel, timeline,
   type MatrixFilters, type TimelineStage,
 } from '../../lib/evidenceEngineView'
@@ -196,7 +196,9 @@ function ProjectView({ id }: { id: string }) {
 
     {project.status === 'Failed' && project.error && <Banner tone="error">{project.error} What was finished is kept. “Try again” continues from where it stopped.</Banner>}
     {project.status === 'BudgetExceeded' && <Banner tone="error">This project used its whole budget and stopped. What it finished is kept and can still be viewed.</Banner>}
-    {project.status === 'Paused' && <Banner tone="info">Paused. Nothing is running. “Resume” continues from where it stopped.</Banner>}
+    {project.status === 'Paused' && (pausedForPoints(project)
+      ? <Banner tone="error">{project.error} The project is paused where it was. <Link className="underline" to="/pricing">Get more Research Points</Link>, then “Resume” continues from where it stopped.</Banner>
+      : <Banner tone="info">Paused. Nothing is running. “Resume” continues from where it stopped.</Banner>)}
 
     <div className="mt-4 flex gap-1 border-b border-slate-200" role="tablist">
       {tabs.map(([key, text, enabled]) => <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={!enabled}

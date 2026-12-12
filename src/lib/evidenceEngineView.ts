@@ -48,6 +48,9 @@ const WORKING: ReadonlySet<EvidenceProjectStatus> = new Set([
 
 /** A worker should be running: the page keeps polling. */
 export const isWorking = (status: EvidenceProjectStatus) => WORKING.has(status)
+/** The worker paused the project because the user could not cover the rest of its budget in Research Points (the server's activity text). */
+export const pausedForPoints = (project: Pick<EvidenceProject, 'status' | 'activity' | 'error'>) =>
+  project.status === 'Paused' && project.activity === 'Paused: not enough Research Points' && !!project.error
 export const isFinished = (status: EvidenceProjectStatus) =>
   status === 'MatrixApproved' || status === 'Cancelled' || status === 'Failed' || status === 'ReportReady' || status === 'ReportBlocked'
 /** The report has been assembled and can be read and downloaded. */

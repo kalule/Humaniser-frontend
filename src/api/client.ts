@@ -64,6 +64,17 @@ export function isCredentialRequest(url: string | undefined): boolean {
   return CREDENTIAL_PATHS.some(p => path.endsWith(p))
 }
 
+/**
+ * Which limit modal a 402 opens, by its error code. A Research Points shortfall (INSUFFICIENT_POINTS) opens none: its
+ * message says how many points the work needs and how many the user has, and the page that asked shows it.
+ */
+export function paymentRequiredModal(code: string | undefined): 'detector' | 'credit' | 'word' | null {
+  if (code === 'INSUFFICIENT_POINTS') return null
+  if (code === 'DETECTOR_CAP_EXCEEDED') return 'detector'
+  if (code === 'CREDIT_LIMIT_EXCEEDED') return 'credit'
+  return 'word'
+}
+
 // ─── Response interceptor: unwrap wrapper, handle 401 / 402 / 429 ───────────
 
 client.interceptors.response.use(
@@ -146,12 +157,13 @@ client.interceptors.response.use(
         (details.resetDate as string) ??
         new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toISOString()
 
+      const modal = paymentRequiredModal(code)
       const { useUiStore } = await import('../store/uiStore')
-      if (code === 'DETECTOR_CAP_EXCEEDED') {
+      if (modal === 'detector') {
         useUiStore.getState().openDetectorCapModal({ used, limit, resetDate })
-      } else if (code === 'CREDIT_LIMIT_EXCEEDED') {
+      } else if (modal === 'credit') {
         useUiStore.getState().openCreditLimitModal({ used, limit, resetDate })
-      } else {
+      } else if (modal === 'word') {
         useUiStore.getState().openWordLimitModal({ used, limit, resetDate })
       }
 

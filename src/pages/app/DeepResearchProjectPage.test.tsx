@@ -231,6 +231,17 @@ describe('Deep Research project page', () => {
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
   })
 
+  it('says why the project paused when the Research Points ran short, and how to go on', async () => {
+    api.get.mockResolvedValue(project({ status: 'Paused', resumeStatus: 'Searching', activity: 'Paused: not enough Research Points',
+      error: 'This needs up to 100 Research Points and you have 20 available.' }))
+    open()
+
+    expect(await screen.findByText(/This needs up to 100 Research Points and you have 20 available\./)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Get more Research Points' }).getAttribute('href')).toBe('/pricing')
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
+    expect(screen.queryByText(/Nothing is running/)).toBeNull()
+  })
+
   it('lists every search in the log and says plainly when some failed', async () => {
     const user = userEvent.setup()
     open()

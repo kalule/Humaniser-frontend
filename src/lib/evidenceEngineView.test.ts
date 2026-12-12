@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EvidenceMatrixRow, EvidenceProject, EvidenceStage, ResearchPlanContent } from '../api/evidenceEngine'
 import {
   NO_FILTERS, authorShort, budgetShare, designGroup, filterOptions, filterRows, formatDuration, formatRemaining, formatUsd, hasMatrix,
-  isWorking, linesOf, matrixSummary, planChanged, planProblems, stageProgress, statusLabel, timeline,
+  isWorking, linesOf, matrixSummary, pausedForPoints, planChanged, planProblems, stageProgress, statusLabel, timeline,
 } from './evidenceEngineView'
 
 // Every paper here is synthetic.
@@ -77,6 +77,12 @@ describe('timeline', () => {
 })
 
 describe('times, money and status', () => {
+  it('tells a pause for missing Research Points from a pause the user asked for', () => {
+    const points = { status: 'Paused' as const, activity: 'Paused: not enough Research Points', error: 'This needs up to 100 Research Points and you have 20 available.' }
+    expect(pausedForPoints(points)).toBe(true)
+    expect(pausedForPoints({ ...points, activity: 'Paused', error: null })).toBe(false)
+    expect(pausedForPoints({ ...points, status: 'Failed' as const })).toBe(false)
+  })
   it('formats durations', () => {
     expect([0, 42, 60, 95, 3600, 3720].map(formatDuration)).toEqual(['0 s', '42 s', '1 min', '1 min 35 s', '1 h', '1 h 2 min'])
   })
