@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Loader2, Square, ArrowLeft, History, Bell, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '../../lib/utils'
+import { DEEP_RESEARCH_LEGACY_READONLY, DEEP_RESEARCH_PROJECTS } from '../../config/features'
 import { BindEvidenceModal } from '../../components/app/BindEvidenceModal'
 import { DeepResearchPrompt, type ModeChoice } from '../../components/app/DeepResearchPrompt'
 import { DEFAULT_DEPTH, guessIntent, suggestQuestions, type DepthId } from '../../lib/deepResearchIntake'
@@ -193,12 +194,13 @@ function statusChip(s: DeepResearchSessionSummary): { label: string; className: 
   }
 }
 
-function MyResearch({ sessions, projects, onOpen, onStop, onResume }: {
+function MyResearch({ sessions, projects, onOpen, onStop, onResume, readOnly = false }: {
   sessions: DeepResearchSessionSummary[]
   projects: ResearchProject[]
   onOpen: (id: string) => void
   onStop: (id: string) => void
   onResume: (id: string) => void
+  readOnly?: boolean
 }) {
   if (sessions.length === 0) return null
   const projectName = (id: string) => projects.find(p => p.id === id)?.title || 'Untitled project'
@@ -222,7 +224,7 @@ function MyResearch({ sessions, projects, onOpen, onStop, onResume }: {
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                   <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-medium', chip.className)}>{chip.label}</span>
                   {!r.isFinished && (r.canResume
-                    ? <button onClick={() => onResume(r.id)} className="text-[11px] text-purple-accent hover:underline">Resume</button>
+                    ? !readOnly && <button onClick={() => onResume(r.id)} className="text-[11px] text-purple-accent hover:underline">Resume</button>
                     : <button onClick={() => onStop(r.id)} className="text-[11px] text-slate-500 hover:underline">Stop</button>)}
                 </div>
               </div>
@@ -234,9 +236,28 @@ function MyResearch({ sessions, projects, onOpen, onStop, onResume }: {
   )
 }
 
+// ── read-only (R7) ──────────────────────────────────────────────────────────────────────────
+
+/** Where new research now starts; null when the projects page is switched off. */
+const NEW_RESEARCH_PATH = DEEP_RESEARCH_PROJECTS ? '/app/deep-research/projects' : null
+
+export function LegacyNotice({ session = false }: { session?: boolean }) {
+  return (
+    <div role="status" data-testid="legacy-notice" className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] text-slate-700">
+      <p className="font-semibold text-slate-800">{session ? 'Made with the earlier version of Deep Research' : 'The earlier version of Deep Research'}</p>
+      <p className="mt-0.5">
+        {session
+          ? 'You can read this report, export it and save its papers. It can no longer be continued or retried.'
+          : 'Your earlier research is kept here to read, export and save papers from. New research is no longer started here.'}
+        {NEW_RESEARCH_PATH && <> <Link to={NEW_RESEARCH_PATH} className="text-purple-accent hover:underline">Start new research in Deep Research projects</Link>.</>}
+      </p>
+    </div>
+  )
+}
+
 // ── running ─────────────────────────────────────────────────────────────────────────────────
 
-function RunningView({ session, onStop, stopping, onResume }: { session: DeepResearchSession; onStop: () => void; stopping: boolean; onResume: () => void }) {
+function RunningView({ session, onStop, stopping, onResume, readOnly = false }: { session: DeepResearchSession; onStop: () => void; stopping: boolean; onResume: () => void; readOnly?: boolean }) {
   const p = session.progress
   const pct = progressPercent(session)
   const step = currentStep(p, session.isFinished)
@@ -298,7 +319,7 @@ function RunningView({ session, onStop, stopping, onResume }: { session: DeepRes
       {Date.now() - new Date(session.updatedAt).getTime() > STALL_AFTER_MS && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 flex items-center justify-between gap-3">
           <p className="text-[12px] text-amber-800">This research has not moved for a few minutes. It may have been interrupted.</p>
-          <button onClick={onResume} className="shrink-0 text-[12px] font-medium text-amber-900 underline">Pick up where it left off</button>
+          {!readOnly && <button onClick={onResume} className="shrink-0 text-[12px] font-medium text-amber-900 underline">Pick up where it left off</button>}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -320,6 +341,8 @@ function RunningView({ session, onStop, stopping, onResume }: { session: DeepRes
 // ── page ────────────────────────────────────────────────────────────────────────────────────
 
 export default function DeepResearchPage() {
+  const readOnly = DEEP_RESEARCH_LEGACY_READONLY
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const sessionId = params.get('session')
   const [projects, setProjects] = useState<ResearchProject[]>([])
@@ -573,8 +596,13 @@ export default function DeepResearchPage() {
   }
 
   // A stopped or failed session cannot be continued, so a follow-up is a new session with the question filled in.
-  const followUp = (p: Prefill) => { setPrefill(p); setParams({ projectId: p.projectId }, { replace: false }) }
-  const newBlank = () => { setPrefill(null); setParams({}, { replace: true }) }
+  // Read-only: every "new research" action leads to the projects page instead of the earlier start form.
+  const toNewResearch = () => { if (NEW_RESEARCH_PATH) navigate(NEW_RESEARCH_PATH); else setParams({}, { replace: true }) }
+  const followUp = (p: Prefill) => {
+    if (readOnly) { toNewResearch(); return }
+    setPrefill(p); setParams({ projectId: p.projectId }, { replace: false })
+  }
+  const newBlank = () => { if (readOnly) { toNewResearch(); return } setPrefill(null); setParams({}, { replace: true }) }
 
   return (
     <div className="h-full overflow-y-auto bg-white">
@@ -588,11 +616,19 @@ export default function DeepResearchPage() {
         )}
         {loading ? (
           <div className="flex justify-center py-16"><Loader2 className="animate-spin text-slate-400" /></div>
+        ) : !session && readOnly ? (
+          <div className="max-w-2xl mx-auto">
+            <LegacyNotice />
+            <MyResearch sessions={mySessions} projects={projects} onOpen={openSession} onStop={id => void stopById(id)} onResume={() => {}} readOnly />
+          </div>
         ) : !session ? (
           <StartForm key={prefill ? `${prefill.projectId}:${prefill.question}` : 'blank'} projects={projects} initialProjectId={params.get('projectId') ?? ''} prefill={prefill} sessions={mySessions}
             onStarted={onStarted} onOpen={openSession} onStop={id => void stopById(id)} onResume={id => void resumeById(id)} />
         ) : !session.isFinished ? (
-          <RunningView session={session} onStop={() => void stop()} stopping={stopping} onResume={() => void resume()} />
+          <>
+            {readOnly && <div className="max-w-2xl mx-auto mb-4"><LegacyNotice session /></div>}
+            <RunningView session={session} onStop={() => void stop()} stopping={stopping} onResume={() => void resume()} readOnly={readOnly} />
+          </>
         ) : session.status === 'Failed' && !session.result?.acceptedSources ? (
           <div className="max-w-2xl mx-auto space-y-4">
             <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
@@ -605,7 +641,10 @@ export default function DeepResearchPage() {
             >Start new research from this</button>
           </div>
         ) : (
+          <>
+          {readOnly && <div className="mx-auto mb-4 max-w-[760px]"><LegacyNotice session /></div>}
           <DeepResearchResults
+            readOnly={readOnly}
             session={session} rows={sources} busyId={busyId} addedIds={withProjectSources(addedIds, sources)}
             onDecide={decide} onAdd={add} onAddMany={addMany}
             onUse={(g: SourceGroup) => setBindFor(sources.find(r => r.id === g.id) ?? null)}
@@ -616,6 +655,7 @@ export default function DeepResearchPage() {
             followUpQuote={followUpQuote} onContinue={() => void continueSession()} continuing={continuing}
             onRetry={() => void retrySession()} retrying={retrying}
           />
+          </>
         )}
       </div>
       {bindFor && session && (

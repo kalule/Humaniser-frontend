@@ -183,6 +183,12 @@ describe('the More menu', () => {
     await user.click(screen.getByRole('button', { name: /Research remaining 2 questions/ }))
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
+
+  it('read-only (R7): nothing continues the run; export is the filled button instead', () => {
+    setup({ followUpQuote: quote, readOnly: true }, referenceSession({ status: 'Stopped' }))
+    expect(screen.queryByRole('button', { name: /Research remaining/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Export report' }).getAttribute('data-primary')).toBe('true')
+  })
 })
 
 describe('the table of contents', () => {

@@ -59,6 +59,8 @@ export interface DeepResearchResultsProps {
   continuing?: boolean
   /** Retries an off-topic run at no cost. */
   onRetry?: () => void
+  /** R7: the earlier version is read-only. Nothing that starts or extends a run is offered; reading, saving and exporting stay. */
+  readOnly?: boolean
   retrying?: boolean
   /** Start with the sources drawer open (and on this filter). Used by tests and deep links. */
   initialDrawerOpen?: boolean
@@ -68,7 +70,7 @@ export interface DeepResearchResultsProps {
 export function DeepResearchResults({
   session, rows, busyId, addedIds, onDecide, onAdd, onAddMany, onUse, onExport, exporting, onFollowUp, onNew, report = null, reportFailed = false,
   onExportReport, exportingReport = false, reportErrorHint, onRetryReport, retryingReport = false, onGenerateReport, generatingReport = false,
-  followUpQuote = null, onContinue, continuing = false, onRetry, retrying = false, initialDrawerOpen = false, initialDrawerFilter = 'all',
+  followUpQuote = null, onContinue, continuing = false, onRetry, retrying = false, readOnly = false, initialDrawerOpen = false, initialDrawerFilter = 'all',
 }: DeepResearchResultsProps) {
   const result = session.result
   const questions = useMemo(() => result?.questions ?? [], [result])
@@ -80,8 +82,8 @@ export function DeepResearchResults({
   const unanswered = questions.filter(q => verdictOf(q) !== 'Answered').length
   const withoutEvidence = useMemo(() => new Set(splitQuestions(questions).unresearched.map(q => q.id)), [questions])
   const { researched, unresearched } = useMemo(() => splitQuestions(questions), [questions])
-  const canContinue = !needsReview && needsFollowUp(session.status) && !!followUpQuote?.canContinue && !!onContinue
-  const canRetry = needsReview && !!followUpQuote?.canRetryFree && !!onRetry
+  const canContinue = !readOnly && !needsReview && needsFollowUp(session.status) && !!followUpQuote?.canContinue && !!onContinue
+  const canRetry = !readOnly && needsReview && !!followUpQuote?.canRetryFree && !!onRetry
 
   // One list of what is cited and under which numbers, and one set of counts read from it.
   const citation = useMemo(() => buildCitationIndex(groups, report, result?.keyFindings), [groups, report, result])
@@ -192,8 +194,8 @@ export function DeepResearchResults({
 
   // The header's one filled button.
   const remaining = canContinue ? followUpQuote!.unansweredQuestions : unanswered
-  const showContinue = !needsReview && (canContinue || (unanswered > 0 && needsFollowUp(session.status)))
-  const primary: PrimaryAction | null = needsReview
+  const showContinue = !readOnly && !needsReview && (canContinue || (unanswered > 0 && needsFollowUp(session.status)))
+  const primary: PrimaryAction | null = needsReview && !readOnly
     ? {
       label: 'Retry search · free', onClick: () => onRetry?.(), disabled: !canRetry || retrying, busy: retrying, icon: <RotateCcw size={14} aria-hidden="true" />,
       title: canRetry ? 'Runs the same question again with a fresh search. Nothing is charged.' : followUpQuote?.reason ?? 'This run has already been retried.',
@@ -304,7 +306,7 @@ export function DeepResearchResults({
         {/* The long-form report is opened from More; it is not on the page until asked for. */}
         {academicOpen && rows.length > 0 && (
           <section id={SECTION.academic} tabIndex={-1} className="scroll-mt-20 border-t border-slate-200 pt-4 outline-none">
-            <AcademicReportCard sessionId={session.id} canWrite />
+            <AcademicReportCard sessionId={session.id} canWrite={!readOnly} />
           </section>
         )}
 

@@ -60,6 +60,12 @@ export function useIsToolEnabled(): (id: ToolId) => boolean {
 //                                                query (a saved session, ?earlier=1). Off = the routes do not
 //                                                exist and the existing Deep Research page is the only one.
 export const DEEP_RESEARCH_PROJECTS = import.meta.env.VITE_DEEP_RESEARCH_PROJECTS === 'true'
+//   VITE_DEEP_RESEARCH_LEGACY_READONLY=true    — R7: the earlier Deep Research page is read-only. Saved sessions open and can
+//                                                be read, exported and saved from; nothing starts, continues or retries a run,
+//                                                and "new research" goes to the projects page. Pair with the backend's
+//                                                DeepResearch:Legacy:ReadOnly and with VITE_DEEP_RESEARCH_PROJECTS (without it
+//                                                there is nowhere to start new research).
+export const DEEP_RESEARCH_LEGACY_READONLY = import.meta.env.VITE_DEEP_RESEARCH_LEGACY_READONLY === 'true'
 export const SHOW_DISMISSED_REVIEW_NOTES = import.meta.env.VITE_SHOW_DISMISSED_REVIEW_NOTES === 'true'
 export const SHOW_LIT_REVIEW_EVIDENCE_TABLES = import.meta.env.VITE_SHOW_LIT_REVIEW_EVIDENCE_TABLES === 'true'
 export const SHOW_REVIEW_NOTES = import.meta.env.VITE_SHOW_REVIEW_NOTES === 'true'
