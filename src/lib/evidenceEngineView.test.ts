@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EvidenceMatrixRow, EvidenceProject, EvidenceStage, ResearchPlanContent } from '../api/evidenceEngine'
 import {
-  NO_FILTERS, authorShort, budgetShare, claimCheckLine, designGroup, filterOptions, filterRows, formatDuration, formatRemaining, formatUsd, hasMatrix,
+  NO_FILTERS, appraisalBasis, authorShort, budgetShare, claimCheckLine, designGroup, qualityReviewLine, ratingLabel, ratingTone, filterOptions, filterRows, formatDuration, formatRemaining, formatUsd, hasMatrix,
   isWorking, linesOf, matrixSummary, pausedForPoints, planChanged, planProblems, stageProgress, statusLabel, timeline,
 } from './evidenceEngineView'
 
@@ -30,8 +30,8 @@ const plan = (over: Partial<ResearchPlanContent> = {}): ResearchPlanContent => (
 describe('timeline', () => {
   it('lists every stage in pipeline order, with stages not reached yet as waiting', () => {
     const t = timeline([stage({ stage: 'Plan', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'Strategy', status: 'Running', itemsTotal: 1, itemsDone: 0 })])
-    expect(t.map(s => s.stage)).toEqual(['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'FullText', 'Extraction'])
-    expect(t.map(s => s.state)).toEqual(['done', 'running', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
+    expect(t.map(s => s.stage)).toEqual(['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'FullText', 'Extraction', 'Appraisal'])
+    expect(t.map(s => s.state)).toEqual(['done', 'running', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
   })
 
   it('gives the round after the search was widened lines of its own, not "continued"', () => {
@@ -40,7 +40,7 @@ describe('timeline', () => {
       stage({ stage: 'Expansion', itemsTotal: 10, itemsDone: 10 }),
       stage({ stage: 'Resolve', attempt: 2, itemsTotal: 90, itemsDone: 90 }), stage({ stage: 'Screening', attempt: 2, status: 'Running', itemsTotal: 85, itemsDone: 30, costUsd: 0.01 }),
     ])
-    expect(t.map(s => s.key)).toEqual(['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'Resolve#2', 'Screening#2', 'FullText', 'Extraction'])
+    expect(t.map(s => s.key)).toEqual(['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'Resolve#2', 'Screening#2', 'FullText', 'Extraction', 'Appraisal'])
     const first = t.find(s => s.key === 'Screening')!, second = t.find(s => s.key === 'Screening#2')!
     expect(first).toMatchObject({ state: 'done', attempts: 1, itemsTotal: 380 })
     expect(first.costUsd).toBeCloseTo(0.04)
@@ -74,12 +74,26 @@ describe('timeline', () => {
   it('shows the gap test between the themes and the outline, and drops it when the server skipped it', () => {
     const testing = timeline([stage({ stage: 'Synthesis', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'GapTest', status: 'Running', itemsTotal: 3, itemsDone: 1 })])
     const report = testing.slice(testing.findIndex(s => s.stage === 'Synthesis'))
-    expect(report.map(s => [s.stage, s.state])).toEqual([['Synthesis', 'done'], ['GapTest', 'running'], ['Outline', 'waiting'], ['Writing', 'waiting'], ['Validation', 'waiting']])
+    expect(report.map(s => [s.stage, s.state])).toEqual([['Synthesis', 'done'], ['GapTest', 'running'], ['Outline', 'waiting'], ['Writing', 'waiting'], ['Validation', 'waiting'], ['QualityReview', 'waiting']])
     expect(stageProgress(report[1])).toBe('1 of 3 gaps')
     const skipped = timeline([stage({ stage: 'Synthesis', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'Outline', status: 'Running', itemsTotal: 1, itemsDone: 0 })])
     expect(skipped.some(s => s.stage === 'GapTest')).toBe(false)
     expect(isWorking('TestingGaps')).toBe(true)
     expect(statusLabel('TestingGaps')).toBe('Testing the research gaps')
+  })
+
+  it('shows appraisal after extraction and the examiner after the checks, and drops either when it did not run', () => {
+    const appraising = timeline([stage({ stage: 'Extraction', itemsTotal: 5, itemsDone: 5 }), stage({ stage: 'Appraisal', status: 'Running', itemsTotal: 5, itemsDone: 2 })])
+    expect(appraising.slice(-2).map(s => [s.stage, s.state])).toEqual([['Extraction', 'done'], ['Appraisal', 'running']])
+    expect(stageProgress(appraising[appraising.length - 1])).toBe('2 of 5 studies')
+    expect(timeline([stage({ stage: 'Extraction', status: 'Running' })]).some(s => s.stage === 'Appraisal')).toBe(true)        // not reached yet: waiting
+    expect(timeline([stage({ stage: 'Extraction', itemsTotal: 5, itemsDone: 5 })]).some(s => s.stage === 'Appraisal')).toBe(false)   // off, or a project from before
+
+    const reviewing = timeline([stage({ stage: 'Validation', itemsTotal: 1, itemsDone: 1 }), stage({ stage: 'QualityReview', status: 'Running', itemsTotal: 5, itemsDone: 1 })])
+    expect(reviewing[reviewing.length - 1]).toMatchObject({ stage: 'QualityReview', state: 'running', label: 'Mark the report against the rubric and repair it' })
+    expect(timeline([stage({ stage: 'Synthesis' }), stage({ stage: 'Validation', itemsTotal: 1, itemsDone: 1 })]).some(s => s.stage === 'QualityReview')).toBe(false)
+    expect([isWorking('Appraising'), isWorking('Reviewing')]).toEqual([true, true])
+    expect([statusLabel('Appraising'), statusLabel('Reviewing')]).toEqual(['Appraising the studies', 'Marking the report'])
   })
 
   it('gives no item count for a stage that is one item', () => {
@@ -100,6 +114,26 @@ describe('citation judge summary', () => {
     expect(claimCheckLine(undefined)).toBeNull()
     expect(claimCheckLine({ ...c, pairs: 0, judged: 0, notJudged: 0, supported: 0, partiallySupported: 0, notSupported: 0, cannotVerify: 0, limit: null, retractionsChecked: 1, retractionsFailed: 2 }))
       .toBe('No sentence cites evidence, so the citation judge had nothing to read. Crossref was asked about retractions for 1 cited publication; 2 did not answer.')
+  })
+})
+
+describe('appraisal and the examiner', () => {
+  const q = { score: 78, rawScore: 78, capped: false, reviews: 2, repairPasses: 1, repairedSections: ['s6.1', 's8'], majorIssues: 1, minorIssues: 2,
+    areas: [], summary: 'A synthetic summary.', model: 'fake-review', sameModelAsWriter: false, failed: false, outcome: null }
+  it('says what the examiner marked, what it had repaired and what is still open', () => {
+    expect(qualityReviewLine(q)).toBe('Marked 78 / 100 against the rubric by an examiner who had not seen the writing. '
+      + '1 repair pass rewrote 2 sections for the issues it raised, and the report was checked and marked again. 1 major issue is still open (listed below).')
+    expect(qualityReviewLine({ ...q, score: 49, rawScore: 81, capped: true, repairPasses: 0, majorIssues: 0, sameModelAsWriter: true }))
+      .toBe('Marked 49 / 100 against the rubric by an examiner who had not seen the writing (capped at 49 because a check that blocks publication failed; 81 before the cap). The examiner was the same model as the writer.')
+    expect(qualityReviewLine({ ...q, failed: true })).toMatch(/gave no usable reply/)
+    expect(qualityReviewLine(null)).toBeNull()
+  })
+  it('names ratings as a reader says them and colours them by concern', () => {
+    expect(['Low', 'SomeConcerns', 'Serious', 'NoInformation'].map(ratingLabel)).toEqual(['Low risk', 'Some concerns', 'Serious risk', 'No information'])
+    expect(['Low', 'SomeConcerns', 'Moderate', 'High', 'Critical', undefined].map(ratingTone)).toEqual(['good', 'warn', 'warn', 'bad', 'bad', 'none'])
+    expect(appraisalBasis({ design: 'RandomisedTrial', tool: 'RoB 2', overall: 'Low', overallReason: '', basis: 'FullText', domains: [] })).toBe('RoB 2, for a randomised trial')
+    expect(appraisalBasis({ design: 'Cohort', tool: 'JBI cohort checklist (adapted)', overall: 'High', overallReason: '', basis: 'Abstract', domains: [] }))
+      .toBe('JBI cohort checklist (adapted), for a cohort or case-control study; read from the abstract only, which rarely reports enough for a low rating')
   })
 })
 

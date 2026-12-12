@@ -8,13 +8,13 @@ const base = '/api/v1/research/deep-research-projects'
 
 export type EvidenceProjectStatus =
   | 'Created' | 'Planning' | 'AwaitingPlanApproval' | 'Searching' | 'Resolving' | 'Screening' | 'Expanding' | 'RetrievingFullText'
-  | 'Extracting' | 'AwaitingMatrixApproval' | 'MatrixApproved' | 'Paused' | 'Cancelled' | 'Failed' | 'BudgetExceeded'
+  | 'Extracting' | 'Appraising' | 'AwaitingMatrixApproval' | 'MatrixApproved' | 'Paused' | 'Cancelled' | 'Failed' | 'BudgetExceeded'
   // The report stages, which follow an approved matrix when the server has reports switched on.
-  | 'Synthesising' | 'TestingGaps' | 'Outlining' | 'Writing' | 'Validating' | 'ReportReady' | 'ReportBlocked'
+  | 'Synthesising' | 'TestingGaps' | 'Outlining' | 'Writing' | 'Validating' | 'Reviewing' | 'ReportReady' | 'ReportBlocked'
 
 export type EvidenceStageName =
-  | 'Plan' | 'Strategy' | 'Retrieval' | 'Resolve' | 'Screening' | 'Expansion' | 'FullText' | 'Extraction'
-  | 'Synthesis' | 'GapTest' | 'Outline' | 'Writing' | 'Validation'
+  | 'Plan' | 'Strategy' | 'Retrieval' | 'Resolve' | 'Screening' | 'Expansion' | 'FullText' | 'Extraction' | 'Appraisal'
+  | 'Synthesis' | 'GapTest' | 'Outline' | 'Writing' | 'Validation' | 'QualityReview'
 
 export interface EvidenceStage {
   stage: EvidenceStageName
@@ -133,9 +133,35 @@ export interface EvidenceMatrixRow {
   fullTextHeld: boolean; licence: string | null
   design: string | null; population: string | null; sample: string | null; keyFinding: string | null
   statistic: string | null; limitation: string | null
+  /** R5: "Some concerns (RoB 2)"; "Not appraised" when the appraisal did not run for this paper; "Not yet appraised" when appraisal is off. */
   riskOfBias: string
   addedByUser: boolean; excludedByUser: boolean; extracted: boolean
   evidence: EvidenceRecord[]
+  /** R5: the study's critical appraisal, with the tool chosen for its design; null when there is none. */
+  appraisal?: EvidenceAppraisal | null
+}
+
+export interface EvidenceAppraisal {
+  /** RandomisedTrial, NonRandomisedIntervention, Cohort, CrossSectional, Qualitative, SystematicReview or Other. */
+  design: string
+  tool: string
+  /** In the tool's own words: Low, SomeConcerns, High; ROBINS-I also Moderate, Serious, Critical. */
+  overall: string
+  overallReason: string
+  /** FullText or Abstract: what the appraiser read. */
+  basis: string
+  domains: EvidenceAppraisalDomain[]
+}
+
+export interface EvidenceAppraisalDomain {
+  label: string
+  rating: string
+  rationale: string
+  /** The paper's own sentence, shown only when the server found it in the text. */
+  quote: string | null
+  quoteVerified: boolean | null
+  /** Why the server changed the appraiser's rating, when it did. */
+  note: string | null
 }
 
 export interface EvidenceMatrix { status: EvidenceProjectStatus; canApprove: boolean; rows: EvidenceMatrixRow[]; counts: EvidenceCounts }
@@ -168,6 +194,29 @@ export interface ReportValidation {
   notYetBuilt: string[]
   /** R4: how many claim–evidence pairs the citation judge read, and what it said; null when it did not run. */
   claimChecks?: ClaimCheckSummary | null
+  /** R5: the examiner's mark against the rubric (out of 100); null when the review did not run. */
+  qualityReview?: QualityReviewSummary | null
+}
+
+export interface RubricAreaScore { area: string; label: string; points: number; max: number; reason: string }
+
+export interface QualityReviewSummary {
+  /** Out of 100, capped at 49 when a check that blocks publication failed. */
+  score: number
+  rawScore: number
+  capped: boolean
+  reviews: number
+  repairPasses: number
+  repairedSections: string[]
+  /** Issues still open after the last review. */
+  majorIssues: number
+  minorIssues: number
+  areas: RubricAreaScore[]
+  summary: string
+  model: string | null
+  sameModelAsWriter: boolean
+  failed: boolean
+  outcome: string | null
 }
 
 export interface ClaimCheckSummary {

@@ -1,15 +1,15 @@
 import type {
-  ClaimCheckSummary, EvidenceMatrixRow, EvidenceProject, EvidenceProjectStatus, EvidenceStage, EvidenceStageName, ReportBlock, ReportFinding, ResearchPlanContent,
+  ClaimCheckSummary, EvidenceAppraisal, EvidenceMatrixRow, QualityReviewSummary, EvidenceProject, EvidenceProjectStatus, EvidenceStage, EvidenceStageName, ReportBlock, ReportFinding, ResearchPlanContent,
   VerificationStatus,
 } from '../api/evidenceEngine'
 
 // What the Deep Research project page shows, worked out from what the server sent. No network, no React:
 // every rule here is covered by evidenceEngineView.test.ts.
 
-export const STAGE_ORDER: EvidenceStageName[] = ['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'FullText', 'Extraction']
+export const STAGE_ORDER: EvidenceStageName[] = ['Plan', 'Strategy', 'Retrieval', 'Resolve', 'Screening', 'Expansion', 'FullText', 'Extraction', 'Appraisal']
 
 /** The stages that follow an approved matrix. Shown only once the project has reached them. */
-export const REPORT_STAGE_ORDER: EvidenceStageName[] = ['Synthesis', 'GapTest', 'Outline', 'Writing', 'Validation']
+export const REPORT_STAGE_ORDER: EvidenceStageName[] = ['Synthesis', 'GapTest', 'Outline', 'Writing', 'Validation', 'QualityReview']
 
 export const STAGE_LABEL: Record<EvidenceStageName, string> = {
   Plan: 'Plan the investigation',
@@ -20,11 +20,13 @@ export const STAGE_LABEL: Record<EvidenceStageName, string> = {
   Expansion: 'Widen the search',
   FullText: 'Find open-access full text',
   Extraction: 'Extract evidence',
+  Appraisal: 'Appraise each study for risk of bias',
   Synthesis: 'Find themes in the evidence',
   GapTest: 'Search for studies that would close each gap',
   Outline: 'Outline the report',
   Writing: 'Write the sections',
   Validation: 'Check the report',
+  QualityReview: 'Mark the report against the rubric and repair it',
 }
 
 /** What one stage counts, for "12 of 40 searches". */
@@ -37,15 +39,18 @@ export const STAGE_UNIT: Record<EvidenceStageName, [one: string, many: string]> 
   Expansion: ['step', 'steps'],
   FullText: ['paper', 'papers'],
   Extraction: ['paper', 'papers'],
+  Appraisal: ['study', 'studies'],
   Synthesis: ['step', 'steps'],
   GapTest: ['gap', 'gaps'],
   Outline: ['outline', 'outlines'],
   Writing: ['section', 'sections'],
   Validation: ['check', 'checks'],
+  QualityReview: ['step', 'steps'],
 }
 
 const WORKING: ReadonlySet<EvidenceProjectStatus> = new Set([
-  'Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'Expanding', 'RetrievingFullText', 'Extracting', 'Synthesising', 'TestingGaps', 'Outlining', 'Writing', 'Validating',
+  'Created', 'Planning', 'Searching', 'Resolving', 'Screening', 'Expanding', 'RetrievingFullText', 'Extracting', 'Appraising',
+  'Synthesising', 'TestingGaps', 'Outlining', 'Writing', 'Validating', 'Reviewing',
 ])
 
 /** A worker should be running: the page keeps polling. */
@@ -62,7 +67,7 @@ export const hasReport = (project: EvidenceProject) =>
 /** The project is past the matrix and on its way to a report. */
 export const inReportStages = (project: EvidenceProject) =>
   REPORT_STAGE_ORDER.some(name => project.stages.some(s => s.stage === name))
-  || ['Synthesising', 'TestingGaps', 'Outlining', 'Writing', 'Validating', 'ReportReady', 'ReportBlocked'].includes(project.status)
+  || ['Synthesising', 'TestingGaps', 'Outlining', 'Writing', 'Validating', 'Reviewing', 'ReportReady', 'ReportBlocked'].includes(project.status)
 /** The evidence matrix exists once extraction has finished at least once. */
 export const hasMatrix = (project: EvidenceProject) =>
   project.status === 'AwaitingMatrixApproval' || project.status === 'MatrixApproved'
@@ -79,6 +84,7 @@ export function statusLabel(status: EvidenceProjectStatus): string {
     case 'Expanding': return 'Widening the search'
     case 'RetrievingFullText': return 'Finding full text'
     case 'Extracting': return 'Extracting evidence'
+    case 'Appraising': return 'Appraising the studies'
     case 'AwaitingMatrixApproval': return 'Waiting for you: review the evidence'
     case 'MatrixApproved': return 'Evidence approved'
     case 'Synthesising': return 'Finding themes'
@@ -86,6 +92,7 @@ export function statusLabel(status: EvidenceProjectStatus): string {
     case 'Outlining': return 'Outlining the report'
     case 'Writing': return 'Writing the report'
     case 'Validating': return 'Checking the report'
+    case 'Reviewing': return 'Marking the report'
     case 'ReportReady': return 'Report ready'
     case 'ReportBlocked': return 'Report needs review'
     case 'Paused': return 'Paused'
@@ -131,8 +138,15 @@ export function timeline(stages: EvidenceStage[], withReport = stages.some(s => 
   const lines: { key: string; name: EvidenceStageName; round: 1 | 2 }[] = []
   // Gap testing can be switched off on the server: a project that went on to the outline without it gets no line for it.
   const gapTestSkipped = !stages.some(s => s.stage === 'GapTest') && stages.some(s => ['Outline', 'Writing', 'Validation'].includes(s.stage))
+  // Appraisal and the examiner's review can be switched off too, and projects from before R5 never ran them: a stage that did not
+  // follow its predecessor's completed run gets no line.
+  const finished = (name: EvidenceStageName) => stages.some(s => s.stage === name && s.status === 'Completed')
+  const appraisalSkipped = !stages.some(s => s.stage === 'Appraisal') && finished('Extraction')
+  const reviewSkipped = !stages.some(s => s.stage === 'QualityReview') && finished('Validation')
   for (const name of [...STAGE_ORDER, ...(withReport ? REPORT_STAGE_ORDER : [])]) {
     if (name === 'GapTest' && gapTestSkipped) continue
+    if (name === 'Appraisal' && appraisalSkipped) continue
+    if (name === 'QualityReview' && reviewSkipped) continue
     lines.push({ key: name, name, round: 1 })
     if (name === 'Expansion')
       for (const again of ['Resolve', 'Screening'] as EvidenceStageName[])
@@ -355,6 +369,50 @@ export function claimCheckLine(c: ClaimCheckSummary | null | undefined): string 
   if (c.retractionsChecked != null)
     parts.push(`Crossref was asked about retractions for ${c.retractionsChecked} cited publication${c.retractionsChecked === 1 ? '' : 's'}${c.retractionsFailed ? `; ${c.retractionsFailed} did not answer` : ''}.`)
   return parts.join(' ')
+}
+
+/** "Marked 78 / 100 by an examiner who had not seen the writing, after 1 repair pass (2 sections rewritten). 1 major issue is still open." */
+export function qualityReviewLine(q: QualityReviewSummary | null | undefined): string | null {
+  if (!q) return null
+  if (q.failed) return 'The examiner\'s review gave no usable reply, so the report was not marked against the rubric.'
+  const parts = [`Marked ${q.score} / 100 against the rubric by an examiner who had not seen the writing${q.capped ? ` (capped at 49 because a check that blocks publication failed; ${q.rawScore} before the cap)` : ''}.`]
+  if (q.repairPasses > 0)
+    parts.push(`${q.repairPasses} repair pass${q.repairPasses === 1 ? '' : 'es'} rewrote ${q.repairedSections.length} section${q.repairedSections.length === 1 ? '' : 's'} for the issues it raised, and the report was checked and marked again.`)
+  if (q.majorIssues > 0) parts.push(`${q.majorIssues} major issue${q.majorIssues === 1 ? ' is' : 's are'} still open (listed below).`)
+  if (q.sameModelAsWriter) parts.push('The examiner was the same model as the writer.')
+  return parts.join(' ')
+}
+
+/** A rating as a reader says it: "SomeConcerns" → "Some concerns". */
+export function ratingLabel(rating: string): string {
+  switch (rating) {
+    case 'Low': return 'Low risk'
+    case 'SomeConcerns': return 'Some concerns'
+    case 'High': return 'High risk'
+    case 'Moderate': return 'Moderate risk'
+    case 'Serious': return 'Serious risk'
+    case 'Critical': return 'Critical risk'
+    case 'NoInformation': return 'No information'
+    default: return rating
+  }
+}
+
+/** How worrying an overall rating is, for the chip's colour. */
+export function ratingTone(rating: string | null | undefined): 'good' | 'warn' | 'bad' | 'none' {
+  if (!rating) return 'none'
+  if (rating === 'Low') return 'good'
+  if (rating === 'High' || rating === 'Serious' || rating === 'Critical') return 'bad'
+  return 'warn'
+}
+
+const DESIGN_LABEL: Record<string, string> = {
+  RandomisedTrial: 'randomised trial', NonRandomisedIntervention: 'non-randomised study of an intervention', Cohort: 'cohort or case-control study',
+  CrossSectional: 'cross-sectional study', Qualitative: 'qualitative study', SystematicReview: 'systematic review', Other: 'design not covered by a specific tool',
+}
+
+/** "RoB 2, for a randomised trial; read from the abstract only". */
+export function appraisalBasis(a: EvidenceAppraisal): string {
+  return `${a.tool}, for a ${DESIGN_LABEL[a.design] ?? a.design}${a.basis === 'Abstract' ? '; read from the abstract only, which rarely reports enough for a low rating' : ''}`
 }
 
 export function reportSummary(wordCount: number, citedPublications: number, citedSentenceShare: number): string {

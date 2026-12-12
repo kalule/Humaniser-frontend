@@ -10,7 +10,7 @@ import { apiErrorMessage } from '../../lib/deepResearch'
 import {
   DIRECTNESS_HELP, NO_FILTERS, VERIFICATION_LABEL, authorShort, budgetShare, designGroup, filterOptions, filterRows, findingPlace, formatDuration,
   formatRemaining, formatUsd, hasMatrix, hasReport, inReportStages, inlineRuns, isFinished, isWorking, linesOf, pausedForPoints, matrixSummary, planChanged,
-  planProblems, publicationTypeLabel, reportFileName, reportHeadings, reportSummary, claimCheckLine, stageProgress, statusLabel, timeline,
+  planProblems, publicationTypeLabel, reportFileName, reportHeadings, reportSummary, claimCheckLine, qualityReviewLine, ratingLabel, ratingTone, appraisalBasis, stageProgress, statusLabel, timeline,
   type MatrixFilters, type TimelineStage,
 } from '../../lib/evidenceEngineView'
 import { Select } from '../../components/ui/Select'
@@ -436,10 +436,10 @@ function MatrixTab({ project, onProject }: { project: EvidenceProject; onProject
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full min-w-[980px] text-left text-[12.5px]">
         <thead className="border-b border-slate-200 bg-slate-50 text-[12px] text-slate-600">
-          <tr>{['', 'Paper', 'Relevance', 'Design', 'Sample', 'Key finding', 'Statistic', 'Checked against', ''].map((h, i) => <th key={i} className="px-3 py-2 font-medium">{h}</th>)}</tr>
+          <tr>{['', 'Paper', 'Relevance', 'Design', 'Sample', 'Key finding', 'Statistic', 'Risk of bias', 'Checked against', ''].map((h, i) => <th key={i} className="px-3 py-2 font-medium">{h}</th>)}</tr>
         </thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={9} className="px-3 py-6 text-center text-slate-500">No papers match these filters.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={10} className="px-3 py-6 text-center text-slate-500">No papers match these filters.</td></tr>}
           {rows.map(row => <Fragment key={row.paperId}>
             <tr className={cn('border-b border-slate-100 align-top', row.excludedByUser && 'opacity-50')}>
               <td className="px-2 py-2.5">
@@ -453,6 +453,7 @@ function MatrixTab({ project, onProject }: { project: EvidenceProject; onProject
               <td className="max-w-[140px] px-3 py-2.5 text-slate-700">{row.sample ?? <Missing />}</td>
               <td className="max-w-[240px] px-3 py-2.5 text-slate-700">{row.keyFinding ?? <Missing />}</td>
               <td className="max-w-[130px] px-3 py-2.5 text-slate-700">{row.statistic ?? <Missing />}</td>
+              <td className="max-w-[140px] px-3 py-2.5"><RiskOfBiasChip row={row} /></td>
               <td className="px-3 py-2.5"><VerificationChip status={row.verificationStatus} /></td>
               <td className="px-3 py-2.5 text-right">
                 {reviewing && <button type="button" className="text-[12.5px] font-medium text-purple-accent hover:underline disabled:opacity-50" disabled={busy}
@@ -460,7 +461,7 @@ function MatrixTab({ project, onProject }: { project: EvidenceProject; onProject
                   {row.excludedByUser ? 'Put back' : 'Remove'}</button>}
               </td>
             </tr>
-            {open.has(row.paperId) && <tr className="border-b border-slate-100 bg-slate-50/60"><td /><td colSpan={8} className="px-3 py-3"><EvidenceList row={row} /></td></tr>}
+            {open.has(row.paperId) && <tr className="border-b border-slate-100 bg-slate-50/60"><td /><td colSpan={9} className="px-3 py-3"><EvidenceList row={row} /></td></tr>}
           </Fragment>)}
         </tbody>
       </table>
@@ -503,10 +504,36 @@ function VerificationChip({ status }: { status: EvidenceMatrixRow['verificationS
   return <span title={VERIFICATION_LABEL[status]} className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium', tone)}>{text}</span>
 }
 
+function RiskOfBiasChip({ row }: { row: EvidenceMatrixRow }) {
+  const a = row.appraisal
+  if (!a) return <span className="text-[12px] text-slate-400">{row.riskOfBias}</span>
+  const tone = ratingTone(a.overall)
+  return <span title={a.overallReason} className={cn('inline-block rounded-full px-2 py-0.5 text-[11.5px] font-medium',
+    tone === 'good' ? 'bg-emerald-50 text-emerald-700' : tone === 'bad' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800')}>
+    {ratingLabel(a.overall)}<span className="block font-normal opacity-80">{a.tool}</span>
+  </span>
+}
+
+function AppraisalDetail({ row }: { row: EvidenceMatrixRow }) {
+  const a = row.appraisal
+  if (!a) return null
+  return <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+    <p className="text-[12.5px]"><span className="font-medium text-slate-900">Risk of bias: {ratingLabel(a.overall)}.</span> <span className="text-slate-700">{a.overallReason}</span></p>
+    <p className="mt-0.5 text-[11.5px] text-slate-500">Appraised with {appraisalBasis(a)}.</p>
+    <ul className="mt-2 space-y-1.5">{a.domains.map((d, i) => <li key={i} className="text-[12.5px]">
+      <span className="font-medium text-slate-800">{d.label}:</span> <span className="text-slate-700">{ratingLabel(d.rating)}</span>
+      {d.rationale && <span className="text-slate-600"> — {d.rationale}</span>}
+      {d.quote && <blockquote className="mt-0.5 border-l-2 border-purple-200 pl-2.5 text-slate-600">“{d.quote}”</blockquote>}
+      {d.note && <span className="block text-[11.5px] text-amber-800">{d.note}</span>}
+    </li>)}</ul>
+  </div>
+}
+
 function EvidenceList({ row }: { row: EvidenceMatrixRow }) {
   return <div className="space-y-2">
     {row.justification && <p className="text-[12.5px] text-slate-600">Why it was kept: {row.justification}</p>}
     {row.limitation && <p className="text-[12.5px] text-slate-600">Limitation reported: {row.limitation}</p>}
+    <AppraisalDetail row={row} />
     {row.evidence.length === 0 ? <p className="text-[12.5px] text-slate-500">No evidence was extracted from this paper{row.fullTextHeld ? '' : ' (no open full text, and the abstract was too short or missing)'}.</p>
       : <ul className="space-y-2">{row.evidence.map(e => <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-2.5">
         <p className="text-[12.5px]"><span className="font-medium text-slate-900">{e.fieldType}:</span> <span className="text-slate-800">{e.text}</span></p>
@@ -638,6 +665,16 @@ function ReportTab({ project }: { project: EvidenceProject }) {
       </summary>
       <div className="space-y-3 border-t border-slate-100 px-3 py-3 text-[13px] text-slate-700">
         {claimCheckLine(v.claimChecks) && <p>{claimCheckLine(v.claimChecks)}</p>}
+        {qualityReviewLine(v.qualityReview) && <div>
+          <p>{qualityReviewLine(v.qualityReview)}</p>
+          {v.qualityReview && !v.qualityReview.failed && v.qualityReview.areas.length > 0 && <table className="mt-1.5 text-[12.5px]">
+            <tbody>{v.qualityReview.areas.map(a => <tr key={a.area} className="align-top">
+              <td className="py-0.5 pr-3 text-slate-800">{a.label}</td>
+              <td className="whitespace-nowrap py-0.5 pr-3 font-medium text-slate-900">{a.points} / {a.max}</td>
+              <td className="py-0.5 text-slate-600">{a.reason}</td>
+            </tr>)}</tbody>
+          </table>}
+        </div>}
         {[...hard, ...warnings].length > 0 && <ul className="space-y-2">
           {[...hard, ...warnings].map((f, i) => <li key={i}>
             <span className={cn('mr-2 rounded px-1.5 py-0.5 text-[11.5px] font-medium', f.severity === 'HardStop' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800')}>{f.severity === 'HardStop' ? 'Failed' : 'Note'}</span>

@@ -35,7 +35,10 @@ const MATRIX: EvidenceMatrix = {
   status: 'AwaitingMatrixApproval', canApprove: true, counts,
   rows: [
     row({ paperId: 'a', title: 'Synthetic Study A' }),
-    row({ paperId: 'p', title: 'Synthetic Study P', publishedVersionPreferred: true, originalDoi: '10.5555/synthetic.p.preprint', verificationStatus: 'AbstractVerified', directness: 'Indirect', design: 'Semi-structured interviews' }),
+    row({ paperId: 'p', title: 'Synthetic Study P', riskOfBias: 'Some concerns (CASP qualitative checklist (adapted); abstract only)',
+      appraisal: { design: 'Qualitative', tool: 'CASP qualitative checklist (adapted)', overall: 'SomeConcerns', overallReason: 'Some concerns overall: Researcher reflexivity rated some concerns.', basis: 'Abstract',
+        domains: [{ label: 'Researcher reflexivity', rating: 'SomeConcerns', rationale: 'The abstract does not say.', quote: null, quoteVerified: null, note: 'Rated Low without a supporting sentence, so recorded as SomeConcerns.' }] },
+      publishedVersionPreferred: true, originalDoi: '10.5555/synthetic.p.preprint', verificationStatus: 'AbstractVerified', directness: 'Indirect', design: 'Semi-structured interviews' }),
   ],
 }
 
@@ -105,6 +108,9 @@ const REPORT: EvidenceReport = {
     hardStops: 0, warnings: 1, wordCount: 5200, citedPublications: 5, citedEvidenceRecords: 12, citedSentenceShare: 0.5, peerReviewedShare: 1,
     missingInputs: ['A foundational source for the synthetic theory'], notYetBuilt: ['No risk-of-bias rating.'],
     claimChecks: { pairs: 2, judged: 2, notJudged: 0, supported: 2, partiallySupported: 0, notSupported: 0, contradicted: 0, cannotVerify: 0, limit: null, retractionsChecked: 5, retractionsFailed: 0 },
+    qualityReview: { score: 82, rawScore: 82, capped: false, reviews: 2, repairPasses: 1, repairedSections: ['s6.2'], majorIssues: 0, minorIssues: 1,
+      areas: [{ area: 'CriticalAppraisal', label: 'Critical appraisal', points: 12, max: 15, reason: 'Risk of bias is weighed in most themes.' }],
+      summary: 'A synthetic summary.', model: 'fake-review', sameModelAsWriter: false, failed: false, outcome: 'No major issue was found.' },
   },
 }
 
@@ -132,6 +138,9 @@ describe('Deep Research project page', () => {
     expect(screen.getByText('Section 6.2.')).toBeTruthy()
     expect(screen.getByText('No risk-of-bias rating.')).toBeTruthy()
     expect(screen.getByText(/2 of 2 sentence–evidence pairs judged \(2 supported\)/)).toBeTruthy()
+    expect(screen.getByText(/Marked 82 \/ 100 against the rubric/)).toBeTruthy()
+    expect(screen.getByText('12 / 15')).toBeTruthy()
+    expect(screen.getByText('Risk of bias is weighed in most themes.')).toBeTruthy()
     expect(within(screen.getByRole('navigation', { name: 'Report contents' })).getByText('13 References')).toBeTruthy()
 
     await userEvent.click(screen.getByRole('button', { name: /Download Word file/ }))
@@ -166,6 +175,9 @@ describe('Deep Research project page', () => {
     const p = screen.getByText('Synthetic Study P').closest('tr')!
     expect(within(p).getByText('Abstract only')).toBeTruthy()
     expect(within(p).getByText('Published version used')).toBeTruthy()
+    expect(within(p).getByText('Some concerns')).toBeTruthy()                            // the appraisal, with its tool
+    expect(within(p).getByText('CASP qualitative checklist (adapted)')).toBeTruthy()
+    expect(within(a).getByText('Not yet appraised')).toBeTruthy()
     expect(screen.getByText('2 papers · 1 read in full · 1 from the abstract only')).toBeTruthy()
   })
 
@@ -179,6 +191,8 @@ describe('Deep Research project page', () => {
 
     await user.click(screen.getByRole('button', { name: 'Show evidence' }))
     expect(screen.getByText('“The synthetic sample comprised 120 participants.”')).toBeTruthy()
+    expect(screen.getByText(/Appraised with CASP qualitative checklist \(adapted\), for a qualitative study; read from the abstract only/)).toBeTruthy()
+    expect(screen.getByText('Rated Low without a supporting sentence, so recorded as SomeConcerns.')).toBeTruthy()
     expect(screen.getByText(/Found in: Methods/)).toBeTruthy()
   })
 
