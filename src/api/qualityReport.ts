@@ -17,7 +17,12 @@ export interface ProposalQualityReport {
   uncappedTotal?: number | null
   criticalFailures?: CriticalFailure[] | null
   capReason?: string | null
+  /** Open claim-support flags behind a critical failure, so a student who cannot see citation flags can clear them. */
+  unsupportedClaims?: UnsupportedClaim[] | null
 }
+
+/** A cited claim the check found the source does not support (or contradicts). Dismissing needs a full-text check. */
+export interface UnsupportedClaim { flagId: string; sectionCode: string; claim: string; citation: string; reason?: string | null; canDismiss: boolean }
 
 /** One open critical failure: the condition, the checks that show it and their sections. */
 export interface CriticalFailure { id: string; condition: string; issueTypes: string[]; sections: string[] }

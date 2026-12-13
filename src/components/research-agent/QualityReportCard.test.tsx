@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const capped = {
   uncappedTotal: 81,
@@ -8,9 +8,27 @@ const capped = {
   capReason: 'Capped at 74 from 81: critical problems are still open.',
 }
 
+const api = vi.hoisted(() => ({
+  removeCitationClaim: vi.fn(async (_p: string, _id: string) => ({ content: '' })),
+  dismissCitationFlag: vi.fn(async (_p: string, _id: string, _r?: string) => undefined),
+  loadSections: vi.fn(async () => undefined),
+  cleared: new Set<string>(),
+}))
+vi.mock('../../api/research', () => ({ researchApi: {
+  removeCitationClaim: (p: string, id: string) => { api.cleared.add(id); return api.removeCitationClaim(p, id) },
+  dismissCitationFlag: (p: string, id: string, r?: string) => { api.cleared.add(id); return api.dismissCitationFlag(p, id, r) },
+} }))
+vi.mock('../../store/researchStore', () => ({ useResearchStore: { getState: () => ({ loadSections: api.loadSections }) } }))
+
+const claims = () => [
+  { flagId: 'f1', sectionCode: '3.1', claim: 'Adoption rose sharply.', citation: '(Smith, 2020)', reason: 'The source reports no rise.', canDismiss: false },
+  { flagId: 'f2', sectionCode: '3.2', claim: 'Costs fell.', citation: '(Lee, 2021)', reason: null, canDismiss: true },
+].filter(c => !api.cleared.has(c.flagId))
+
 vi.mock('../../api/qualityReport', () => ({
   getQualityReport: vi.fn(async (id: string) => ({
     ...(id === 'capped' ? { ...capped, total: 74 } : {}),
+    ...(id === 'claims' ? { ...capped, total: 74, unsupportedClaims: claims() } : {}),
     version: 'quality-estimate.v1', total: id === 'capped' ? 74 : 52, rawTotal: 67.1, dismissedCount: 1, notApplicable: [],
     criteria: [{ id: 'methodology', label: 'Methodology', score: 7.5, max: 25, issues: 33 }, { id: 'framework', label: 'Conceptual framework', score: 10, max: 10, issues: 0 }],
     failedChecks: [
@@ -45,5 +63,22 @@ describe('QualityReportCard (PR 11)', () => {
     expect(screen.getByTestId('quality-uncapped').textContent).toContain('81')
     expect(screen.getByTestId('quality-critical').textContent).toContain('Capped at 74 from 81')
     expect(screen.getByTestId('quality-critical').textContent).toContain('A serious ethics omission (5.11)')
+  })
+
+  it('lists the unsupported claims behind the cap and clears one by removing or dismissing it (export-gate dead end)', async () => {
+    render(<QualityReportCard projectId="claims" />)
+    const list = await screen.findByTestId('quality-unsupported-claims')
+    expect(list.textContent).toContain('Adoption rose sharply.')
+    expect(list.textContent).toContain('Checked against the abstract only')
+    expect(screen.getAllByRole('button', { name: 'The source supports it' })).toHaveLength(1) // only the full-text one
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove claim' })[0])
+    await waitFor(() => expect(screen.getByTestId('quality-unsupported-claims').textContent).not.toContain('Adoption rose sharply.'))
+    expect(api.removeCitationClaim).toHaveBeenCalledWith('claims', 'f1')
+    expect(api.loadSections).toHaveBeenCalledWith('claims')
+
+    fireEvent.click(screen.getByRole('button', { name: 'The source supports it' }))
+    await waitFor(() => expect(screen.queryByTestId('quality-unsupported-claims')).toBeNull())
+    expect(api.dismissCitationFlag).toHaveBeenCalledWith('claims', 'f2', expect.stringContaining('full text'))
   })
 })

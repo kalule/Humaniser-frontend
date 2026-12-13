@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Gauge } from 'lucide-react'
-import { getQualityReport, type ProposalQualityReport } from '../../api/qualityReport'
+import { getQualityReport, type ProposalQualityReport, type UnsupportedClaim } from '../../api/qualityReport'
+import { researchApi } from '../../api/research'
+import { useResearchStore } from '../../store/researchStore'
 import { issueLabel } from './FixIssuesPanel'
 
 /**
@@ -12,13 +14,33 @@ export function QualityReportCard({ projectId, refreshKey, compact = false }: { 
   const [report, setReport] = useState<ProposalQualityReport | null>(null)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
+  const [tick, setTick] = useState(0)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [claimError, setClaimError] = useState<string | null>(null)
+
+  // Remove the claim (always possible, no model call) or dismiss it (only after a full-text check), then re-score.
+  const clear = async (c: UnsupportedClaim, how: 'remove' | 'dismiss') => {
+    setBusy(c.flagId)
+    setClaimError(null)
+    try {
+      if (how === 'remove') await researchApi.removeCitationClaim(projectId, c.flagId)
+      else await researchApi.dismissCitationFlag(projectId, c.flagId, 'Checked against the full text: the source supports this claim.')
+      if (how === 'remove') void useResearchStore.getState().loadSections(projectId).catch(() => {})
+      setTick(t => t + 1)
+    } catch (err) {
+      const message = typeof err === 'object' && err !== null && 'message' in err ? String((err as { message?: unknown }).message) : ''
+      setClaimError(message || 'That claim could not be cleared; the section may have changed.')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   useEffect(() => {
     let live = true
     setFailed(false)
     getQualityReport(projectId).then(r => { if (live) setReport(r) }).catch(() => { if (live) setFailed(true) })
     return () => { live = false }
-  }, [projectId, refreshKey])
+  }, [projectId, refreshKey, tick])
 
   if (failed || !report) return null
   const blocking = report.failedChecks.filter(i => i.severity === 'Blocking').length
@@ -48,6 +70,28 @@ export function QualityReportCard({ projectId, refreshKey, compact = false }: { 
               <li key={f.id}>{f.condition}{f.sections.length > 0 ? ` (${f.sections.join(', ')})` : ''}</li>
             ))}
           </ul>
+          {report.unsupportedClaims && report.unsupportedClaims.length > 0 && (
+            <div className="mt-2" data-testid="quality-unsupported-claims">
+              <p className="m-0 mb-1 font-semibold">Claims the cited source may not support</p>
+              <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
+                {report.unsupportedClaims.map(c => (
+                  <li key={c.flagId} className="rounded-md bg-white/70 p-2 text-red-950">
+                    <span className="font-medium">{c.sectionCode}</span> · “{c.claim}” <span className="text-red-800">{c.citation}</span>
+                    {c.reason && <span className="block text-[11.5px] text-red-800/90 mt-0.5">{c.reason}</span>}
+                    <span className="flex gap-3 mt-1">
+                      <button type="button" disabled={busy !== null} onClick={() => void clear(c, 'remove')}
+                        className="font-medium underline underline-offset-2 disabled:opacity-50">Remove claim</button>
+                      {c.canDismiss
+                        ? <button type="button" disabled={busy !== null} onClick={() => void clear(c, 'dismiss')}
+                            className="font-medium underline underline-offset-2 disabled:opacity-50">The source supports it</button>
+                        : <span className="text-[11.5px] text-red-800/80">Checked against the abstract only: remove it, or rewrite the sentence.</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {claimError && <p role="alert" className="m-0 mt-1.5 text-red-700">{claimError}</p>}
+            </div>
+          )}
         </div>
       )}
       <ul className={`mt-3 grid grid-cols-1 ${compact ? '' : 'sm:grid-cols-2 '}gap-x-6 gap-y-1.5 list-none p-0 m-0`}>
