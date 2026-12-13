@@ -39,6 +39,12 @@ describe('citation card', () => {
     expect(describeCitation(known, '', ctx({ pending: true }))[0].support).toBe('checking')
   })
 
+  it('says "not checked", never "no issues", when the check\'s flags are hidden from the page', () => {
+    const [known] = findCitations('Costs rose (Klishi, 2024).', ctx())
+    expect(describeCitation(known, '', ctx())[0].support).toBe('no_issues')
+    expect(describeCitation(known, '', ctx({ flagsHidden: true }))[0].support).toBe('not_checked')
+  })
+
   it('marks a claim the source contradicts as not supported', () => {
     const [hit] = findCitations('Costs rose (Klishi, 2024).', ctx())
     expect(describeCitation(hit, '', ctx({ flags: [flag('10.1/klishi', ['ClaimContentMismatch'])] }))[0].support).toBe('not_supported')

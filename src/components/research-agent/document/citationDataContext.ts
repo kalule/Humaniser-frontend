@@ -9,6 +9,9 @@ export interface CitationData {
   literature:   FetchedLiterature[]
   bibliography: ParsedReference[]
   flags:        CitationFlag[]
+  /** The citation check's flags are not shown here (Research:ProposalIssues display switch off), so an empty `flags` says
+   *  nothing about whether a claim is supported. */
+  flagsHidden?: boolean
   /** Section code -> results of its in-place "Check citations" run (this session only). */
   checks?:      Record<string, SectionCheckVerdict[]>
 }

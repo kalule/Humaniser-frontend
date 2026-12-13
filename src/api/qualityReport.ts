@@ -13,7 +13,14 @@ export interface ProposalQualityReport {
   dismissedCount: number
   calibration: QualityCalibration
   notApplicable: string[]
+  /** Standard §2.3 (P0-7): the score before the critical-failure cap; `total` is after it. */
+  uncappedTotal?: number | null
+  criticalFailures?: CriticalFailure[] | null
+  capReason?: string | null
 }
+
+/** One open critical failure: the condition, the checks that show it and their sections. */
+export interface CriticalFailure { id: string; condition: string; issueTypes: string[]; sections: string[] }
 
 type Wrap<T> = { success: boolean; data: T }
 const unwrap = <T>(res: { data: Wrap<T> | T }): T => ((res.data as Wrap<T>)?.data ?? res.data) as T

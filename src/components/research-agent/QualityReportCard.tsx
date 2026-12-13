@@ -33,10 +33,23 @@ export function QualityReportCard({ projectId, refreshKey, compact = false }: { 
             <span className="text-[13px] font-semibold text-slate-800">Quality estimate</span>
             <span className="text-[20px] font-bold text-slate-900" data-testid="quality-total">{report.total}</span>
             <span className="text-[12px] text-slate-500">/ 100</span>
+            {report.uncappedTotal != null && report.uncappedTotal !== report.total && (
+              <span className="text-[12px] text-slate-500" data-testid="quality-uncapped">(before the cap: {report.uncappedTotal})</span>
+            )}
           </div>
           <p className="m-0 text-[11.5px] text-slate-500 leading-relaxed">{report.calibration.note}</p>
         </div>
       </div>
+      {report.criticalFailures && report.criticalFailures.length > 0 && (
+        <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-[12px] text-red-900" data-testid="quality-critical">
+          {report.capReason && <p className="m-0 mb-1.5 leading-relaxed">{report.capReason}</p>}
+          <ul className="m-0 pl-4 list-disc">
+            {report.criticalFailures.map(f => (
+              <li key={f.id}>{f.condition}{f.sections.length > 0 ? ` (${f.sections.join(', ')})` : ''}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className={`mt-3 grid grid-cols-1 ${compact ? '' : 'sm:grid-cols-2 '}gap-x-6 gap-y-1.5 list-none p-0 m-0`}>
         {report.criteria.map(c => (
           <li key={c.id} className="text-[12px] text-slate-700">

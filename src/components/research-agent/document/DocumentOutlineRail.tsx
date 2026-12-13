@@ -53,7 +53,16 @@ function trailing(code: string, row: OutlineRow, wordCount: number) {
       : row.workflowNote.startsWith('Empty') ? 'Empty'
       : row.workflowNote.startsWith('Approved · upstream') ? 'Upstream'
       : row.workflowNote.startsWith('Check for this design') ? 'Check'
-      : row.workflowNote.startsWith('Auto-approved') ? 'Auto' : null
+      : row.workflowNote.startsWith('Auto-approved') ? 'Confirm' : null
+    if (short === 'Confirm') {
+      // Standard §9.3 (P0-6): a system approval is not the student's; it reads as a review still owed, not as done.
+      return (
+        <span className="text-[11px] font-semibold rounded-full px-2 py-px whitespace-nowrap" title={row.workflowNote}
+          style={{ background: 'var(--color-purple-tint)', color: 'var(--color-purple-text)' }}>
+          {short}
+        </span>
+      )
+    }
     if (short) {
       return (
         <span className="text-[11px] font-semibold rounded-full px-2 py-px whitespace-nowrap" title={row.workflowNote}

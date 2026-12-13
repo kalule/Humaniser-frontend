@@ -135,11 +135,12 @@ const NOTE_TEXT: Partial<Record<string, string>> = {
   OverusedAcrossDocument:     'This source is also cited in several other sections.',
 }
 
-function supportFrom(flag: CitationFlag | undefined, pending: boolean, sourceExists: boolean): ClaimSupport {
+function supportFrom(flag: CitationFlag | undefined, pending: boolean, sourceExists: boolean, flagsHidden = false): ClaimSupport {
   if (flag?.mismatchTypes.some(t => CLAIM_NOT_SUPPORTED.has(t))) return 'not_supported'
   if (flag?.mismatchTypes.some(t => CLAIM_PARTLY.has(t))) return 'partly'
   if (pending) return 'checking'
-  return sourceExists ? 'no_issues' : 'not_checked'
+  // Standard §9.3 (P0-6): never claim "no issues" from flags the page was not given.
+  return sourceExists && !flagsHidden ? 'no_issues' : 'not_checked'
 }
 
 function noteFrom(flag: CitationFlag | undefined): string | null {
@@ -154,6 +155,8 @@ export interface CitationContext {
   bibliography: ParsedReference[]
   /** Open citation flags for this section. */
   flags:        CitationFlag[]
+  /** Flags are not shown, so no flag does not mean no issue: the card says "not checked" rather than "no issues found". */
+  flagsHidden?: boolean
   /** The section's claim-support check has not finished yet. */
   pending:      boolean
   /** Results of this section's in-place "Check citations" run, if one finished this session. */
@@ -274,7 +277,7 @@ export function describeCitation(hit: CitationHit & { text?: string }, surroundi
     const clause = clauses[i] ?? hit.inner
     const surname = r.authors ? extractSurnamesFromAuthors(r.authors)[0] : undefined
     const check = findCheckFor(ctx.checks, hitText, clause, surname, r.year, surroundingText)
-    let support = check ? supportFromCheck(check) : supportFrom(flag, ctx.pending, r.matchedSource)
+    let support = check ? supportFromCheck(check) : supportFrom(flag, ctx.pending, r.matchedSource, ctx.flagsHidden)
     let note = check
       ? (CHECK_FAILURE_NOTE[check.failureType ?? ''] ?? check.reasoning?.split(/(?<=\.)\s/)[0] ?? null)
       : (noteFrom(flag) ?? (r.matchedSource ? null : 'No pinned source matches this citation.'))

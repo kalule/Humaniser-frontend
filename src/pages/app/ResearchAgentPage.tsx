@@ -73,6 +73,7 @@ import { CurrentLiterature } from '../../components/research-agent/CurrentLitera
 import { PastedReferencesInput } from '../../components/research-agent/PastedReferencesInput'
 import { APPROVE_IMPROVING_LABEL, IMPROVING_DETAIL, isImprovementActive } from '../../lib/sectionImprovement'
 import { countLiterature, hasApprovedSections, isSavedSource, tabCounts, webLines } from '../../lib/literatureSummary'
+import { StudyDecisionsPanel } from '../../components/research-agent/StudyDecisionsPanel'
 import { QualityReportCard } from '../../components/research-agent/QualityReportCard'
 import { FixIssuesPanel } from '../../components/research-agent/FixIssuesPanel'
 import { hasUnlimitedCredits } from '../../lib/usageMeter'
@@ -2317,6 +2318,10 @@ function DownloadStep({ project }: { project: ResearchProject }) {
           </div>
         </div>
 
+        {!isThesisProject && (
+          <StudyDecisionsPanel projectId={project.id} refreshKey={qualityTick}
+            onChanged={() => { void useResearchStore.getState().loadSections(project.id); setQualityTick(t => t + 1) }} />
+        )}
         {showIssues && !isThesisProject && <QualityReportCard projectId={project.id} refreshKey={qualityTick} />}
 
         {showIssues && !issuePanelFailed && (

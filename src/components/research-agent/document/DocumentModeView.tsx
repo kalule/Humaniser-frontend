@@ -26,6 +26,7 @@ import { DocumentEndCard } from './DocumentEndCard'
 import { DocumentReferences } from './DocumentReferences'
 import { CitationDataContext, type CitationData } from './citationDataContext'
 import { ReviewIssuesCard } from './ReviewIssuesCard'
+import { StudyDecisionsPanel } from '../StudyDecisionsPanel'
 import { QualityReportCard } from '../QualityReportCard'
 import { ModeHint } from './ModeHint'
 import { RewriteReviewDialog } from './RewriteReviewDialog'
@@ -395,7 +396,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
 
   const sectionChecks = useSectionCitationChecks(project.id)
   const citationData = useMemo<CitationData>(() => ({
-    style: project.citationStyle, literature, bibliography, flags: showCitationFlags() ? citationFlags : [],
+    style: project.citationStyle, literature, bibliography, flags: showCitationFlags() ? citationFlags : [], flagsHidden: !showCitationFlags(),
     checks: sectionChecks.checks,
   }), [project.citationStyle, literature, bibliography, citationFlags, sectionChecks.checks])
 
@@ -1009,6 +1010,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     <div className="flex flex-col gap-3">
       <ReviewIssuesCard issues={reviewIssues} running={reviewing} outdated={reviewOutdated}
         onRun={() => { void handleReview() }} onOpen={openReviewIssue} sectionLabel={code => sectionLabel(code) ?? code} />
+      {!isThesis && <StudyDecisionsPanel compact projectId={project.id} refreshKey={reviewedKey} onChanged={() => { void useResearchStore.getState().loadSections(project.id) }} />}
       {showQuality && !isThesis && reviewIssues !== null && <QualityReportCard compact projectId={project.id} refreshKey={reviewedKey} />}
     </div>
   )
