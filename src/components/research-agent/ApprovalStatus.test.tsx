@@ -31,4 +31,17 @@ describe('ApprovalStatus', () => {
     render(<ApprovalStatus state="approved" hasOpenFlags onApprove={() => {}} />)
     expect(screen.getByRole('button', { name: /Re-approve/ })).toBeTruthy()
   })
+it('disables approval while the section is still being improved', () => {
+    const onApprove = vi.fn()
+    render(<ApprovalStatus state="not_approved" improving onApprove={onApprove} />)
+    const button = screen.getByRole('button', { name: /Improving/ }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    expect(onApprove).not.toHaveBeenCalled()
+  })
+
+  it('still shows a finished approval as Approved while improving', () => {
+    render(<ApprovalStatus state="approved" improving onApprove={() => {}} />)
+    expect(screen.getByRole('status').textContent).toContain('Approved')
+  })
 })

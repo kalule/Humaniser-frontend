@@ -13,7 +13,7 @@ import { SectionEditor } from './SectionEditor'
 import { LiveDraftBody, WritingChip } from './LiveDraft'
 import { countUncostedRows } from './pendingCells'
 import { MINIMAL_INTERACTION } from '../../../config/features'
-import { APPROVE_WHILE_IMPROVING, IMPROVING_DETAIL, IMPROVING_LABEL, improvementNote, isImprovementActive } from '../../../lib/sectionImprovement'
+import { APPROVE_IMPROVING_LABEL, APPROVE_WHILE_IMPROVING, IMPROVING_DETAIL, IMPROVING_LABEL, improvementNote, isImprovementActive } from '../../../lib/sectionImprovement'
 
 export interface DocumentSectionBlockProps {
   projectId:     string
@@ -269,9 +269,10 @@ function DocumentSectionBlockImpl({
       {review && (
         <div className="mt-3">
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => onApprove(section.code)} disabled={isApproving}
+            <button type="button" onClick={() => onApprove(section.code)} disabled={isApproving || improving}
+              title={improving ? IMPROVING_DETAIL : undefined}
               className={`${actionClass} font-semibold text-white disabled:opacity-60`} style={{ background: 'var(--color-purple)' }}>
-              {isApproving ? 'Approving…' : status === 'needs_review' || !serverApproved ? 'Approve' : 'Approve again'}
+              {improving ? APPROVE_IMPROVING_LABEL : isApproving ? 'Approving…' : status === 'needs_review' || !serverApproved ? 'Approve' : 'Approve again'}
             </button>
             {status === 'stale' && onMarkReviewed && (
               <button type="button" onClick={() => onMarkReviewed(section.code)}

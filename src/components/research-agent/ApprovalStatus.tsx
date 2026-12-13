@@ -1,4 +1,5 @@
-import { CheckCircle2, FilePen, ThumbsUp } from 'lucide-react'
+import { CheckCircle2, FilePen, Loader2, ThumbsUp } from 'lucide-react'
+import { APPROVE_IMPROVING_LABEL, IMPROVING_DETAIL } from '../../lib/sectionImprovement'
 import type { ApprovalState } from '../../lib/approvalState'
 
 interface Props {
@@ -6,6 +7,8 @@ interface Props {
   /** Citation or fact issues are still open on an approved section: it can be approved again. */
   hasOpenFlags?: boolean
   onApprove: () => void
+  /** The background improvement is still running: approval waits for it (the server refuses it with 409 SECTION_IMPROVING). */
+  improving?: boolean
 }
 
 const BUTTON = 'flex items-center gap-1.5 px-3 py-2 rounded-lg bg-purple-accent hover:bg-purple-deep text-white text-[12px] font-medium transition-colors'
@@ -15,7 +18,14 @@ const BUTTON = 'flex items-center gap-1.5 px-3 py-2 rounded-lg bg-purple-accent 
  * (that needs a server endpoint), so it is drawn as a flat badge, not a button. The only actions are Approve and, once
  * the text has changed since approval, Re-approve.
  */
-export function ApprovalStatus({ state, hasOpenFlags = false, onApprove }: Props) {
+export function ApprovalStatus({ state, hasOpenFlags = false, onApprove, improving = false }: Props) {
+  if (improving && !(state === 'approved' && !hasOpenFlags)) {
+    return (
+      <button type="button" disabled title={IMPROVING_DETAIL} className={`${BUTTON} disabled:opacity-60 disabled:cursor-not-allowed`}>
+        <Loader2 size={12} className="animate-spin" aria-hidden="true" /> {APPROVE_IMPROVING_LABEL}
+      </button>
+    )
+  }
   if (state === 'edited_since_approval') {
     return (
       <>

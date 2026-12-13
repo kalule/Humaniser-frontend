@@ -15,11 +15,17 @@ export const IMPROVING_LABEL = 'Improving citations'
 /** Hover text for that chip: what is happening and what an edit or an approval does to it. */
 export const IMPROVING_DETAIL =
   'This draft is open and ready for review. Citations, sources and length are still being improved in the background. ' +
-  'If you edit or approve it first, your version is kept and the automatic fixes are skipped.'
+  'Approve becomes available when they finish. If you edit it first, your version is kept and the automatic fixes are skipped.'
 
-/** Under the Approve button while the improvement runs; approving is allowed and asks nothing more. */
+/**
+ * Under the disabled Approve button while the improvement runs. Approval waits for it: an approval made earlier kept the
+ * unimproved draft (live 2026-12-12, five sections), so the server refuses it (409 SECTION_IMPROVING) and the button is off.
+ */
 export const APPROVE_WHILE_IMPROVING =
-  'Approving now keeps this draft as it is; the citation fixes still running are skipped.'
+  'Approve is available once the citation fixes finish, usually within a few minutes. You can edit meanwhile.'
+
+/** The Approve button's label while the improvement runs. */
+export const APPROVE_IMPROVING_LABEL = 'Improving…'
 
 export interface ImprovementNote {
   tone: 'info' | 'warning'

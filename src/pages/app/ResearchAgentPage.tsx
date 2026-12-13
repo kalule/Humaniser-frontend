@@ -71,6 +71,7 @@ import { MethodologySuggestion } from '../../components/research-agent/Methodolo
 import { methodologyChangeWarning, methodologyDependentSections, nextButtonLabel, sectionsAffectedByMethodologyChange } from '../../lib/methodologyImpact'
 import { CurrentLiterature } from '../../components/research-agent/CurrentLiterature'
 import { PastedReferencesInput } from '../../components/research-agent/PastedReferencesInput'
+import { APPROVE_IMPROVING_LABEL, IMPROVING_DETAIL, isImprovementActive } from '../../lib/sectionImprovement'
 import { countLiterature, hasApprovedSections, isSavedSource, tabCounts, webLines } from '../../lib/literatureSummary'
 import { QualityReportCard } from '../../components/research-agent/QualityReportCard'
 import { FixIssuesPanel } from '../../components/research-agent/FixIssuesPanel'
@@ -2597,6 +2598,7 @@ function HypothesisEditor({
 
   const sectionStatus = section?.status ?? 'NotStarted'
   const hasProse = (section?.content ?? '').trim().length > 0
+  const improving = hasProse && isImprovementActive(section?.improvementState)
   const busy = isGeneratingHypotheses || loadingAI
 
   const handleApprove = async () => {
@@ -2682,14 +2684,14 @@ function HypothesisEditor({
           </button>
           <button
             onClick={handleApprove}
-            disabled={!hasProse || isGeneratingProse || sectionStatus === 'Generating' || sectionStatus === 'Approved' || isApproving}
-            title={!hasProse ? 'Generate the Section 4.4 prose before approving it' : undefined}
+            disabled={!hasProse || isGeneratingProse || sectionStatus === 'Generating' || sectionStatus === 'Approved' || isApproving || improving}
+            title={!hasProse ? 'Generate the Section 4.4 prose before approving it' : improving ? IMPROVING_DETAIL : undefined}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-semibold transition-colors disabled:opacity-50 shadow-sm"
           >
-            {isApproving
+            {isApproving || improving
               ? <Loader2 size={12} className="animate-spin" />
               : <CheckCircle2 size={12} />}
-            {sectionStatus === 'Approved' ? 'Approved' : isApproving ? 'Approving…' : 'Approve'}
+            {sectionStatus === 'Approved' ? 'Approved' : improving ? APPROVE_IMPROVING_LABEL : isApproving ? 'Approving…' : 'Approve'}
           </button>
         </div>
       </div>

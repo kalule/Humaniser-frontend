@@ -180,14 +180,14 @@ describe('DocumentModeView', () => {
     }
   })
 
-  it('a saved draft still being improved is open for review, says so, and can be approved without waiting', () => {
+  it('a saved draft still being improved is open for review and editing, says so, and is approved once the improvement ends', () => {
     seed([section('1.0', 'Approved', 'Intro.'), section('1.2', 'Draft', 'Background first draft.', { improvementState: 'Running', generatedAt: new Date().toISOString(), citationsPendingVerification: true })])
     renderView()
     const region = sectionRegion('1.2')
     expect(region.getByText('Ready for review')).toBeTruthy()
     expect(region.getByText(/Improving citations/)).toBeTruthy()
-    expect(region.getByText(/Approving now keeps this draft as it is/)).toBeTruthy()
-    expect(region.getByRole('button', { name: 'Approve' })).toBeTruthy()
+    expect(region.getByText(/Approve is available once the citation fixes finish/)).toBeTruthy()
+    expect((region.getByRole('button', { name: 'Improving…' }) as HTMLButtonElement).disabled).toBe(true)
     expect(region.getByText('Background first draft.').getAttribute('data-editable')).toBe('true')
   })
 
