@@ -97,14 +97,14 @@ export function SourcesFiltersPanel({ reviewId, protocol, question, readOnly, am
                     blocked && !selected && 'bg-slate-50',
                   )}
                 >
-                  <span className="flex w-full items-center gap-2">
+                  <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <span aria-hidden className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded border', selected ? 'border-purple-accent bg-purple-accent text-white' : 'border-slate-400 bg-white')}>
                       {selected && <Check size={11} strokeWidth={3} />}
                     </span>
-                    <span className="text-[14px] font-medium text-slate-900">{src.name}</span>
-                    {selected && <span className="text-[12px] font-medium text-purple-text">Selected</span>}
+                    <span className="min-w-0 break-words text-[14px] font-medium text-slate-900">{src.name}</span>
+                    {selected && <span className="whitespace-nowrap text-[12px] font-medium text-purple-text">Selected</span>}
                     {isRecommended && !blocked && (
-                      <span className="ml-auto flex items-center gap-1 rounded-full border border-green-700/30 bg-green-50 px-1.5 py-0.5 text-[11px] font-medium text-green-800">
+                      <span className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-700/30 bg-green-50 px-1.5 py-0.5 text-[11px] font-medium text-green-800">
                         <Star size={10} aria-hidden /> Recommended
                       </span>
                     )}
