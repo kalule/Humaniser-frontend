@@ -115,7 +115,7 @@ export function databaseNote(source: string, query: string): string {
     case 'Scopus':
       return scoped ? 'Searched as written.' : 'Not in concept form; unquoted multi-word terms are read as "either word".'
     case 'Semantic Scholar':
-      return 'Ignores AND and OR: it ranks papers by how well they match the words, and returns the top matches.'
+      return 'Searched as written, with AND, OR and NOT. Proximity (NEAR) cannot be searched there. The most-cited matches are taken first.'
     case 'arXiv':
       return 'Searches preprint titles and abstracts. Preprints are not peer reviewed.'
     case 'ClinicalTrials.gov':

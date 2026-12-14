@@ -53,7 +53,7 @@ describe('validateQuery', () => {
 
 describe('database notes and volume', () => {
   it('says plainly how each database reads the search', () => {
-    expect(databaseNote('Semantic Scholar', generated)).toMatch(/Ignores AND and OR/)
+    expect(databaseNote('Semantic Scholar', generated)).toMatch(/Searched as written, with AND, OR and NOT/)
     expect(databaseNote('OpenAlex', generated)).toMatch(/Searched as written/)
     expect(databaseNote('OpenAlex', 'mobile learning students')).toMatch(/Not in concept form/)
     expect(databaseNote('PubMed', generated)).toMatch(/2010 onward/)
