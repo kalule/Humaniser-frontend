@@ -20,6 +20,8 @@ import { PROPOSAL_LEVEL_TARGETS } from '../../data/proposalLengthBudget'
 import type { AcademicLevel, CitationStyle, DocumentMode, GeneratorMode, GenerationPhase, ProjectSection } from '../../types/research'
 import { GenerationProgressDialog } from './GenerationProgressDialog'
 import { DATA_COLLECTION_OPTIONS } from '../../lib/methodologyOptions'
+import { SuggestFromTopic, SuggestedMark } from './SuggestFromTopic'
+import type { MethodologySuggestion } from '../../api/research'
 
 // ── Autonomous Proposal + Similar Papers Finder ─────────────────────────────
 // Hoisted out of the old "AI Thesis" page (now Thesis Studio, which no longer
@@ -43,7 +45,11 @@ export interface ProposalConfig {
   // Confirmed with the approach. The methodology chapters are framed from it (participants or not), so the proposal
   // is not generated without it.
   dataCollectionApproach: string
+  /** A design from "Suggest from my topic" (e.g. "Correlational"); empty when none was suggested or kept. */
+  methodologySubType?: string
 }
+
+type SuggestedField = 'methodologyType' | 'dataCollection' | 'geographicalArea' | 'studyPopulation'
 
 // The tool always produces a PROPOSAL document via the AGENT (autonomous)
 // generator, so those two ResearchProject fields are fixed rather than
@@ -112,6 +118,28 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
   const [loading,          setLoading]          = useState(false)
   const [methodologyType, setMethodologyType] = useState<ProposalConfig['methodologyType'] | ''>('')
   const [dataCollectionApproach, setDataCollectionApproach] = useState('')
+  const [methodologySubType, setMethodologySubType] = useState('')
+  // Fields "Suggest from my topic" filled and the student has not changed since. Typing in one takes its mark off.
+  const [suggested, setSuggested] = useState<ReadonlySet<SuggestedField>>(new Set())
+  const unmark = (field: SuggestedField) => setSuggested(prev => {
+    if (!prev.has(field)) return prev
+    const next = new Set(prev); next.delete(field); return next
+  })
+  // Blank, or still only a suggestion: a field "Suggest again" may fill. What the student chose is never replaced.
+  const fillable = (field: SuggestedField, value: string) => value.trim() === '' || suggested.has(field)
+  const applySuggestion = (s: MethodologySuggestion) => {
+    const marked = new Set<SuggestedField>()
+    if (s.methodologyType && fillable('methodologyType', methodologyType)) { setMethodologyType(s.methodologyType); marked.add('methodologyType') }
+    if (s.dataCollectionMethod && fillable('dataCollection', dataCollectionApproach)) { setDataCollectionApproach(s.dataCollectionMethod); marked.add('dataCollection') }
+    const area = s.geographicalArea && fillable('geographicalArea', geographicalArea) ? s.geographicalArea : null
+    const population = s.studyPopulation && fillable('studyPopulation', studyPopulation) ? s.studyPopulation : null
+    if (area) { setGeographicalArea(area); marked.add('geographicalArea') }
+    if (population) { setStudyPopulation(population); marked.add('studyPopulation') }
+    if (area || population) setLocationEnabled(true)
+    setMethodologySubType(s.methodologySubType ?? '')
+    setSuggested(prev => new Set([...prev, ...marked]))
+  }
+  const blankUnlessSuggested = (field: SuggestedField, value: string) => (suggested.has(field) ? '' : value.trim())
   // Topic and level already entered in "Start your proposal" are shown as a confirmed summary, not asked for again.
   const [editingBasics,    setEditingBasics]    = useState(initialTitle.trim().length === 0)
 
@@ -148,6 +176,7 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
         targetWords,
         methodologyType,
         dataCollectionApproach,
+        methodologySubType,
       })
     } catch {
       toast.error('Could not create the research project. Please try again.')
@@ -163,7 +192,7 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.96 }}
-        className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg p-6"
+        className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg p-6 max-h-[calc(100vh-2rem)] overflow-y-auto"
       >
         <button onClick={onClose} className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 transition-colors">
           <X size={16} />
@@ -338,19 +367,19 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
               {locationEnabled && (
                 <>
                   <div>
-                    <label className="text-[12px] font-semibold text-slate-700 mb-1.5 block">Geographical Area</label>
+                    <label className="text-[12px] font-semibold text-slate-700 mb-1.5 block">Geographical Area{suggested.has('geographicalArea') && <SuggestedMark />}</label>
                     <input
                       value={geographicalArea}
-                      onChange={e => setGeographicalArea(e.target.value)}
+                      onChange={e => { setGeographicalArea(e.target.value); unmark('geographicalArea') }}
                       placeholder="e.g., Mulago Hospital, Kampala, Uganda"
                       className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-[14px] text-slate-800 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition placeholder-slate-400"
                     />
                   </div>
                   <div>
-                    <label className="text-[12px] font-semibold text-slate-700 mb-1.5 block">Study Population</label>
+                    <label className="text-[12px] font-semibold text-slate-700 mb-1.5 block">Study Population{suggested.has('studyPopulation') && <SuggestedMark />}</label>
                     <input
                       value={studyPopulation}
-                      onChange={e => setStudyPopulation(e.target.value)}
+                      onChange={e => { setStudyPopulation(e.target.value); unmark('studyPopulation') }}
                       placeholder="e.g., Healthcare workers, Patients aged 18-65"
                       className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-[14px] text-slate-800 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition placeholder-slate-400"
                     />
@@ -362,10 +391,22 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
 
           {tab === 'options' && (
             <div className="flex flex-col gap-5">
+              <SuggestFromTopic
+                request={{
+                  title: title.trim(),
+                  fieldInterest: fieldInterest.trim(),
+                  academicLevel,
+                  methodologyType: blankUnlessSuggested('methodologyType', methodologyType),
+                  dataCollectionMethod: blankUnlessSuggested('dataCollection', dataCollectionApproach),
+                  geographicalArea: locationEnabled ? blankUnlessSuggested('geographicalArea', geographicalArea) : '',
+                  studyPopulation: locationEnabled ? blankUnlessSuggested('studyPopulation', studyPopulation) : '',
+                }}
+                onSuggestion={applySuggestion}
+              />
               <div>
-                <label htmlFor="autonomous-methodology" className="text-[12px] font-semibold text-slate-700 mb-1.5 block">Research approach *</label>
+                <label htmlFor="autonomous-methodology" className="text-[12px] font-semibold text-slate-700 mb-1.5 block">Research approach *{suggested.has('methodologyType') && <SuggestedMark />}</label>
                 <select id="autonomous-methodology" value={methodologyType}
-                  onChange={e => setMethodologyType(e.target.value as ProposalConfig['methodologyType'] | '')}
+                  onChange={e => { setMethodologyType(e.target.value as ProposalConfig['methodologyType'] | ''); unmark('methodologyType'); setMethodologySubType('') }}
                   className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] text-slate-800 bg-white">
                   <option value="">Select your research approach</option>
                   <option value="Qualitative">Qualitative</option>
@@ -375,9 +416,9 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
                 <p className="text-[12px] text-slate-500 mt-2">Generating confirms this approach for your proposal. You can refine the design in the research workspace.</p>
               </div>
               <div>
-                <label htmlFor="autonomous-data-collection" className="text-[12px] font-semibold text-slate-700 mb-1.5 block">How data will be collected *</label>
+                <label htmlFor="autonomous-data-collection" className="text-[12px] font-semibold text-slate-700 mb-1.5 block">How data will be collected *{suggested.has('dataCollection') && <SuggestedMark />}</label>
                 <select id="autonomous-data-collection" value={dataCollectionApproach}
-                  onChange={e => setDataCollectionApproach(e.target.value)}
+                  onChange={e => { setDataCollectionApproach(e.target.value); unmark('dataCollection') }}
                   className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] text-slate-800 bg-white">
                   <option value="">Select how data will be collected</option>
                   {DATA_COLLECTION_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
@@ -924,6 +965,7 @@ export function useAutonomousProposalFlow() {
       academicLevel: config.academicLevel,
       citationStyle: config.citationStyle,
       methodologyType: config.methodologyType,
+      ...(config.methodologySubType ? { methodologySubType: config.methodologySubType } : {}),
       studyLocation: config.locationEnabled ? config.geographicalArea : '',
       studyPopulation: config.locationEnabled ? config.studyPopulation : '',
       gatherMode: config.sourceType,

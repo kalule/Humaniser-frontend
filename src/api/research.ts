@@ -84,6 +84,30 @@ const unwrap = <T>(res: { data: Wrap<T> }): T => res.data.data ?? (res.data as u
 
 // ── Payloads ──────────────────────────────────────────────────────────────────
 
+// POST /research/methodology-suggestion: "Suggest from my topic" in the proposal setup dialog. Suggestions are given only
+// for the fields sent blank; null means "not suggested".
+export interface MethodologySuggestionRequest {
+  title: string
+  fieldInterest?: string
+  academicLevel?: string
+  geographicalArea?: string
+  studyPopulation?: string
+  methodologyType?: string
+  dataCollectionMethod?: string
+}
+
+export interface MethodologySuggestion {
+  methodologyType: 'Qualitative' | 'Quantitative' | 'Mixed Methods' | null
+  methodologySubType: string | null
+  dataCollectionMethod: string | null
+  hasHumanParticipants: boolean | null
+  geographicalArea: string | null
+  studyPopulation: string | null
+  rationale: string
+  confidence: 'High' | 'Moderate' | 'Low'
+  warnings: string[]
+}
+
 // Backend response shape for POST .../methodology-recommendation — mirrors
 // src/lib/methodologyRecommendation.ts's MethodologyRecommendation minus inputFingerprint/version,
 // which the caller attaches locally (frontend-only bookkeeping, not something the backend needs
@@ -206,6 +230,9 @@ export const researchApi = {
       `/api/v1/research/projects/${projectId}/methodology-recommendation`,
       clarificationAnswer ? { clarificationAnswer } : {},
     )),
+
+  suggestMethodology: async (body: MethodologySuggestionRequest): Promise<MethodologySuggestion> =>
+    unwrap(await client.post<Wrap<MethodologySuggestion>>('/api/v1/research/methodology-suggestion', body)),
 
   // docs/OPEN_ITEMS.md #81 — the explicit "Confirm Methodology" action. Distinct from `sync`
   // above (which still only writes the free-editing scratch methodologyType/methodologySubType
