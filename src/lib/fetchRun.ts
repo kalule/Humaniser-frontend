@@ -1,4 +1,4 @@
-import type { SearchRunRow, SystematicReviewDetail } from '../types/systematicReview'
+import type { SearchRunOutcome, SearchRunRow, SystematicReviewDetail } from '../types/systematicReview'
 import { yearOf } from './systematicReviewEligibility'
 
 /**
@@ -43,6 +43,12 @@ export interface RunSummary {
   failed: SearchRunRow[]
   capped: SearchRunRow[]
   ranAt: string | null
+}
+
+/** How one search ended: the server's outcome, or the same rule applied to an older response without one. */
+export function runOutcome(r: SearchRunRow): SearchRunOutcome {
+  if (r.outcome) return r.outcome
+  return r.failed ? 'Failed' : r.wasCapped ? 'Capped' : r.hitsReturned > 0 ? 'Complete' : 'NoResults'
 }
 
 export function summariseRun(rows: readonly SearchRunRow[] | undefined): RunSummary {

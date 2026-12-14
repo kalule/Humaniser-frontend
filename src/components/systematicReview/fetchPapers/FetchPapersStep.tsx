@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronDown, ExternalLink, Loader2, Search } from 'lucid
 import { cn, formatDate } from '../../../lib/utils'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import type { FetchStatus, FetchedPaper, SearchRunRow, SystematicReviewDetail } from '../../../types/systematicReview'
-import { listSearches, minutesSince, runPlan, searchLabel, summariseRun } from '../../../lib/fetchRun'
+import { listSearches, minutesSince, runOutcome, runPlan, searchLabel, summariseRun } from '../../../lib/fetchRun'
 import { Notice } from '../../literatureReview/ui'
 import { btn, inputClass } from '../../literatureReview/styles'
 import { useSaveTracker } from '../saveTracker'
@@ -45,6 +45,24 @@ function RecordRow({ paper, searchName }: { paper: FetchedPaper; searchName: str
   )
 }
 
+/** One search's result in words. A failed or refused search is never "Complete", and a real zero reads differently from both (#118.2). */
+function RunOutcome({ row: r }: { row: SearchRunRow }) {
+  switch (runOutcome(r)) {
+    case 'Failed':
+      return <span className="text-red-800"><span className="font-medium">Failed.</span> {r.error ?? 'No reason given.'} Fetching again retries it.</span>
+    case 'QueryNotAccepted':
+      return <span className="text-red-800"><span className="font-medium">Not searched.</span> {r.error ?? 'The database did not accept this search as written.'} Edit the search, or leave this database out.</span>
+    case 'Capped':
+      return <span className="text-amber-text"><span className="font-medium">Capped</span> at {r.cap} records; the database had more. Narrow or split this search to see the rest.</span>
+    case 'NoResults':
+      return <span className="text-slate-800"><span className="font-medium">No matching papers.</span> The database searched and found nothing.</span>
+    case 'SearchedWithOlderMethod':
+      return <span className="text-amber-text"><span className="font-medium">Not searched properly.</span> This search ran before Semantic Scholar could read Boolean searches, so its 0 is not a real result. Fetch again to search it.</span>
+    default:
+      return <span className="text-slate-800">Complete</span>
+  }
+}
+
 function RunReport({ detail, rows }: { detail: SystematicReviewDetail; rows: SearchRunRow[] }) {
   const sum = summariseRun(rows)
   return (
@@ -72,13 +90,7 @@ function RunReport({ detail, rows }: { detail: SystematicReviewDetail; rows: Sea
                 <td className="py-1.5 pr-3 text-slate-900">{r.source}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-900">{r.failed ? '—' : r.hitsReturned.toLocaleString()}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-900">{r.failed ? '—' : r.recordsAdded.toLocaleString()}</td>
-                <td className="py-1.5">
-                  {r.failed
-                    ? <span className="text-red-800"><span className="font-medium">Failed.</span> {r.error ?? 'No reason given.'} Fetching again retries it.</span>
-                    : r.wasCapped
-                      ? <span className="text-amber-text"><span className="font-medium">Capped</span> at {r.cap} records; the database had more. Narrow or split this search to see the rest.</span>
-                      : <span className="text-slate-800">Complete</span>}
-                </td>
+                <td className="py-1.5"><RunOutcome row={r} /></td>
               </tr>
             ))}
           </tbody>

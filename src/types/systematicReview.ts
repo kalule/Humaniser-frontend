@@ -208,7 +208,11 @@ export interface SearchRunRow {
   failed:         boolean
   error:          string | null
   ranAt:          string
+  /** How the search ended (#118.2). Absent from older backends; see runOutcome. */
+  outcome?:       SearchRunOutcome | null
 }
+
+export type SearchRunOutcome = 'Complete' | 'Capped' | 'NoResults' | 'Failed' | 'QueryNotAccepted' | 'SearchedWithOlderMethod'
 
 export interface PaginatedPapers {
   items: FetchedPaper[]

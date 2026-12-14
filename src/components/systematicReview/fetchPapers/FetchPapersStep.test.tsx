@@ -123,6 +123,29 @@ describe('last fetch report', () => {
     expect(within(report).getByText(/HTTP 429/).textContent).toMatch(/Fetching again retries it/)
     expect(within(report).getByText('Complete')).toBeTruthy()
   })
+
+  // #118.2: a zero, a refused search and an old Semantic Scholar zero each read differently, and none of them says "Complete".
+  it('tells a real zero, a refused search and an older Semantic Scholar zero apart, and never calls them Complete', async () => {
+    const row = { queryText: 'q', recordsAdded: 0, cap: 100, wasCapped: false, ranAt: '2026-12-14T10:00:00Z' }
+    api.getFetchStatus.mockResolvedValue(status({
+      totalFetched: 0,
+      lastRun: [
+        { ...row, searchStringId: 's1', source: 'PubMed', hitsReturned: 0, failed: false, error: null, outcome: 'NoResults' },
+        { ...row, searchStringId: 's1', source: 'Semantic Scholar', hitsReturned: 0, failed: true, outcome: 'QueryNotAccepted',
+          error: 'Semantic Scholar cannot run this search as written (it uses an operator Semantic Scholar does not support, such as NEAR, or its brackets or quotes do not match), so nothing was searched there.' },
+        { ...row, searchStringId: 's2', source: 'Semantic Scholar', hitsReturned: 0, failed: false, error: null, outcome: 'SearchedWithOlderMethod' },
+        { ...row, searchStringId: 's2', source: 'Scopus', hitsReturned: 0, failed: true, outcome: 'Failed',
+          error: 'Scopus was busy and turned the search away. Fetch again later.' },
+      ],
+    }))
+    setup(base({ paperCount: 0 }))
+    const report = await screen.findByRole('region', { name: 'Last fetch' })
+    expect(within(report).getByText('No matching papers.')).toBeTruthy()
+    expect(within(report).getByText('Not searched.').closest('td')!.textContent).toMatch(/Edit the search, or leave this database out/)
+    expect(within(report).getByText('Not searched properly.').closest('td')!.textContent).toMatch(/Fetch again to search it/)
+    expect(within(report).getByText(/turned the search away/).textContent).not.toMatch(/Exception/)
+    expect(within(report).queryByText('Complete')).toBeNull()
+  })
 })
 
 describe('records', () => {
