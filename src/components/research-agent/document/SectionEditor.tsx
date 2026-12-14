@@ -7,7 +7,7 @@ import type { FetchedLiterature, SectionStatus } from '../../../types/research'
 import { useResearchStore } from '../../../store/researchStore'
 import { paraphraseApi } from '../../../api/paraphrase'
 import { useSectionAutosave, type SaveFailure, type SaveState } from '../../../hooks/useSectionAutosave'
-import { sectionEditorExtensions, stripLeadingHeadingLines } from './sectionEditorExtensions'
+import { sectionEditorExtensions, stripLeadingHeadingLines, stripTitleLine } from './sectionEditorExtensions'
 import {
   clauseIndexAt, describeCitation, findCitations, inTextCitationFor, removeCitationText, swapCitationText,
   type CitationCardEntry, type CitationContext,
@@ -82,8 +82,10 @@ const AI_REQUEST: Record<AiEditKind, { mode: number; length: number }> = {
 }
 
 // The document shows one reference list at its end, so each section's own trailing References
-// block is kept out of the editor. It stays in the stored text and is put back on every save.
-const editorBody = (text: string) => splitTrailingReferences(stripLeadingHeadingLines(text)).body
+// block is kept out of the editor. It stays in the stored text and is put back on every save. A first line that only
+// repeats the section's title ("5.5 Sample Size") is left out too: the page already heads the section.
+const editorBody = (text: string, code: string, label: string) =>
+  splitTrailingReferences(stripTitleLine(stripLeadingHeadingLines(text), code, label)).body
 const referencesTail = (text: string) => splitTrailingReferences(text.replace(/\r\n/g, '\n')).tail
 
 // Blank lines and trailing spaces only. Live 2026-11-28 (3.3): an empty paragraph the editor added below a table
@@ -129,7 +131,7 @@ export function SectionEditor({
   const cancelClose = () => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null } }
   const scheduleClose = () => { cancelClose(); closeTimer.current = setTimeout(() => setCard(null), CLOSE_DELAY_MS) }
 
-  const initial = useRef(editorBody(content))
+  const initial = useRef(editorBody(content, code, label))
   // The markdown this editor last produced or loaded; store updates equal to it are our own echo.
   const lastKnown = useRef(content)
   const programmatic = useRef(false)
@@ -146,7 +148,7 @@ export function SectionEditor({
     if (!editor) return
     lastKnown.current = text
     programmatic.current = true
-    editor.commands.setContent(editorBody(text), { emitUpdate: false })
+    editor.commands.setContent(editorBody(text, code, label), { emitUpdate: false })
     editor.view.dispatch(editor.state.tr.setMeta(citationDecorationsKey, 'reset-dirty' satisfies CitationMeta))
     programmatic.current = false
     loadedForm.current = layoutFree(serialize(editor))

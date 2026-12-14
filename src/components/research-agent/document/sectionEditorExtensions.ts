@@ -35,3 +35,27 @@ export function stripLeadingHeadingLines(text: string): string {
   }
   return lines.slice(i).join('\n').replace(/^\n+/, '')
 }
+
+/**
+ * A proposal section often opens with its own title as a plain line ("5.5 Sample Size", "**1.2 Background**"). The page
+ * already heads the section, so the line repeats it, and in the compact layout brings the number back. Same rule as the
+ * backend's ProposalLayouts.StripTitleLine: a first line that is a sentence is kept.
+ */
+export function isTitleLine(line: string, code: string, title: string): boolean {
+  let text = line.trim().replace(/^#+/, '').trim()
+  text = text.replace(/^(\*\*|__)(.*)\1$/, '$2').trim().replace(/:+$/, '').trim()
+  if (!text || text.length > 90 || text.endsWith('.')) return false
+  if (text.toLowerCase() === title.trim().toLowerCase()) return true
+  if (!text.toLowerCase().startsWith(`${code.toLowerCase()} `)) return false
+  return text.slice(code.length + 1).split(' ').filter(Boolean).length <= 10
+}
+
+export function stripTitleLine(text: string, code: string, title: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  let i = 0
+  while (i < lines.length && lines[i].trim() === '') i++
+  if (i === lines.length || !isTitleLine(lines[i], code, title)) return text
+  i++
+  while (i < lines.length && lines[i].trim() === '') i++
+  return lines.slice(i).join('\n')
+}
