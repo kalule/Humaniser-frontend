@@ -117,8 +117,8 @@ export default function LedgerScreeningSection({ reviewId, stage, onChanged, chi
         {showAi && (
           <div className="px-4 pb-4 pt-2 border-t border-slate-100">
             <p className="text-[12px] text-slate-700 mb-3 leading-relaxed">
-              In reviewer-led screening, Run AI Screening suggests verdicts for the next 100 unresolved records in the suggested
-              order that have none yet, the ones you are about to see, rather than for the whole pool.
+              In reviewer-led screening, AI suggestions cover the next unresolved records in the suggested order that have none
+              yet, the ones you are about to see, rather than the whole pool. Choose how many (100 unless you change it).
             </p>
             {typeof children === 'function' ? children('ReviewerLedger') : children}
           </div>

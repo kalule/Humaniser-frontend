@@ -200,8 +200,15 @@ export const systematicReviewApi = {
       `/api/v1/systematicreview/${id}/screening/title-abstract`, { params },
     )),
 
-  runAiScreening: async (id: string): Promise<{ jobId: string }> =>
-    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/screening/title-abstract/run-ai`)),
+  /** maxRecords applies to reviewer-led screening: how many of the next records to suggest for. */
+  runAiScreening: async (id: string, maxRecords?: number): Promise<{ jobId: string }> =>
+    unwrap(await client.post<Wrap<{ jobId: string }>>(`/api/v1/systematicreview/${id}/screening/title-abstract/run-ai`, null,
+      { params: maxRecords ? { maxRecords } : undefined })),
+
+  /** The records and credits a run would use now, computed by the server exactly as the run is. Nothing is started. */
+  getAiRunEstimate: async (id: string, maxRecords?: number): Promise<import('../types/systematicReview').AiRunEstimate> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').AiRunEstimate>>(
+      `/api/v1/systematicreview/${id}/screening/title-abstract/run-ai/estimate`, { params: maxRecords ? { maxRecords } : undefined })),
 
   /** Stops a running title/abstract AI screening after the batch in flight; false when none is running. */
   cancelAiScreening: async (id: string): Promise<boolean> =>

@@ -63,7 +63,7 @@ interface SystematicReviewStore {
 
   // ── Title & abstract screening step ──────────────────────────────────────
   getScreeningRecords:     (id: string, params?: { search?: string; source?: string; status?: string; page?: number; pageSize?: number }) => Promise<import('../types/systematicReview').PaginatedScreening>
-  runAiScreening:          (id: string) => Promise<{ jobId: string }>
+  runAiScreening:          (id: string, maxRecords?: number) => Promise<{ jobId: string }>
   cancelAiScreening:       (id: string) => Promise<boolean>
   getScreeningRunStatus:   (id: string) => Promise<import('../types/systematicReview').ScreeningRunStatus>
   updateScreeningDecision: (id: string, decisionId: string, verdict: import('../types/systematicReview').ScreeningVerdict) => Promise<import('../types/systematicReview').ScreeningDecision>
@@ -329,7 +329,7 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
 
       // ── Title & abstract screening step ───────────────────────────────
       getScreeningRecords: async (id, params) => systematicReviewApi.getScreeningRecords(id, params),
-      runAiScreening: async (id) => systematicReviewApi.runAiScreening(id),
+      runAiScreening: async (id, maxRecords) => systematicReviewApi.runAiScreening(id, maxRecords),
       cancelAiScreening: async (id) => systematicReviewApi.cancelAiScreening(id),
       getScreeningRunStatus: async (id) => systematicReviewApi.getScreeningRunStatus(id),
       updateScreeningDecision: async (id, decisionId, verdict) => systematicReviewApi.updateScreeningDecision(id, decisionId, verdict),

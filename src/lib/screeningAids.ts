@@ -185,8 +185,14 @@ export interface AiEstimate {
   shortfall: number | null
 }
 
-export function aiScreeningEstimate(mode: 'AiAssisted' | 'ReviewerLedger', pending: number, creditsAvailable: number | null): AiEstimate {
-  const records = Math.max(0, mode === 'ReviewerLedger' ? Math.min(pending, AI_BATCH_LEDGER) : pending)
+/** Batch sizes offered for reviewer-led suggestions (#118.6e). The server accepts 1 to AI_MAX_BATCH. */
+export const AI_BATCH_CHOICES = [25, 50, 100, 200] as const
+export const AI_MAX_BATCH = 500
+
+export function aiScreeningEstimate(
+  mode: 'AiAssisted' | 'ReviewerLedger', pending: number, creditsAvailable: number | null, batch: number = AI_BATCH_LEDGER,
+): AiEstimate {
+  const records = Math.max(0, mode === 'ReviewerLedger' ? Math.min(pending, batch) : pending)
   const credits = Math.max(AI_MIN_CREDITS, Math.ceil(records / AI_PAPERS_PER_CREDIT))
   return { records, credits, shortfall: creditsAvailable === null ? null : Math.max(0, credits - creditsAvailable) }
 }

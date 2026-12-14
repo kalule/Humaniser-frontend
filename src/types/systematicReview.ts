@@ -305,6 +305,18 @@ export interface PaginatedScreening {
   summary:  ScreeningSummary
 }
 
+/** What an AI suggestion run would cover and cost, from the server's own selection (#118.6e). */
+export interface AiRunEstimate {
+  records: number
+  credits: number
+  minimumCredits: number
+  papersPerCredit: number
+  /** Reviewer-led: only the next records in the suggested order are sent, at most maxRecords. */
+  batchLimited: boolean
+  maxRecords: number
+  defaultRecords: number
+}
+
 export interface ScreeningRunStatus {
   isRunning: boolean
   done:      number

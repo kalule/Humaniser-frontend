@@ -7,7 +7,9 @@ import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { useCreditGate } from '../../../hooks/useCreditGate'
 import { useAuthStore } from '../../../store/authStore'
 import { btn } from '../../literatureReview/styles'
-import { AI_MIN_CREDITS, aiScreeningEstimate } from '../../../lib/screeningAids'
+import { AI_BATCH_CHOICES, AI_BATCH_LEDGER, AI_MIN_CREDITS, AI_PAPERS_PER_CREDIT, aiScreeningEstimate } from '../../../lib/screeningAids'
+import { systematicReviewApi } from '../../../api/systematicReview'
+import type { AiRunEstimate } from '../../../types/systematicReview'
 import { CREDIT_COSTS } from '../../../config/creditCosts'
 import { ScreeningVerdictBadge } from '../../../components/app/ScreeningVerdictBadge'
 import type {
@@ -333,14 +335,34 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
   }, [isRunningJob, reviewId])
 
   const creditsAvailable = !user || hasUnlimitedCredits(user.creditsLimit) ? null : user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed
-  const estimate = aiScreeningEstimate(mode, summary?.pending ?? 0, creditsAvailable)
+  // Reviewer-led: the reviewer picks how many of the next records to suggest for (#118.6e; it was always 100).
+  const [batch, setBatch] = useState<number>(AI_BATCH_LEDGER)
+  const [confirming, setConfirming] = useState(false)
+  // The server's own count and price, so the figure confirmed is the figure charged. The local formula fills in until it arrives.
+  const [serverEstimate, setServerEstimate] = useState<AiRunEstimate | null>(null)
+  useEffect(() => {
+    let stale = false
+    setServerEstimate(null)
+    Promise.resolve(systematicReviewApi.getAiRunEstimate?.(reviewId, mode === 'ReviewerLedger' ? batch : undefined))
+      .then(e => { if (!stale && e && typeof e.credits === 'number') setServerEstimate(e) })
+      .catch(() => {})
+    return () => { stale = true }
+  }, [reviewId, mode, batch, summary?.pending])
+  const local = aiScreeningEstimate(mode, summary?.pending ?? 0, creditsAvailable, batch)
+  const estimate = serverEstimate
+    ? { records: serverEstimate.records, credits: serverEstimate.credits,
+        shortfall: creditsAvailable === null ? null : Math.max(0, serverEstimate.credits - creditsAvailable) }
+    : local
+  const minimumCredits = serverEstimate?.minimumCredits ?? AI_MIN_CREDITS
+  const perCredit = serverEstimate?.papersPerCredit ?? AI_PAPERS_PER_CREDIT
 
   const handleRunAiScreening = async () => {
+    setConfirming(false)
     if (!hasEnoughCredits(estimate.credits)) return
     setRunError(null)
     try {
       setIsRunningJob(true)
-      await runAiScreeningAction(reviewId)
+      await runAiScreeningAction(reviewId, mode === 'ReviewerLedger' ? batch : undefined)
     } catch (err) {
       console.error('Failed to start AI screening', err)
       setIsRunningJob(false)
@@ -436,9 +458,19 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
 
       {/* AI suggestions */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
+        {mode === 'ReviewerLedger' && !isRunningJob && (
+          <label className="flex items-center gap-1.5 text-[13px] text-slate-800">
+            Records
+            <select value={batch} onChange={e => { setBatch(Number(e.target.value)); setConfirming(false) }}
+              className="rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40">
+              {AI_BATCH_CHOICES.map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
         <button
           type="button"
-          onClick={handleRunAiScreening}
+          onClick={() => setConfirming(true)}
+          aria-expanded={confirming}
           disabled={isRunningJob || statusChecking || estimate.records === 0}
           className={mode === 'AiAssisted' ? btn.primary : btn.secondary}
         >
@@ -460,7 +492,7 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
             ? 'Running in the background. You can keep screening.'
             : estimate.records === 0
               ? 'No undecided records to suggest for.'
-              : `About ${estimate.credits} credits (1 per 10 records, at least ${AI_MIN_CREDITS}). Suggestions only; your decisions are never overwritten.`}
+              : `${serverEstimate ? '' : 'About '}${estimate.credits} credits (1 per ${perCredit} records, at least ${minimumCredits}, so up to ${minimumCredits * perCredit} records cost ${minimumCredits}). Suggestions only; your decisions are never overwritten.`}
         </span>
         {!isRunningJob && estimate.shortfall !== null && estimate.shortfall > 0 && (
           <span className="text-[13px] font-medium text-amber-text">You need {estimate.shortfall} more credits.</span>
@@ -471,6 +503,17 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
           {hideAbstract ? 'Abstracts: hidden' : 'Abstracts: shown'}
         </button>
       </div>
+
+      {confirming && !isRunningJob && (
+        <div role="group" aria-label="Confirm the AI run" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-purple-accent/40 bg-purple-tint px-3 py-2">
+          <p className="text-[13px] text-slate-900">
+            {mode === 'ReviewerLedger' ? `Suggest for the next ${estimate.records} records` : `Screen ${estimate.records} records`} for {estimate.credits} credits?
+            {estimate.records <= minimumCredits * perCredit && ` Runs of ${minimumCredits * perCredit} records or fewer all cost the minimum ${minimumCredits} credits.`}
+          </p>
+          <button type="button" onClick={() => { void handleRunAiScreening() }} className={btn.primary}>Start for {estimate.credits} credits</button>
+          <button type="button" onClick={() => setConfirming(false)} className={btn.secondary}>Cancel</button>
+        </div>
+      )}
 
       {runError && (
         <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{runError}</p>

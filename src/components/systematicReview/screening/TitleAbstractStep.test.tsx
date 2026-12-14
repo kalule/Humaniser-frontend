@@ -144,8 +144,22 @@ describe('AI suggestions and their cost', () => {
     fireEvent.click(await screen.findByRole('button', { name: /AI suggestions/ }))
     const run = await screen.findByRole('button', { name: 'Suggest for the next 100 records' })
     expect(run.className).not.toContain('bg-purple-accent')
-    expect(screen.getByText(/About 10 credits \(1 per 10 records, at least 8\)/)).toBeTruthy()
+    expect(screen.getByText(/About 10 credits \(1 per 10 records, at least 8, so up to 80 records cost 8\)/)).toBeTruthy()
     expect(screen.queryByText(/about \d+ min/i)).toBeNull()
+  })
+
+  it('in reviewer-led mode: the batch is chosen, and nothing starts until the cost is confirmed (#118.6e)', async () => {
+    sr.runAiScreening.mockResolvedValue({ jobId: 'j1' })
+    setup(detail())
+    fireEvent.click(await screen.findByRole('button', { name: /AI suggestions/ }))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Records' }), { target: { value: '25' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Suggest for the next 25 records' }))
+    expect(sr.runAiScreening).not.toHaveBeenCalled()
+    const confirm = screen.getByRole('group', { name: 'Confirm the AI run' })
+    expect(confirm.textContent).toContain('Suggest for the next 25 records for 8 credits?')
+    expect(confirm.textContent).toContain('Runs of 80 records or fewer all cost the minimum 8 credits.')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Start for 8 credits' }))
+    await waitFor(() => expect(sr.runAiScreening).toHaveBeenCalledWith('r1', 25))
   })
 
   it('in AI-assisted mode: one purple button, priced for the whole pool, and the mode switch asks first', async () => {
