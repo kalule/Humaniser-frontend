@@ -117,7 +117,7 @@ describe('reviewer-led screening', () => {
     record.focus()
     fireEvent.keyDown(record, { key: 'i' })
     await waitFor(() => expect(ledger.recordDecision).toHaveBeenCalledWith('r1', 'p1', expect.objectContaining({ stage: 'TitleAbstract', decision: 'Include' })))
-    expect(await screen.findByText('Included. 1 of 120 decided.')).toBeTruthy()
+    expect(await screen.findByText('Included. 1 of 120 decided · 119 not screened.')).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Record to screen' })))
   })
 
@@ -125,8 +125,8 @@ describe('reviewer-led screening', () => {
     ledger.getQueue.mockResolvedValue(queue({}, { screened: 30, unresolved: 5, unscreened: 85 }))
     setup(detail())
     const bar = await screen.findByRole('progressbar', { name: 'Records decided' })
-    expect(bar.getAttribute('aria-valuenow')).toBe('35')
-    expect(bar.getAttribute('aria-valuetext')).toBe('35 of 120 decided')
+    expect(bar.getAttribute('aria-valuenow')).toBe('30')
+    expect(bar.getAttribute('aria-valuetext')).toBe('30 of 120 decided · 5 uncertain · 85 not screened')
   })
 
   it('puts export, stop and settings in one options menu', async () => {

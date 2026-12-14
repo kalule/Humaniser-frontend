@@ -193,15 +193,22 @@ export function aiScreeningEstimate(mode: 'AiAssisted' | 'ReviewerLedger', pendi
 
 // ── Progress wording ────────────────────────────────────────────────────────
 
-export function decidedCount(p: Pick<ScreeningProgress, 'screened' | 'unresolved' | 'conflicts'>): number {
-  return p.screened + p.unresolved + p.conflicts
+type ProgressCounts = Pick<ScreeningProgress, 'screened' | 'unresolved' | 'unscreened' | 'uniqueRecords'>
+
+/** Records with an Include or Exclude decision. Uncertain records are not decided (#118.6b: they were counted both ways). */
+export function decidedCount(p: Pick<ScreeningProgress, 'screened'>): number {
+  return p.screened
 }
 
-export function progressText(p: Pick<ScreeningProgress, 'screened' | 'unresolved' | 'conflicts' | 'uniqueRecords'>): string {
-  return `${decidedCount(p)} of ${p.uniqueRecords} decided`
+/** "32 of 174 decided · 8 uncertain · 134 not screened": each record is counted once, and the parts add up to the total. */
+export function progressText(p: ProgressCounts): string {
+  const parts = [`${decidedCount(p)} of ${p.uniqueRecords} decided`]
+  if (p.unresolved > 0) parts.push(`${p.unresolved} uncertain`)
+  parts.push(`${p.unscreened} not screened`)
+  return parts.join(' · ')
 }
 
-export function decisionAnnouncement(decision: string, p: Pick<ScreeningProgress, 'screened' | 'unresolved' | 'conflicts' | 'uniqueRecords'>): string {
+export function decisionAnnouncement(decision: string, p: ProgressCounts): string {
   const word = decision === 'Include' ? 'Included' : decision === 'Exclude' ? 'Excluded' : decision === 'Uncertain' ? 'Marked uncertain' : decision
   return `${word}. ${progressText(p)}.`
 }

@@ -56,11 +56,12 @@ describe('aiScreeningEstimate', () => {
 })
 
 describe('progress wording', () => {
-  const p = { screened: 38, unresolved: 2, conflicts: 1, uniqueRecords: 120 }
-  it('counts every decided record', () => {
-    expect(progressText(p)).toBe('41 of 120 decided')
-    expect(decisionAnnouncement('Exclude', p)).toBe('Excluded. 41 of 120 decided.')
-    expect(decisionAnnouncement('Uncertain', p)).toBe('Marked uncertain. 41 of 120 decided.')
+  // The test review's own counts: 8 Include, 24 Exclude, 8 Uncertain of 174 (#118.6b).
+  const p = { screened: 32, unresolved: 8, unscreened: 134, uniqueRecords: 174 }
+  it('counts Include and Exclude as decided, and each record once', () => {
+    expect(progressText(p)).toBe('32 of 174 decided · 8 uncertain · 134 not screened')
+    expect(decisionAnnouncement('Exclude', p)).toBe('Excluded. 32 of 174 decided · 8 uncertain · 134 not screened.')
+    expect(progressText({ ...p, unresolved: 0, unscreened: 142 })).toBe('32 of 174 decided · 142 not screened')
   })
 })
 

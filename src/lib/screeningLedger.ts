@@ -79,11 +79,9 @@ export function rankingSummary(r: RankingStatus): { text: string; tone: 'green' 
  * unknown, and a run of irrelevant records or low model positions does not show that the relevant ones are all found.
  */
 export function progressLines(p: ScreeningProgress): string[] {
-  const lines = [
-    `${p.screened} of ${p.uniqueRecords} records decided; ${p.unscreened} remaining${p.awaitingOtherReviewers ? ` (${p.awaitingOtherReviewers} awaiting another reviewer)` : ''}.`,
-    `${p.relevantIdentified} included at this stage so far.`,
-  ]
-  if (p.unresolved) lines.push(`${p.unresolved} marked uncertain and unresolved.`)
+  // Decided, uncertain and unscreened counts are in the headline (progressText); they are not repeated here (#118.6b).
+  const lines = [`${p.relevantIdentified} included at this stage so far.`]
+  if (p.awaitingOtherReviewers) lines.push(`${p.awaitingOtherReviewers} awaiting another reviewer.`)
   if (p.conflicts) lines.push(`${p.conflicts} disagreements awaiting adjudication.`)
   if (p.needsReassessment) lines.push(`${p.needsReassessment} decided under earlier criteria and awaiting reassessment.`)
   if (p.recentWindow > 0) lines.push(`Recent yield: ${p.recentRelevant} of the last ${p.recentWindow} decisions were includes.`)
