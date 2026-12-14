@@ -34,4 +34,13 @@ describe('AutonomousProposalModal', () => {
     expect(screen.queryByTestId('carried-over-basics')).toBeNull()
     expect(screen.getByPlaceholderText(/Impact of AI on Healthcare/)).toBeTruthy()
   })
+
+  it('searches online sources unless the student picks another source type', () => {
+    render(<AutonomousProposalModal initialTitle={TOPIC} onClose={() => {}} onCreate={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sources' }))
+
+    expect(screen.getByRole('button', { name: /Online Sources/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /Hybrid/ }).getAttribute('aria-pressed')).toBe('false')
+  })
 })

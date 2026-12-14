@@ -101,7 +101,7 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
   const [title,            setTitle]            = useState(initialTitle)
   const [fieldInterest,    setFieldInterest]    = useState('')
   const [academicLevel,    setAcademicLevel]    = useState<AcademicLevel>(initialLevel)
-  const [sourceType,       setSourceType]       = useState<SourceType>('hybrid')
+  const [sourceType,       setSourceType]       = useState<SourceType>('web')
   const [citationStyle,    setCitationStyle]    = useState<CitationStyle>('apa7')
   const [locationEnabled,  setLocationEnabled]  = useState(true)
   const [geographicalArea, setGeographicalArea] = useState('')
@@ -272,6 +272,8 @@ export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', 
                   {SOURCE_TYPE_OPTIONS.map(opt => (
                     <button
                       key={opt.value}
+                      type="button"
+                      aria-pressed={sourceType === opt.value}
                       onClick={() => setSourceType(opt.value)}
                       className={cn(
                         'flex items-center gap-3 text-left rounded-xl border px-3.5 py-3 transition-colors',
