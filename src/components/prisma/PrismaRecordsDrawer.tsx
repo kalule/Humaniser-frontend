@@ -5,8 +5,8 @@ import { formatCount } from '../../lib/prismaLayout'
 import type { PrismaBoxData, PrismaBoxRecords } from '../../types/prisma'
 
 /**
- * The records behind one PRISMA box, with search. The total comes from the server and always equals the box's number; the list
- * is never truncated, so the student can account for every record the figure counts.
+ * The records behind one PRISMA box, with search. The list is never truncated, so the student can account for every stored record
+ * the figure counts; records removed at fetch were never stored, and the gap between the box and the list is stated, not hidden.
  */
 export default function PrismaRecordsDrawer({ reviewId, box, line, onClose }: {
   reviewId: string
@@ -48,6 +48,10 @@ export default function PrismaRecordsDrawer({ reviewId, box, line, onClose }: {
   }, [data, query])
 
   const isExclusion = box.id.endsWith('xcluded') || box.id.endsWith('emoved')
+  // Hits a database returned that were dropped at fetch (repeats, no id) are counted in "identified" and "removed" but were never
+  // stored, so the list cannot show them. Said plainly instead of letting the list look short.
+  const counted = activeLine === null ? box.count ?? 0 : box.breakdown.find(l => l.key === activeLine)?.count ?? 0
+  const unlisted = data ? Math.max(0, counted - data.total) : 0
 
   return (
     <aside
@@ -110,6 +114,12 @@ export default function PrismaRecordsDrawer({ reviewId, box, line, onClose }: {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        {unlisted > 0 && !error && (
+          <p className="mb-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-700">
+            {formatCount(unlisted)} of the {formatCount(counted)} records counted here were removed when the searches were fetched
+            (returned more than once, or with no record id). They were never stored, so they cannot be listed.
+          </p>
+        )}
         {error ? (
           <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
             <AlertCircle size={14} className="mt-0.5 shrink-0 text-red-600" />
@@ -118,7 +128,7 @@ export default function PrismaRecordsDrawer({ reviewId, box, line, onClose }: {
         ) : !data ? (
           <div className="flex justify-center py-10"><Loader2 size={20} className="animate-spin text-slate-400" aria-label="Loading records" /></div>
         ) : data.total === 0 ? (
-          <p className="py-8 text-center text-[12px] text-slate-500">No records (n = 0).</p>
+          unlisted > 0 ? null : <p className="py-8 text-center text-[12px] text-slate-500">No records (n = 0).</p>
         ) : (
           <ol className="divide-y divide-slate-100">
             {shown.map(r => (
