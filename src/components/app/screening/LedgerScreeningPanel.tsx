@@ -318,6 +318,12 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged, fullT
           {(queue.ranking.state === 'queued' || queue.ranking.state === 'running') && <Loader2 size={11} className="animate-spin" aria-hidden />}
           {ranking.text}
         </span>
+        {queue.ranking.canTrain && (queue.ranking.serviceAvailable === false || queue.ranking.state === 'failed') && (
+          <button type="button" onClick={() => { void refreshOrder() }}
+            className="text-[12px] font-semibold text-purple-700 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-purple-accent/40 rounded">
+            Try again
+          </button>
+        )}
 
         <div className="ml-auto"><ActionMenu label="Screening options" items={menuItems} /></div>
       </div>

@@ -57,6 +57,11 @@ export const DECISION_LABELS: Record<ScreeningLabelDecision, string> = {
 
 /** How fresh the record order is, in words. Never phrased as a likelihood that a record is eligible. */
 export function rankingSummary(r: RankingStatus): { text: string; tone: 'green' | 'amber' | 'slate' | 'red' } {
+  // The worker being down is said plainly, whatever the last run's state (#118.4): an old order otherwise looks current.
+  if (r.serviceAvailable === false && r.state !== 'not_trainable') {
+    const order = r.state === 'fresh' || r.state === 'stale' ? 'the last prioritised order' : 'a fixed random order'
+    return { text: `Prioritising service is offline; showing ${order}`, tone: 'red' }
+  }
   switch (r.state) {
     case 'fresh': return { text: `Prioritised order is up to date (trained on ${r.trainedOnLabels ?? r.relevantLabels + r.irrelevantLabels} decisions)`, tone: 'green' }
     case 'stale': return { text: 'Prioritised order is out of date and will refresh', tone: 'amber' }

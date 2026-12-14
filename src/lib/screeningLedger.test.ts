@@ -48,4 +48,11 @@ describe('screening ledger UI rules', () => {
     }
     expect(rankingSummary(ranking('failed')).text).toMatch(/random order/)
   })
+
+  it('says when the prioritising service is offline (#118.4)', () => {
+    expect(rankingSummary({ ...ranking('stale'), serviceAvailable: false })).toEqual(
+      { text: 'Prioritising service is offline; showing the last prioritised order', tone: 'red' })
+    expect(rankingSummary({ ...ranking('failed'), serviceAvailable: false }).text).toBe('Prioritising service is offline; showing a fixed random order')
+    expect(rankingSummary({ ...ranking('fresh'), serviceAvailable: null }).tone).toBe('green')
+  })
 })
