@@ -396,9 +396,12 @@ export interface FullTextScreeningRunStatus {
 export interface ReviewSummary {
   retrieved: number
   ready:     number
+  /** Passed title and abstract screening. */
   included:  number
   extracted: number
   outcomes:  number
+  /** Included at full text: the studies extraction, appraisal and synthesis use. Absent from older servers. */
+  fullTextIncluded?: number
 }
 
 // ── Data Extraction step ─────────────────────────────────────────────────────

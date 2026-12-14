@@ -6,12 +6,15 @@ interface ReviewSummaryBarProps {
   reviewId: string
 }
 
+// Each stage says what it counts (#118.6c): "Included" used to mean passed title and abstract here, while the later steps'
+// "No included studies yet" meant included at full text.
 const CARDS: { key: keyof ReviewSummary; label: string }[] = [
-  { key: 'retrieved', label: 'Retrieved' },
-  { key: 'ready',     label: 'Ready' },
-  { key: 'included',  label: 'Included' },
-  { key: 'extracted', label: 'Extracted' },
-  { key: 'outcomes',  label: 'Outcomes' },
+  { key: 'retrieved',        label: 'Retrieved' },
+  { key: 'ready',            label: 'Ready' },
+  { key: 'included',         label: 'Passed title/abstract' },
+  { key: 'fullTextIncluded', label: 'Included at full text' },
+  { key: 'extracted',        label: 'Extracted' },
+  { key: 'outcomes',         label: 'Outcomes' },
 ]
 
 /**
@@ -29,11 +32,11 @@ export default function ReviewSummaryBar({ reviewId }: ReviewSummaryBarProps) {
   }, [reviewId, getReviewSummary])
 
   return (
-    <div className="grid grid-cols-5 gap-3 px-6 pt-6">
+    <div className="grid grid-cols-3 lg:grid-cols-6 gap-3 px-6 pt-6">
       {CARDS.map(c => (
         <div key={c.key} className="border border-slate-200 rounded-xl px-4 py-3 bg-white">
           <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-1">{c.label}</p>
-          <p className="text-[20px] font-bold text-slate-900">{summary ? summary[c.key] : '—'}</p>
+          <p className="text-[20px] font-bold text-slate-900">{summary ? (summary[c.key] ?? '—') : '—'}</p>
         </div>
       ))}
     </div>
