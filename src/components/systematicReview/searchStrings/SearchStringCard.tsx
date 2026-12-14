@@ -5,8 +5,9 @@ import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import type { EligibilityCriterion, SearchCount, SearchStringItem } from '../../../types/systematicReview'
 import {
-  RECORDS_PER_SEARCH, buildQuery, databaseNote, labelGroups, parseQuery, searchStatus, validateQuery, type ConceptGroup,
+  buildQuery, databaseNote, labelGroups, parseQuery, searchStatus, validateQuery, type ConceptGroup,
 } from '../../../lib/searchQuery'
+import { capFor } from '../../../lib/fetchRun'
 import { btn, inputClass } from '../../literatureReview/styles'
 import { useSaveTracker } from '../saveTracker'
 import { ConceptGroupEditor } from './ConceptGroupEditor'
@@ -176,7 +177,7 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
                   {counting && <Loader2 size={13} className="animate-spin" aria-hidden />} Count results
                 </button>
               </div>
-              <p className="mt-0.5 text-[12px] text-slate-600">Counting is free. Fetch takes up to {RECORDS_PER_SEARCH} records per search from each database.</p>
+              <p className="mt-0.5 text-[12px] text-slate-600">Counting is free. Fetch takes up to {capFor('PubMed')} records per search from each database ({capFor('Semantic Scholar')} from Semantic Scholar).</p>
               {countError && <p role="alert" className="mt-1 text-[13px] text-red-800">Couldn't count results just now. Try again.</p>}
               <dl className="mt-2 space-y-1.5 text-[13px]" aria-live="polite">
                 {sources.map(source => {
@@ -187,7 +188,7 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
                         {source}
                         {c?.count != null && (
                           <span className="ml-2 font-normal text-slate-800">
-                            {c.count.toLocaleString()} records{c.capped ? `; Fetch takes the first ${RECORDS_PER_SEARCH} by relevance` : ''}
+                            {c.count.toLocaleString()} records{c.capped ? `; Fetch takes the first ${capFor(source)} ${source === 'Semantic Scholar' ? 'by citation count' : 'by relevance'}` : ''}
                           </span>
                         )}
                         {c && c.count == null && c.note && <span className="ml-2 font-normal text-slate-600">{c.note}</span>}

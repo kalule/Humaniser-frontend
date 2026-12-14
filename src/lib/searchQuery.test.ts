@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildQuery, databaseNote, formatTerm, isScopedBoolean, parseQuery, validateQuery, volumeEstimate } from './searchQuery'
+import { buildQuery, databaseNote, formatTerm, isScopedBoolean, parseQuery, validateQuery } from './searchQuery'
 
 const generated = '(undergraduate* OR "university students") AND ("mobile learning" OR m-learning OR "mobile app*")'
 
@@ -57,8 +57,5 @@ describe('database notes and volume', () => {
     expect(databaseNote('OpenAlex', generated)).toMatch(/Searched as written/)
     expect(databaseNote('OpenAlex', 'mobile learning students')).toMatch(/Not in concept form/)
     expect(databaseNote('PubMed', generated)).toMatch(/2010 onward/)
-  })
-  it('estimates the most records a fetch can bring in', () => {
-    expect(volumeEstimate(3, 3)).toEqual({ searches: 3, databases: 3, maxRecords: 1350 })
   })
 })

@@ -102,9 +102,6 @@ export function validateQuery(text: string): QueryCheck {
 /** Mirrors FetchPapersJob.IsAlreadyScopedBooleanQuery: OpenAlex and Scopus get the query verbatim only in this shape. */
 export const isScopedBoolean = (q: string) => (q.match(/\([^()]*\)/g) ?? []).length >= 2 && /\bAND\b/i.test(q)
 
-/** The per-database limit Fetch applies to each search (FetchPapersJob.ResultsPerQueryPerSource). */
-export const RECORDS_PER_SEARCH = 150
-
 /** How each database actually reads this search. Plain statements of what the fetch does today. */
 export function databaseNote(source: string, query: string): string {
   const scoped = isScopedBoolean(query)
@@ -126,10 +123,6 @@ export function databaseNote(source: string, query: string): string {
     default:
       return 'Searched with the text as written.'
   }
-}
-
-export function volumeEstimate(searches: number, databases: number) {
-  return { searches, databases, maxRecords: searches * databases * RECORDS_PER_SEARCH }
 }
 
 /**
