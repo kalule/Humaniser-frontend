@@ -7,7 +7,7 @@ import { cn } from '../../../lib/utils'
 import { Modal } from '../../ui/Modal'
 import { ActionMenu, type MenuItem } from '../../literatureReview/ActionMenu'
 import { HighlightedText, EXCLUDE_MARK, INCLUDE_MARK } from './HighlightedText'
-import { decidedCount, decisionAnnouncement, progressText } from '../../../lib/screeningAids'
+import { decidedCount, decisionAnnouncement, progressText, screeningTerms } from '../../../lib/screeningAids'
 import { parseChips } from '../../../lib/systematicReviewEligibility'
 import { ledgerErrorMessage, screeningLedgerApi } from '../../../api/screeningLedger'
 import {
@@ -274,8 +274,8 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged, fullT
   const ranking = rankingSummary(queue.ranking)
   const options = decisionOptions(stage)
   const decided = decidedCount(p)
-  const includeTerms = queue.criteria.flatMap(c => parseChips(c.include))
-  const excludeTerms = queue.criteria.flatMap(c => parseChips(c.exclude))
+  const { include: includeTerms, exclude: excludeTerms } = screeningTerms(
+    queue.criteria.map(c => ({ include: parseChips(c.include), exclude: parseChips(c.exclude) })), queue.researchQuestion)
   const views: QueueView[] = ['next', 'unresolved', 'reassess', 'included', 'excluded', ...(canAdjudicate ? ['conflicts' as const] : [])]
   const viewCount = (v: QueueView): number | undefined =>
     v === 'unresolved' ? p.unresolved : v === 'reassess' ? p.needsReassessment : v === 'conflicts' ? p.conflicts

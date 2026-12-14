@@ -172,6 +172,8 @@ export interface ScreeningQueue {
   access: ScreeningAccess
   mode: ScreeningMode
   requiredReviewers: number
+  /** The review's research question; its words are never marked as Exclude terms. Absent from older servers. */
+  researchQuestion?: string | null
 }
 
 export interface RecordDecisionPayload {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  aiScreeningEstimate, decisionAnnouncement, highlightSegments, progressText, termsFromItems,
+  aiScreeningEstimate, decisionAnnouncement, excludeTermsFromItems, highlightSegments, progressText, screeningTerms, termsFromItems,
 } from './screeningAids'
+import { SPACED_REPETITION_CRITERIA, SPACED_REPETITION_QUESTION } from './screeningTerms.fixture'
 
 const marks = (text: string, inc: string[], exc: string[]) =>
   highlightSegments(text, inc, exc).filter(s => s.kind !== 'plain').map(s => `${s.kind}:${s.text}`)
@@ -26,12 +27,11 @@ describe('highlightSegments', () => {
   })
   it('matches truncation and multi-word phrases', () => {
     expect(marks('Learners used mobile learning apps and mobile applications.', ['mobile learning', 'app*'], []))
-      // "mobile" is also a significant word of the phrase, so it is marked on its own in "mobile applications".
-      .toEqual(['include:mobile learning', 'include:apps', 'include:mobile', 'include:applications'])
+      .toEqual(['include:mobile learning', 'include:apps', 'include:applications'])
   })
-  it('marks exclusions, and lets the longer match or the exclusion win an overlap', () => {
+  it('marks exclusions, and lets the longer match or the Include term win an overlap (#118.5)', () => {
     expect(marks('Secondary school pupils were surveyed', [], ['secondary school pupils'])).toEqual(['exclude:Secondary school pupils'])
-    expect(marks('school pupils', ['pupils'], ['pupils'])).toEqual(['exclude:pupils'])
+    expect(marks('school pupils', ['pupils'], ['pupils'])).toEqual(['include:pupils'])
   })
   it('treats regex characters in a term literally and reassembles the text exactly', () => {
     const text = 'Cost (USD) rose; C++ and a.b were used.'
@@ -61,5 +61,31 @@ describe('progress wording', () => {
     expect(progressText(p)).toBe('41 of 120 decided')
     expect(decisionAnnouncement('Exclude', p)).toBe('Excluded. 41 of 120 decided.')
     expect(decisionAnnouncement('Uncertain', p)).toBe('Marked uncertain. 41 of 120 decided.')
+  })
+})
+
+describe('Exclude terms (#118.5)', () => {
+  const { include, exclude } = screeningTerms(SPACED_REPETITION_CRITERIA, SPACED_REPETITION_QUESTION)
+
+  it('never marks the review topic as a reason to exclude', () => {
+    for (const word of ['students', 'spacing', 'spaced', 'massed', 'practice', 'memory', 'learning', 'retrieval', 'massed practice', 'test performance'])
+      expect(exclude).not.toContain(word)
+  })
+  it('keeps the meaningful exclusion phrases and listed alternatives', () => {
+    expect(exclude).toEqual(expect.arrayContaining([
+      'narrative reviews', 'opinion pieces', 'commentaries', 'editorials', 'case reports', 'conference abstracts',
+      'school-age pupils', 'adult learners', 'patients', 'employees', 'single-session', 're-reading', 'self-reported confidence',
+    ]))
+  })
+  it('drops what a negation describes as absent, and asides in brackets', () => {
+    expect(excludeTermsFromItems(['Repetition with no temporal spacing manipulation'])).toEqual([])
+    expect(excludeTermsFromItems(['No comparison condition at all'])).toEqual([])
+    expect(excludeTermsFromItems(['Conference abstracts without extractable outcome data (if the protocol excludes them)'])).toEqual(['conference abstracts'])
+  })
+  it('marks a real abstract of an eligible study with no Exclude terms', () => {
+    const abstract = 'University students practised with spaced retrieval or massed study; spacing improved final exam scores and memory retention.'
+    expect(marks(abstract, include, exclude).filter(m => m.startsWith('exclude:'))).toEqual([])
+    expect(marks('A narrative review of case reports on spacing.', include, exclude))
+      .toEqual(expect.arrayContaining(['exclude:narrative review', 'exclude:case reports']))
   })
 })
