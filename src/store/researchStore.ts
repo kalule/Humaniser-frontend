@@ -138,6 +138,7 @@ interface ResearchStore {
   loadCanonicalResearchPlans: (projectId: string) => Promise<void>
   loadUniversityTemplates:    () => Promise<void>
   setUniversityTemplate:      (projectId: string, universityTemplateId: string | null) => Promise<void>
+  setProposalLayout:          (projectId: string, layout: 'Compact' | 'Detailed') => Promise<void>
 
   // ── Thesis Foundation (Phase 2) ──────────────────────────────────────────
   sectionVersions:           Record<string, ProjectSectionVersion[]>       // keyed "projectId:code"
@@ -707,6 +708,11 @@ export const useResearchStore = create<ResearchStore>()(
       loadUniversityTemplates: async () => {
         const templates = await researchApi.listUniversityTemplates()
         set(() => ({ universityTemplates: templates }))
+      },
+
+      setProposalLayout: async (projectId, layout) => {
+        const updated = await researchApi.setProposalLayout(projectId, layout)
+        set(s => ({ projects: s.projects.map(p => p.id === projectId ? updated : p) }))
       },
 
       setUniversityTemplate: async (projectId, universityTemplateId) => {

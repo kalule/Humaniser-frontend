@@ -17,7 +17,7 @@ function section(code: string, status: SectionStatus = 'NotStarted', extra: Part
 }
 const plan = (sections: ProjectSection[]) => {
   const ctx: DraftContext = { sections, methodologyConfirmed: true, documentType: 'Proposal', researchState: 'Proposal' }
-  return nextDraftAction(buildOutline(sections, 'Proposal'), ctx, 350)
+  return nextDraftAction(buildOutline(sections, 'Proposal', 'Detailed'), ctx, 350)
 }
 
 describe('nextDraftAction', () => {
@@ -42,7 +42,7 @@ describe('nextDraftAction', () => {
   it('with draft ahead on, offers Chapters 1 to 3 as one sequence and nothing beyond', () => {
     const sections = [section('1.0', 'Draft'), section('1.2'), section('2.0'), section('3.1'), section('4.1')]
     const ctx: DraftContext = { sections, methodologyConfirmed: true, documentType: 'Proposal', researchState: 'Proposal', draftAhead: true }
-    const action = nextDraftAction(buildOutline(sections, 'Proposal'), ctx, 300)
+    const action = nextDraftAction(buildOutline(sections, 'Proposal', 'Detailed'), ctx, 300)
     expect(action).toMatchObject({ codes: ['1.2', '2.0', '3.1'], label: 'Draft ahead: Chapters 1–3 · 3 sections, about 900 words' })
     expect(action?.decision.allowed).toBe(true)
   })

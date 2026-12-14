@@ -21,6 +21,7 @@ import { followDraft, forgetDraft } from '../../../lib/liveDraftStore'
 import { isRunActive, isRunVisible, useProposalRun, wordsForSection } from '../../../lib/proposalRun'
 import { DocumentOutlineRail, type OutlineRow } from './DocumentOutlineRail'
 import { DocumentSectionBlock } from './DocumentSectionBlock'
+import { ProposalLayoutSwitch } from './ProposalLayoutSwitch'
 import { DocumentAgentPanel, type FlagGroup, type NextStep, type RunInfo } from './DocumentAgentPanel'
 import { DocumentEndCard } from './DocumentEndCard'
 import { DocumentReferences } from './DocumentReferences'
@@ -238,7 +239,8 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     }
   }, [confirm])
 
-  const outline = useMemo(() => buildOutline(sections, project.documentType), [sections, project.documentType])
+  const outline = useMemo(() => buildOutline(sections, project.documentType, project.proposalLayout),
+    [sections, project.documentType, project.proposalLayout])
   // One count for the outline, the run card and the end card (fixes "27 approved" vs "25 sections").
   const counts = useMemo(() => documentCounts(sections), [sections])
 
@@ -1071,6 +1073,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
         </div>
 
         <ModeHint />
+        {!isThesis && <ProposalLayoutSwitch projectId={project.id} layout={project.proposalLayout} />}
         <article className="max-w-[760px] mx-auto bg-white my-4 sm:my-7 px-4 sm:px-14 py-8 sm:py-9 rounded-xl"
           style={{ border: '0.5px solid var(--border-hairline)' }}>
           {!sections.length && <p className="text-[13px] m-0" style={{ color: 'var(--text-secondary)' }}>Loading your sections…</p>}
@@ -1106,7 +1109,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
                     onDemoted={handleDemoted} registerFlush={registerFlush}
                     onDraft={handleDraftSection} onStop={handleStop} isStopping={stoppingCode === s.code}
                     onDraftNow={queueSet.has(s.code) ? handleDraftNowCb : undefined}
-                    hideHeading={s.code === chapter.leadCode}
+                    hideHeading={s.code === chapter.leadCode} unnumbered={chapter.unnumbered}
                     staleFields={staleMarks[s.code]} onMarkReviewed={handleMarkReviewed} onEditedApproved={handleEditedApproved} onEdited={handleSectionEdited}
                     registerReveal={registerReveal} onCheckCitations={handleCheckCitationsCb} checkState={sectionChecks.state[s.code]}
                     rewriteReviewPending={!!rewriteReviews[s.code]?.after} onOpenRewriteReview={setReviewingRewrite}

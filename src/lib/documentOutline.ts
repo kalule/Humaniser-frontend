@@ -2,6 +2,7 @@ import type { AlignmentIssue, CitationFlag, CitationMismatchType, ProjectSection
 import { STEPS } from '../data/proposalOutline'
 import { extractSurnamesFromAuthors } from './citationFormat'
 import { chapterNumber, isThesisDocument } from './sectionWorkflow'
+import { COMPACT_GROUPS, compactGroupOf, parseProposalLayout } from './proposalLayout'
 
 /**
  * The Document view's outline: the same section records the Guided wizard edits, grouped into
@@ -21,6 +22,8 @@ export interface OutlineChapter {
   leadCode?: string
   /** Set on a chapter that has no sections yet because a gate keeps it shut. */
   lockedReason?: string
+  /** Compact layout: section headings carry no number ("Sample Size", not "5.5 Sample Size"). */
+  unnumbered?: boolean
 }
 
 /** Unlock wording for the thesis chapters a proposal does not have yet. */
@@ -47,8 +50,9 @@ const NON_DOCUMENT_CODES = new Set(['defence'])
 
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
-export function buildOutline(sections: readonly ProjectSection[], documentType?: string): OutlineChapter[] {
+export function buildOutline(sections: readonly ProjectSection[], documentType?: string, layout?: string | null): OutlineChapter[] {
   const ordered = sections.filter(s => !NON_DOCUMENT_CODES.has(s.code)).sort((a, b) => a.order - b.order)
+  if (!isThesisDocument(documentType) && parseProposalLayout(layout) === 'Compact') return compactOutline(ordered)
   const abstract = ordered.filter(s => s.code === '0.0')
   const byChapter = new Map<number, ProjectSection[]>()
   const appendix: ProjectSection[] = []
@@ -75,6 +79,25 @@ export function buildOutline(sections: readonly ProjectSection[], documentType?:
     chapters.push({ key: 'locked-thesis', number: null, title: THESIS_PLACEHOLDER_TITLE, sections: [], lockedReason: THESIS_UNLOCK_REASON })
   }
   if (appendix.length) chapters.push({ key: 'appendix', number: null, title: 'Appendix', sections: appendix })
+  return chapters
+}
+
+/**
+ * The compact proposal layout: the same sections under about ten unnumbered headings (COMPACT_GROUPS), as the exported
+ * file has them. A one-section heading whose section has the heading's own title does not repeat it.
+ */
+function compactOutline(ordered: readonly ProjectSection[]): OutlineChapter[] {
+  const chapters: OutlineChapter[] = []
+  for (const group of COMPACT_GROUPS) {
+    const list = ordered.filter(s => group.codes.includes(s.code))
+    if (!list.length) continue
+    const lead = list.length === 1 && sameTitle(list[0].title, group.title) ? list[0] : undefined
+    chapters.push({ key: `compact-${group.key}`, number: null, title: group.title, sections: list, unnumbered: true,
+      ...(lead ? { leadCode: lead.code } : {}) })
+  }
+  const unplaced = ordered.filter(s => !compactGroupOf(s.code))
+  if (unplaced.length) chapters.push({ key: 'appendix', number: null, title: 'Appendix', sections: unplaced, unnumbered: true })
+  chapters.push({ key: 'locked-thesis', number: null, title: THESIS_PLACEHOLDER_TITLE, sections: [], lockedReason: THESIS_UNLOCK_REASON })
   return chapters
 }
 

@@ -89,6 +89,8 @@ export interface ResearchProject {
   citationStyle:   CitationStyle
   generation?:    GenerationStatus
   proposalApprovalMode?: ApprovalMode
+  /** Compact (about ten unnumbered headings, the default) or Detailed (one numbered heading per section). */
+  proposalLayout?: 'Compact' | 'Detailed'
   progressPct:     number
   createdAt:       string
   updatedAt:       string

@@ -69,6 +69,8 @@ function section(code: string, status: SectionStatus, content = '', extra: Parti
 
 const project = {
   id: 'p1', title: 'Load-shedding', documentType: 'Proposal', documentMode: 'PROPOSAL', generatorMode: 'GENERATOR',
+  // These tests find sections by their numbered headings ("1.2 …"), so they use the Detailed layout.
+  proposalLayout: 'Detailed',
   citationStyle: 'harvard', confirmedMethodology: { id: 'm' }, researchState: 'Proposal',
   // The planned study decisions (the server writes them; the Review card checks the text against them).
   sectionContent: {
@@ -206,6 +208,14 @@ describe('DocumentModeView', () => {
       expect(outline().getByRole('button', { name: new RegExp(`${status}.*${code.replace('.', '\\.')}`) })).toBeTruthy()
     }
     expect(sectionRegion('1.2').getByText('Ready for review')).toBeTruthy()
+  })
+
+  it('lays a compact proposal out under the compact headings, without section numbers', () => {
+    renderView(vi.fn(), { ...project, proposalLayout: 'Compact' } as ResearchProject)
+    expect(screen.getByRole('heading', { level: 2, name: 'Introduction and Background' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Compact' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.queryByText(/^CHAPTER 1$/)).toBeNull()
+    expect(screen.queryByRole('heading', { level: 3, name: /^1\.2 / })).toBeNull()
   })
 
   it('shows Results, Discussion and Conclusion as one locked row with what unlocks them', () => {

@@ -199,7 +199,7 @@ function DocumentOutlineRailImpl({ chapters, rows, activeCode, progress, onSelec
                           className="dm-outline-item w-full flex items-center gap-2 rounded-lg pl-4 pr-2 py-1.5 text-left text-[13px] hover:bg-slate-50"
                           style={{ ...rowStyle(row.status, active), ...(active ? { fontWeight: 600 } : {}) }}>
                           <SectionStatusMark status={row.status} />
-                          <span className="flex-1 min-w-0 truncate">{s.displayCode || s.code} {s.title}{note && <span className="sr-only">. {note}</span>}</span>
+                          <span className="flex-1 min-w-0 truncate">{chapter.unnumbered ? s.title : `${s.displayCode || s.code} ${s.title}`}{note && <span className="sr-only">. {note}</span>}</span>
                           {trailing(s.code, row, s.wordCount)}
                         </button>
                       </li>

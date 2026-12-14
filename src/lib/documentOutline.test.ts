@@ -23,9 +23,38 @@ function flag(sectionCode: string, extra: Partial<CitationFlag> = {}): CitationF
 }
 
 describe('buildOutline', () => {
+  it('lays a compact proposal out under the compact headings, unnumbered, with Methodology as one heading', () => {
+    const sections = [section('0.0'), section('1.0', 'Draft', { title: 'Introduction' }), section('1.2', 'Draft', { title: 'Background' }),
+      section('2.0', 'Draft', { title: 'Literature Review' }), section('3.1'), section('3.2'), section('4.1'), section('4.2'),
+      section('5.1'), section('5.5'), section('5.7a'), section('5.12'), section('6.1'), section('6.2'), section('6.3')]
+    const outline = buildOutline(sections, 'Proposal', 'Compact')
+    expect(outline.map(c => c.title)).toEqual(['Abstract', 'Introduction and Background', 'Literature Review',
+      'Problem Statement and Rationale', 'Research Questions and Objectives', 'Methodology', 'Limitations',
+      'Work Plan and Timeline', 'Budget and Resources', 'Dissemination', THESIS_PLACEHOLDER_TITLE])
+    expect(outline.filter(c => !c.lockedReason).every(c => c.number === null && c.unnumbered)).toBe(true)
+    expect(outline[1].sections.map(s => s.code)).toEqual(['1.0', '1.2'])
+    expect(outline[1].leadCode).toBeUndefined()
+    // A one-section heading with the section's own title does not repeat it.
+    expect(outline[2].leadCode).toBe('2.0')
+    expect(outline[5].sections.map(s => s.code)).toEqual(['5.1', '5.5', '5.7a'])
+  })
+
+  it('is compact by default for a proposal, and a thesis keeps its chapters', () => {
+    const sections = [section('1.0'), section('1.2'), section('5.1')]
+    expect(buildOutline(sections, 'Proposal')[0].title).toBe('Introduction and Background')
+    expect(buildOutline(sections, 'Proposal', null)[0].unnumbered).toBe(true)
+    expect(buildOutline(sections, 'Thesis', 'Compact')[0].key).toBe('chapter-1')
+    expect(buildOutline(sections, 'Proposal', 'Detailed')[0].key).toBe('chapter-1')
+  })
+
+  it('puts a section the compact table does not place in an appendix rather than dropping it', () => {
+    const outline = buildOutline([section('1.0'), section('7.4')], 'Proposal', 'Compact')
+    expect(outline.find(c => c.key === 'appendix')?.sections.map(s => s.code)).toEqual(['7.4'])
+  })
+
   it('groups by reader-facing chapter in presentation order and titles chapters from their N.0 section', () => {
     const sections = [section('0.0'), section('1.0'), section('1.2'), section('3.1'), section('3.2'), section('2.0')]
-    const outline = buildOutline(sections, 'Proposal')
+    const outline = buildOutline(sections, 'Proposal', 'Detailed')
     expect(outline.map(c => c.key).slice(0, 4)).toEqual(['abstract', 'chapter-1', 'chapter-2', 'chapter-3'])
     expect(outline[1].title).toBe('Title 1.0')
     expect(outline[1].leadCode).toBe('1.0')
@@ -42,7 +71,7 @@ describe('buildOutline', () => {
   })
 
   it('shows Results, Discussion and Conclusion as one locked row for a proposal', () => {
-    const locked = buildOutline([section('1.0')], 'Proposal').filter(c => c.lockedReason)
+    const locked = buildOutline([section('1.0')], 'Proposal', 'Detailed').filter(c => c.lockedReason)
     expect(locked.map(c => c.title)).toEqual([THESIS_PLACEHOLDER_TITLE])
     expect(locked.every(c => c.sections.length === 0 && c.lockedReason === THESIS_UNLOCK_REASON)).toBe(true)
   })

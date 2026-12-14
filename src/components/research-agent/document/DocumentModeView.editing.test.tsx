@@ -47,6 +47,8 @@ const section = (code: string, status: SectionStatus, content = '', extra: Parti
 
 const project = {
   id: 'p1', title: 'T', documentType: 'Proposal', documentMode: 'PROPOSAL', generatorMode: 'GENERATOR',
+  // These tests find sections by their numbered headings ("1.2 …"), so they use the Detailed layout.
+  proposalLayout: 'Detailed',
   citationStyle: 'harvard', confirmedMethodology: { id: 'm' }, researchState: 'Proposal', sectionContent: {},
 } as unknown as ResearchProject
 

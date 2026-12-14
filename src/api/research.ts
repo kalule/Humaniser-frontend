@@ -689,6 +689,12 @@ export const researchApi = {
   getUniversityTemplate: async (id: string): Promise<UniversityTemplateDetail> =>
     unwrap(await client.get<Wrap<UniversityTemplateDetail>>(`/api/v1/university-templates/${id}`)),
 
+  /** How the proposal is laid out when shown and exported: Compact or Detailed. Presentation only. */
+  setProposalLayout: async (projectId: string, layout: 'Compact' | 'Detailed'): Promise<ResearchProject> =>
+    unwrap(await client.patch<Wrap<ResearchProject>>(
+      `/api/v1/research/projects/${projectId}/layout`, { layout },
+    )),
+
   setUniversityTemplate: async (projectId: string, universityTemplateId: string | null): Promise<ResearchProject> =>
     unwrap(await client.patch<Wrap<ResearchProject>>(
       `/api/v1/research/projects/${projectId}/university-template`,

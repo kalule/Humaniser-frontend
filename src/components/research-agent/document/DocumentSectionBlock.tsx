@@ -38,6 +38,8 @@ export interface DocumentSectionBlockProps {
   registerFlush: (code: string, flush: (() => Promise<boolean>) | null) => void
   /** The chapter heading already shows this section's title ("1.0 Introduction" under "Introduction"). */
   hideHeading?:  boolean
+  /** Compact layout: the heading is the section title alone, without its number. */
+  unnumbered?:   boolean
   /** What changed since this section was last reviewed (status stale): study decisions, or sections it restates ("4.1 Research Questions"). */
   staleFields?:  string[]
   onMarkReviewed?: (code: string) => void
@@ -70,13 +72,13 @@ const actionClass = 'dm-action rounded-lg text-[13px] px-4 py-2 transition-color
 function DocumentSectionBlockImpl({
   projectId, section, status, flags, draft, lockedReason, isApproving, scrollRoot, registerAnchor,
   onApprove, onRewrite, onOpenGuided, onDemoted, registerFlush, onDraft, onStop, isStopping, onDraftNow,
-  hideHeading = false, staleFields, onMarkReviewed, onEditedApproved, onEdited, registerReveal, onCheckCitations, checkState,
+  hideHeading = false, unnumbered = false, staleFields, onMarkReviewed, onEditedApproved, onEdited, registerReveal, onCheckCitations, checkState,
   rewriteReviewPending = false, onOpenRewriteReview, serverApproved = false,
 }: DocumentSectionBlockProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const measured = useRef<number | null>(null)
   const near = useNearViewport(bodyRef, scrollRoot)
-  const label = `${section.displayCode || section.code} ${section.title}`
+  const label = unnumbered ? section.title : `${section.displayCode || section.code} ${section.title}`
   const headingId = `doc-heading-${section.code}`
   const hasBody = hasSectionBody(status)
 
@@ -318,6 +320,7 @@ const flagsKey = (flags: SectionFlag[]) => flags.map(f => `${f.id}:${f.message}`
 export const DocumentSectionBlock = memo(DocumentSectionBlockImpl, (a, b) =>
   a.status === b.status
   && a.hideHeading === b.hideHeading
+  && a.unnumbered === b.unnumbered
   && a.isApproving === b.isApproving
   && a.lockedReason === b.lockedReason
   && a.draft.allowed === b.draft.allowed && a.draft.reason === b.draft.reason
