@@ -49,6 +49,7 @@ export function WorkspaceContextRail({ detail, onEditFilters, onLockProtocol }: 
             </dd>
           </div>
           <div className="flex justify-between gap-2"><dt className="text-slate-600">Years</dt><dd className="font-medium text-slate-900">{years}</dd></div>
+          <div className="flex justify-between gap-2"><dt className="text-slate-600">Language</dt><dd className="font-medium text-slate-900">{p.language === 'en' ? 'English' : p.language ?? 'All'}</dd></div>
           {dedup
             // Once dedup has run the setting has been applied, so say what it removed instead of repeating the setting.
             ? <div className="flex justify-between gap-2"><dt className="text-slate-600">Excluded, no abstract</dt><dd className="font-medium text-slate-900">{dedup.excludedWithoutAbstract}</dd></div>

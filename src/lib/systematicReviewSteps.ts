@@ -92,7 +92,7 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       const run = d.latestDedupeRun
       if (!run) return { state: 'not-started', count: 'Not run yet' }
       const removed = run.duplicatesRemovedByDoi + run.duplicatesRemovedByTitle + run.excludedWithoutAbstract
-        + run.excludedByPublicationDate + run.excludedByCitationThreshold
+        + run.excludedByPublicationDate + (run.excludedByLanguage ?? 0) + run.excludedByCitationThreshold
       const count = `${run.readyForScreeningCount} ready · ${removed} removed`
         + (staleness.dedupPending > 0 ? ` · ${staleness.dedupPending} new since` : '')
       return { state: staleness.dedupPending > 0 ? 'in-progress' : 'complete', count }

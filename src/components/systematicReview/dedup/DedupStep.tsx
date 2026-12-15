@@ -236,6 +236,7 @@ export function DedupStep({ detail, onEditFilters }: { detail: SystematicReviewD
         </div>
         <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-[auto_1fr]">
           <dt className="text-slate-700">Publication years</dt><dd className="text-slate-900">{yearsLabel(p.dateRangeStart, p.dateRangeEnd)}</dd>
+          <dt className="text-slate-700">Language</dt><dd className="text-slate-900">{p.language === 'en' ? 'English only (keep unknown)' : p.language ? p.language : 'All languages'}</dd>
           <dt className="text-slate-700">Abstract required</dt><dd className="text-slate-900">{p.abstractRequired ? 'Yes: records without one are removed' : 'No: records without one are kept'}</dd>
           <dt className="text-slate-700">Minimum citations</dt><dd className="text-slate-900">{p.minCitations > 0 ? p.minCitations : 'None'}</dd>
         </dl>

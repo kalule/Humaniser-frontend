@@ -48,6 +48,7 @@ export interface ReviewProtocol {
   dateRangeEnd:      string | null
   minCitations:      number
   abstractRequired:  boolean
+  language?:         string | null
   /** When the protocol was locked (manually, or by the first search). Absent/null = unlocked. */
   lockedAt?:         string | null
 }
@@ -233,11 +234,13 @@ export interface DedupeRun {
   excludedWithoutAbstract:     number
   excludedByPublicationDate:   number
   excludedByCitationThreshold: number
+  excludedByLanguage?:         number
   readyForScreeningCount:      number
   filterDateRangeStart:        string | null
   filterDateRangeEnd:          string | null
   filterMinCitations:          number
   filterAbstractRequired:      boolean
+  filterLanguage?:             string | null
   runAt:                       string
   /** Of the abstract exclusions, records whose abstract could not be downloaded (fetching again can recover them). */
   abstractFetchFailed?:        number
