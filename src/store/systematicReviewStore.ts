@@ -135,6 +135,8 @@ const safeLocalStorage: StateStorage = {
   removeItem: (name) => localStorage.removeItem(name),
 }
 
+let latestListRequest = 0
+
 export const useSystematicReviewStore = create<SystematicReviewStore>()(
   persist(
     (set) => ({
@@ -142,8 +144,11 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
       details: {},
 
       loadReviews: async (search) => {
+        // Only the newest request may set the list (#118.7b): a slow search answering after a newer one used to overwrite it,
+        // so a search with no matches could keep showing the rows of an earlier one.
+        const request = ++latestListRequest
         const list = await systematicReviewApi.list(search)
-        set({ reviews: list })
+        if (request === latestListRequest) set({ reviews: list })
       },
 
       createReview: async (payload) => {
