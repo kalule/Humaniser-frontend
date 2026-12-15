@@ -60,12 +60,12 @@ export function rankingSummary(r: RankingStatus): { text: string; tone: 'green' 
   switch (r.state) {
     case 'fresh': return { text: `Prioritised order is up to date (trained on ${r.trainedOnLabels ?? r.relevantLabels + r.irrelevantLabels} decisions)`, tone: 'green' }
     case 'stale': return { text: 'Prioritised order is out of date and will refresh', tone: 'amber' }
-    case 'invalidated': return { text: 'Prioritised order withdrawn after a changed decision; showing a fixed random order', tone: 'amber' }
+    case 'invalidated': return { text: 'Using keyword ranking while order refreshes', tone: 'amber' }
     case 'queued': return { text: 'Updating the order…', tone: 'slate' }
     case 'running': return { text: 'Updating the order…', tone: 'slate' }
-    case 'failed': return { text: 'Prioritising unavailable; showing a fixed random order', tone: 'red' }
-    case 'not_trainable': return { text: 'Fixed random order until there is at least one include and one exclude', tone: 'slate' }
-    default: return { text: 'Fixed random order', tone: 'slate' }
+    case 'failed': return { text: 'Using keyword ranking', tone: 'slate' }
+    case 'not_trainable': return { text: 'Using keyword ranking (until at least one include and one exclude)', tone: 'slate' }
+    default: return { text: 'Using keyword ranking', tone: 'slate' }
   }
 }
 

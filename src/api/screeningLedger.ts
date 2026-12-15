@@ -11,8 +11,16 @@ const base = (id: string) => `/api/v1/systematicreviewscreening/${id}`
 
 /** Reviewer screening ledger. Saving a decision never waits for the ranking model. */
 export const screeningLedgerApi = {
-  getQueue: async (id: string, stage: ScreeningStage, view: QueueView = 'next', take = 10, skip = 0): Promise<ScreeningQueue> =>
-    unwrap(await client.get<Wrap<ScreeningQueue>>(`${base(id)}/queue`, { params: skip > 0 ? { stage, view, take, skip } : { stage, view, take } })),
+  getQueue: async (id: string, stage: ScreeningStage, view: QueueView = 'next', take = 25, skip = 0, cursor?: string | null): Promise<ScreeningQueue> =>
+    unwrap(await client.get<Wrap<ScreeningQueue>>(`${base(id)}/queue`, {
+      params: {
+        stage,
+        view,
+        take,
+        ...(skip > 0 ? { skip } : {}),
+        ...(cursor ? { cursor } : {}),
+      },
+    })),
 
   /** The record's extracted full text (or abstract, when assessed on the abstract only), for reading while screening. Any screener. */
   getRecordText: async (id: string, paperId: string): Promise<ScreeningRecordText> =>

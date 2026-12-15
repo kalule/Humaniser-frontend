@@ -103,13 +103,18 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged, fullT
   const [hideAi, setHideAi] = useState<boolean>(() => {
     try { return localStorage.getItem('ledger.hideAi') === '1' } catch { return false }
   })
+  const [consecutiveExcludes, setConsecutiveExcludes] = useState(0)
+  const [excludeBannerDismissed, setExcludeBannerDismissed] = useState(false)
   const reasonRef = useRef<HTMLInputElement>(null)
 
-  const load = useCallback(async (nextView: QueueView = view): Promise<ScreeningQueue | null> => {
+  const load = useCallback(async (nextView: QueueView = view, cursor?: string | null): Promise<ScreeningQueue | null> => {
     setLoading(true)
     try {
-      const q = await screeningLedgerApi.getQueue(reviewId, stage, nextView, 10)
+      const q = await screeningLedgerApi.getQueue(reviewId, stage, nextView, 25, 0, cursor)
       setQueue(q)
+      if (!cursor && q.progress.recordsSinceLastRelevant != null) {
+        setConsecutiveExcludes(q.progress.recordsSinceLastRelevant)
+      }
       setLoadError(null)
       return q
     } catch (err) {
@@ -178,8 +183,36 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged, fullT
       })
       setUndoStack(s => [...s.slice(-19), { paperId: current.paperId, title: current.title, adjudication: adjudicating }])
       resetForm()
-      const q = await load()
-      if (q) setAnnouncement(decisionAnnouncement(decision, q.progress))
+
+      if (decision === 'Exclude') {
+        setConsecutiveExcludes(c => c + 1)
+        setExcludeBannerDismissed(false)
+      } else if (decision === 'Include' || decision === 'Uncertain') {
+        setConsecutiveExcludes(0)
+        setExcludeBannerDismissed(false)
+      }
+
+      if (view === 'next' && queue) {
+        const remaining = queue.items.filter(i => i.paperId !== current.paperId)
+        if (remaining.length > 0) {
+          // Keep already-loaded items on screen without reordering; refresh progress/ranking status only.
+          const [progress, ranking] = await Promise.all([
+            screeningLedgerApi.getProgress(reviewId, stage).catch(() => queue.progress),
+            screeningLedgerApi.getRankingStatus(reviewId, stage).catch(() => queue.ranking),
+          ])
+          setQueue(prev => prev ? { ...prev, items: prev.items.filter(i => i.paperId !== current.paperId), progress, ranking } : prev)
+          setAnnouncement(decisionAnnouncement(decision, progress))
+        } else if (queue.hasMore && queue.nextCursor) {
+          const q = await load('next', queue.nextCursor)
+          if (q) setAnnouncement(decisionAnnouncement(decision, q.progress))
+        } else {
+          const q = await load('next')
+          if (q) setAnnouncement(decisionAnnouncement(decision, q.progress))
+        }
+      } else {
+        const q = await load()
+        if (q) setAnnouncement(decisionAnnouncement(decision, q.progress))
+      }
       setFocusNext(true)
       onChanged?.()
     } catch (err) {
@@ -344,6 +377,26 @@ export default function LedgerScreeningPanel({ reviewId, stage, onChanged, fullT
           </p>
         )}
       </div>
+
+      {view === 'next' && consecutiveExcludes >= 25 && !excludeBannerDismissed && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-950">
+          <span>
+            You&apos;ve excluded {consecutiveExcludes} consecutive records. Consider reviewing remaining uncertain items or proceeding to Full-Text Screening.
+          </span>
+          <div className="flex items-center gap-2">
+            {p.unresolved > 0 && (
+              <button type="button" onClick={() => { resetForm(); setView('unresolved') }}
+                className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-[12px] font-medium text-amber-900 hover:bg-amber-100">
+                Review uncertain ({p.unresolved})
+              </button>
+            )}
+            <button type="button" onClick={() => { setExcludeBannerDismissed(true); setConsecutiveExcludes(0) }}
+              className="rounded-md px-2.5 py-1 text-[12px] font-medium text-amber-900 underline hover:text-amber-950">
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {!current ? (
         <div className="py-12 text-center border border-slate-200 border-dashed rounded-xl bg-slate-50/50">

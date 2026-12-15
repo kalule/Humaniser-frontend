@@ -172,6 +172,8 @@ export interface ScreeningQueue {
   access: ScreeningAccess
   mode: ScreeningMode
   requiredReviewers: number
+  nextCursor?: string | null
+  hasMore?: boolean
 }
 
 export interface RecordDecisionPayload {
