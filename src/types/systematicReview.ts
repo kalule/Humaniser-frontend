@@ -124,6 +124,7 @@ export interface SearchStringItem {
   isValid:      boolean
   sortOrder:    number
   createdAt:    string
+  maxResults?:  number
 }
 
 /** Records a database reports for a search before fetching; count is null where it can't be counted (note says why). */

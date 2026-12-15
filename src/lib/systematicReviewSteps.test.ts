@@ -55,7 +55,7 @@ describe('Form Search Strings', () => {
   it('shows how many records a fetch could bring in', () => {
     const d = makeDetail({ criteria: [makeCriterion()], searchStrings: [s('(a) AND (b)'), s('(c) AND (d)'), s('')],
       protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex', 'PubMed', 'Scopus'] } })
-    expect(stepState('search-strings', d)).toEqual({ state: 'complete', count: '2 searches · up to 900 records' })
+    expect(stepState('search-strings', d)).toEqual({ state: 'complete', count: '2 searches · up to 150 per search · 450 max' })
   })
   it('blocks Next while a search has an error, naming the search', () => {
     const d = makeDetail({ criteria: [makeCriterion()], searchStrings: [s('(a) AND (b)'), s('(c OR d')] })

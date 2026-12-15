@@ -5,7 +5,7 @@ import { stepCount as gradingStepCount } from './gradingAids'
 import { stepCount as writeStepCount } from './writeSlrAids'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
-import { validateQuery, volumeEstimate } from './searchQuery'
+import { MAX_TOTAL_RECORDS, RECORDS_PER_SEARCH, effectiveSearchCaps, validateQuery } from './searchQuery'
 
 /**
  * The Systematic Review pipeline: its steps, what each one says about itself in the stepper, and why "Next" is unavailable.
@@ -73,9 +73,11 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
     }
     case 'search-strings': {
       const runnable = d.searchStrings.filter(s => s.queryText.trim()).length
-      // FetchPapersJob searches every database when none is chosen, so the estimate counts all six in that case.
-      const { maxRecords } = volumeEstimate(runnable, d.protocol.databasesSearched.length || 6)
-      const count = runnable > 0 ? `${plural(runnable, 'search', 'searches')} · up to ${maxRecords.toLocaleString()} records` : plural(d.searchStrings.length, 'search', 'searches')
+      const caps = effectiveSearchCaps(d.searchStrings)
+      const perSearch = caps.isSplit ? caps.evenCap : RECORDS_PER_SEARCH
+      const count = runnable > 0
+        ? `${plural(runnable, 'search', 'searches')} · up to ${perSearch} per search · ${MAX_TOTAL_RECORDS} max`
+        : plural(d.searchStrings.length, 'search', 'searches')
       if (d.criteria.length === 0 && d.searchStrings.length === 0) return lock('Needs criteria')
       if (hasQuery(d)) return { state: 'complete', count }
       return { state: d.searchStrings.length > 0 ? 'in-progress' : 'not-started', count }

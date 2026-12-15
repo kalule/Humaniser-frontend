@@ -43,7 +43,7 @@ interface SystematicReviewStore {
   generateSearchStrings: (id: string, amendmentReason?: string | null) => Promise<{ usedFallback: boolean }>
   createSearchString:    (id: string, amendmentReason?: string | null) => Promise<import('../types/systematicReview').SearchStringItem>
   deleteSearchString:    (id: string, stringId: string, amendmentReason?: string | null) => Promise<void>
-  updateSearchString:    (id: string, stringId: string, queryText: string, amendmentReason?: string | null) => Promise<void>
+  updateSearchString:    (id: string, stringId: string, queryText: string, amendmentReason?: string | null, maxResults?: number) => Promise<void>
   addSearchTerm:         (id: string, stringId: string, term: string) => Promise<void>
   removeSearchTerm:      (id: string, stringId: string, termIndex: number) => Promise<void>
   clearSearchString:     (id: string, stringId: string) => Promise<void>
@@ -260,8 +260,10 @@ export const useSystematicReviewStore = create<SystematicReviewStore>()(
         set(s => ({ details: updateSearchStringIn(s.details, id, list => list.filter(x => x.id !== stringId)) }))
       },
 
-      updateSearchString: async (id, stringId, queryText, amendmentReason) => {
-        const updated = await systematicReviewApi.updateSearchString(id, stringId, queryText, amendmentReason)
+      updateSearchString: async (id, stringId, queryText, amendmentReason, maxResults) => {
+        const updated = maxResults !== undefined
+          ? await systematicReviewApi.updateSearchString(id, stringId, queryText, amendmentReason, maxResults)
+          : await systematicReviewApi.updateSearchString(id, stringId, queryText, amendmentReason)
         set(s => ({ details: updateSearchStringIn(s.details, id, list => list.map(x => (x.id === stringId ? updated : x))) }))
       },
 

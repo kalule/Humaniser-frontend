@@ -102,8 +102,41 @@ export function validateQuery(text: string): QueryCheck {
 /** Mirrors FetchPapersJob.IsAlreadyScopedBooleanQuery: OpenAlex and Scopus get the query verbatim only in this shape. */
 export const isScopedBoolean = (q: string) => (q.match(/\([^()]*\)/g) ?? []).length >= 2 && /\bAND\b/i.test(q)
 
-/** The per-database limit Fetch applies to each search (FetchPapersJob.ResultsPerQueryPerSource). */
+/** Per-search limits (FetchPapersJob) and review-wide raw record cap. */
+export const MIN_RECORDS_PER_SEARCH = 50
 export const RECORDS_PER_SEARCH = 150
+export const MAX_RECORDS_PER_SEARCH = 250
+export const MAX_TOTAL_RECORDS = 450
+
+export function clampPerSearchCap(value: number | undefined | null): number {
+  if (value == null || Number.isNaN(value)) return RECORDS_PER_SEARCH
+  return Math.min(MAX_RECORDS_PER_SEARCH, Math.max(MIN_RECORDS_PER_SEARCH, Math.round(value)))
+}
+
+export function effectiveSearchCaps(strings: readonly { id: string; queryText: string; maxResults?: number }[]) {
+  const runnable = strings.filter(s => s.queryText.trim())
+  const configured = new Map<string, number>()
+  let totalConfigured = 0
+  for (const s of runnable) {
+    const cap = clampPerSearchCap(s.maxResults)
+    configured.set(s.id, cap)
+    totalConfigured += cap
+  }
+  const isSplit = runnable.length > 0 && totalConfigured > MAX_TOTAL_RECORDS
+  const evenCap = runnable.length > 0 ? Math.max(1, Math.floor(MAX_TOTAL_RECORDS / runnable.length)) : RECORDS_PER_SEARCH
+  const perString = new Map<string, number>()
+  for (const s of runnable) {
+    perString.set(s.id, isSplit ? evenCap : (configured.get(s.id) ?? RECORDS_PER_SEARCH))
+  }
+  return {
+    perString,
+    isSplit,
+    evenCap,
+    totalConfigured,
+    effectiveMax: Math.min(MAX_TOTAL_RECORDS, totalConfigured),
+    runnableCount: runnable.length,
+  }
+}
 
 /** How each database actually reads this search. Plain statements of what the fetch does today. */
 export function databaseNote(source: string, query: string): string {
@@ -128,8 +161,12 @@ export function databaseNote(source: string, query: string): string {
   }
 }
 
-export function volumeEstimate(searches: number, databases: number) {
-  return { searches, databases, maxRecords: searches * databases * RECORDS_PER_SEARCH }
+export function volumeEstimate(searches: number, databases: number, strings?: readonly { id: string; queryText: string; maxResults?: number }[]) {
+  if (strings && strings.length > 0) {
+    const caps = effectiveSearchCaps(strings)
+    return { searches, databases, maxRecords: caps.effectiveMax }
+  }
+  return { searches, databases, maxRecords: Math.min(MAX_TOTAL_RECORDS, searches * RECORDS_PER_SEARCH) }
 }
 
 /**
