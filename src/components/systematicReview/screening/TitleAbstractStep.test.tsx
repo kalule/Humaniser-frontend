@@ -162,6 +162,22 @@ describe('AI suggestions and their cost', () => {
     await waitFor(() => expect(sr.runAiScreening).toHaveBeenCalledWith('r1', 25))
   })
 
+  it('shows the run as starting, then running, and only polls once the server has accepted it (#118.7a)', async () => {
+    let accept: (v: { jobId: string }) => void = () => {}
+    sr.runAiScreening.mockReturnValue(new Promise(r => { accept = r }))
+    setup(detail())
+    fireEvent.click(await screen.findByRole('button', { name: /AI suggestions/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Suggest for the next 100 records' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Confirm the AI run' })).getByRole('button', { name: /^Start for/ }))
+    expect(await screen.findByText('Starting the AI run…')).toBeTruthy()
+    const pollsBefore = sr.getScreeningRunStatus.mock.calls.length
+    sr.getScreeningRunStatus.mockResolvedValue({ isRunning: true, done: 0, total: 100 })
+    expect(sr.getScreeningRunStatus.mock.calls.length).toBe(pollsBefore) // no poll while the start is in flight
+    accept({ jobId: 'j1' })
+    expect(await screen.findByText('Running in the background. You can keep screening.')).toBeTruthy()
+    await waitFor(() => expect(sr.getScreeningRunStatus.mock.calls.length).toBeGreaterThan(pollsBefore))
+  })
+
   it('in AI-assisted mode: one purple button, priced for the whole pool, and the mode switch asks first', async () => {
     ledger.getSettings.mockResolvedValue(settings('AiAssisted'))
     setup(detail())

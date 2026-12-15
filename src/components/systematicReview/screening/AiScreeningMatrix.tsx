@@ -337,6 +337,7 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
   const creditsAvailable = !user || hasUnlimitedCredits(user.creditsLimit) ? null : user.creditsLimit + (user.bonusCredits ?? 0) - user.creditsUsed
   // Reviewer-led: the reviewer picks how many of the next records to suggest for (#118.6e; it was always 100).
   const [batch, setBatch] = useState<number>(AI_BATCH_LEDGER)
+  const [starting, setStarting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   // The server's own count and price, so the figure confirmed is the figure charged. The local formula fills in until it arrives.
   const [serverEstimate, setServerEstimate] = useState<AiRunEstimate | null>(null)
@@ -360,14 +361,20 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
     setConfirming(false)
     if (!hasEnoughCredits(estimate.credits)) return
     setRunError(null)
+    // Polling starts only once the server has accepted the run (#118.7a). Polling earlier read "not running" before the job had
+    // begun and took that as finished, so the page showed no sign of the run. The server now marks the run as running before it
+    // answers, so the first poll after this sees it.
+    setStarting(true)
     try {
-      setIsRunningJob(true)
       await runAiScreeningAction(reviewId, mode === 'ReviewerLedger' ? batch : undefined)
+      setIsRunningJob(true)
     } catch (err) {
-      console.error('Failed to start AI screening', err)
-      setIsRunningJob(false)
       const status = (err as { response?: { status?: number } })?.response?.status
+      if (status === 409) { setIsRunningJob(true); return } // already running: follow that run
+      console.error('Failed to start AI screening', err)
       setRunError(status === 402 ? `Not enough credits for this run (about ${estimate.credits}).` : 'Could not start AI screening. Please try again.')
+    } finally {
+      setStarting(false)
     }
   }
 
@@ -471,11 +478,13 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
           type="button"
           onClick={() => setConfirming(true)}
           aria-expanded={confirming}
-          disabled={isRunningJob || statusChecking || estimate.records === 0}
+          disabled={isRunningJob || starting || statusChecking || estimate.records === 0}
           className={mode === 'AiAssisted' ? btn.primary : btn.secondary}
         >
-          {isRunningJob ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
-          {isRunningJob
+          {isRunningJob || starting ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
+          {starting
+            ? 'Starting…'
+            : isRunningJob
             ? `Working… ${runStatus?.done ?? 0}/${runStatus?.total ?? 0}`
             : mode === 'ReviewerLedger'
               ? `Suggest for the next ${estimate.records} records`
@@ -488,7 +497,9 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
           </button>
         )}
         <span className="text-[13px] text-slate-800" role="status" aria-live="polite">
-          {isRunningJob
+          {starting
+            ? 'Starting the AI run…'
+            : isRunningJob
             ? 'Running in the background. You can keep screening.'
             : estimate.records === 0
               ? 'No undecided records to suggest for.'
