@@ -221,4 +221,11 @@ describe('AI-assisted reviews', () => {
     expect(options).not.toContain('Scopus')
     expect(options).not.toContain('Snowball')
   })
+
+  it('show the records the AI left for the reviewer, so the resolved count adds up', async () => {
+    ledger.getSettings.mockResolvedValue(settings('AiAssisted'))
+    sr.getFullTextScreeningRecords.mockResolvedValue({ items: [], total: 39, page: 1, pageSize: 10, summary: { total: 39, included: 8, excluded: 6, needsManualReview: 24, needsPdf: 0, abstractOnly: 39, pending: 1 } })
+    setup()
+    expect(await screen.findByText('38 resolved · 8 included · 6 excluded · 24 need your review · 0 need PDF decision')).toBeTruthy()
+  })
 })
