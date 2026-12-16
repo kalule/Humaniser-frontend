@@ -38,6 +38,7 @@ export const researchPaperApi = {
   rank: (id: string) => client.post<PaperRun>(`${base}/${id}/candidates/rank`).then(data).then(r => run(r)!),
   sources: (id: string) => client.get<PaperSource[]>(`${base}/${id}/sources`).then(data),
   verifySources: (id: string) => client.post<PaperRun>(`${base}/${id}/sources/verify`).then(data).then(r => run(r)!),
+  fetchFullTexts: (id: string) => client.post<PaperRun>(`${base}/${id}/sources/fetch-full-text`).then(data).then(r => run(r)!),
   startExtraction: (id: string, consentAccepted: boolean) => client.post<unknown>(`${base}/${id}/extraction`, { consentAccepted, force: false }).then(data),
 
   // Screening
