@@ -56,9 +56,9 @@ export const researchPaperApi = {
   audit: (id: string, page = 1) => client.get<{ items: DecisionEvent[]; totalCount: number }>(`${base}/${id}/screening/audit`, { params: { page, pageSize: 50 } }).then(data),
   flow: (id: string) => client.get<Flow>(`${base}/${id}/screening/flow`).then(data),
   /** keepMostRelevant: when more sources are included than the synthesis compares, keep the most relevant (the rest are taken out with a reason). */
-  approveScreening: (id: string, acknowledgeLimitedCoverage: boolean, keepMostRelevant = false) =>
+  approveScreening: (id: string, acknowledgeLimitedCoverage: boolean, keepMostRelevant = false, excludeUnresolved = false) =>
     client.post<{ paper: Paper; addedToPool: number; excludedForDateRange: number; poolSize: number; removedForSynthesisLimit: number }>(
-      `${base}/${id}/screening/approve`, { acknowledgeLimitedCoverage, keepMostRelevant }).then(data),
+      `${base}/${id}/screening/approve`, { acknowledgeLimitedCoverage, keepMostRelevant, excludeUnresolved }).then(data),
 
   // Synthesis
   synthesise: (id: string) => client.post<PaperRun>(`${base}/${id}/synthesis`).then(data).then(r => run(r)!),

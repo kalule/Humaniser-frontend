@@ -26,6 +26,8 @@ export function ScreeningStage({ paper, onChanged, onNext }: { paper: Paper; onC
   const [ack, setAck] = useState(false)
   /** Set when approval was refused because more sources are included than the synthesis compares. */
   const [overLimit, setOverLimit] = useState<string | null>(null)
+  /** Set when approval was refused because some records could not be judged. */
+  const [unresolved, setUnresolved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,11 +73,13 @@ export function ScreeningStage({ paper, onChanged, onNext }: { paper: Paper; onC
       if (r.failed.length) setError(`${r.failed.length} could not be changed: ${r.failed[0].error}`)
       setSelected(new Set()); load()
     }, 'The decisions could not be saved.')
-  const approve = (keepMostRelevant: boolean) => act(async () => {
+  const approve = (keepMostRelevant: boolean, excludeUnresolved = false) => act(async () => {
     try {
-      const r = await researchPaperApi.approveScreening(paper.id, ack, keepMostRelevant)
-      setOverLimit(null); onChanged(r.paper); onNext()
+      const r = await researchPaperApi.approveScreening(paper.id, ack, keepMostRelevant, excludeUnresolved)
+      setOverLimit(null); setUnresolved(false); onChanged(r.paper); onNext()
     } catch (e) {
+      // The server names unjudged records; offer the exclusion its message describes.
+      if (/could not be judged/i.test(errorMessage(e, ''))) setUnresolved(true)
       if ((e as { serverCode?: string })?.serverCode === 'TOO_MANY_FOR_SYNTHESIS') { setOverLimit(errorMessage(e, 'Too many sources for the synthesis.')); return }
       throw e
     }
@@ -160,10 +164,15 @@ export function ScreeningStage({ paper, onChanged, onNext }: { paper: Paper; onC
           onClick={() => void approve(false)}>
           Approve and continue
         </button>
+        {unresolved ? (
+          <button type="button" className={btn.secondary + ' mt-3'} disabled={busy} onClick={() => void approve(false, true)}>
+            Exclude the unjudged records and approve
+          </button>
+        ) : null}
         {overLimit ? (
           <div className="mt-3 space-y-2">
             <Notice tone="warning">{overLimit}</Notice>
-            <button type="button" className={btn.secondary} disabled={busy} onClick={() => void approve(true)}>Keep the most relevant and approve</button>
+            <button type="button" className={btn.secondary} disabled={busy} onClick={() => void approve(true, unresolved)}>Keep the most relevant and approve</button>
           </div>
         ) : null}
         {!list.canApprove ? <p className="mt-2 text-[13px] text-slate-700">Run the AI screening to completion first.</p> : null}
