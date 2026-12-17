@@ -218,8 +218,12 @@ client.interceptors.response.use(
     // ── Surface structured ApiError ───────────────────────────────────────────
     // Most controllers return `{ error: "plain string" }` for validation failures;
     // the global exception middleware returns `{ error: { code, message, details } }`.
-    // Normalize both into an ApiError so every caller's `err.message` check works.
-    const body = error.response?.data as { error?: ApiError | string; message?: string; code?: string } | undefined
+    // When `responseType: 'blob'` fails with a JSON body (e.g. 409 EXPORT_BLOCKED), decode the Blob first.
+    let rawData: unknown = error.response?.data
+    if (rawData instanceof Blob && (rawData.type.includes('json') || rawData.type === '' || error.response?.status === 409)) {
+      try { rawData = JSON.parse(await rawData.text()) } catch { /* keep Blob */ }
+    }
+    const body = rawData as { error?: ApiError | string; message?: string; code?: string } | undefined
     if (body?.error) {
       const normalized: ApiError =
         typeof body.error === 'string' ? { code: 'ERROR', message: body.error, ...(typeof body.code === 'string' ? { serverCode: body.code } : {}) } : body.error
