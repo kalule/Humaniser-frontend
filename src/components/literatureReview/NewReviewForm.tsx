@@ -78,8 +78,10 @@ export function NewReviewForm({ onCreated, onCancel, existing = [], onOpenExisti
 
   const onSubmitA = (e: React.FormEvent) => {
     e.preventDefault()
-    if (input.trim().length < 3) { setError('Enter your research topic or question.'); inputRef.current?.focus(); return }
-    if (manualOpen) submit(input.trim(), manualType)
+    const trimmed = input.trim()
+    if (trimmed.length === 0) { setError('Enter your research topic or question.'); inputRef.current?.focus(); return }
+    if (trimmed.length < 3) { setError('Enter at least 3 characters for your research topic or question.'); inputRef.current?.focus(); return }
+    if (manualOpen) submit(trimmed, manualType)
     else void analyse()
   }
 
