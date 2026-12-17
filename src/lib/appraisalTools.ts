@@ -47,8 +47,26 @@ export const APPRAISAL_TOOLS: Record<RiskOfBiasTool, AppraisalToolInfo> = {
     levels: [lv('Low', 'Low', 'low'), lv('Moderate', 'Moderate', 'some'), lv('Serious', 'Serious', 'high'), lv('Critical', 'Critical', 'critical'),
       lv('NoInformation', 'No information', 'noinfo')],
   },
+  JbiCrossSectional: {
+    id: 'JbiCrossSectional', name: 'JBI Cross-Sectional', fitsFor: 'surveys, finance, business & social science studies', unclear: 'Unclear', domains: 8,
+    levels: [lv('Yes', 'Yes', 'low'), lv('Unclear', 'Unclear', 'some'), lv('No', 'No', 'high'), lv('NotApplicable', 'N/A', 'na')],
+  },
+  CaspQualitative: {
+    id: 'CaspQualitative', name: 'CASP Qualitative', fitsFor: 'qualitative & interview studies', unclear: 'CantTell', domains: 10,
+    levels: [lv('Yes', 'Yes', 'low'), lv('CantTell', "Can't tell", 'some'), lv('No', 'No', 'high')],
+  },
+  Mmat: {
+    id: 'Mmat', name: 'MMAT (Mixed Methods)', fitsFor: 'mixed-methods studies', unclear: 'CantTell', domains: 5,
+    levels: [lv('Yes', 'Yes', 'low'), lv('CantTell', "Can't tell", 'some'), lv('No', 'No', 'high')],
+  },
+}
+
+const OVERALL_CHECKLIST: Record<string, AppraisalLevel> = {
+  HighQuality: lv('HighQuality', 'High quality', 'low'),
+  ModerateQuality: lv('ModerateQuality', 'Moderate quality', 'some'),
+  LowQuality: lv('LowQuality', 'Low quality', 'high'),
 }
 
 export function levelOf(tool: RiskOfBiasTool, value: string): AppraisalLevel {
-  return APPRAISAL_TOOLS[tool].levels.find(l => l.value === value) ?? PENDING_LEVEL
+  return APPRAISAL_TOOLS[tool].levels.find(l => l.value === value) ?? OVERALL_CHECKLIST[value] ?? PENDING_LEVEL
 }
