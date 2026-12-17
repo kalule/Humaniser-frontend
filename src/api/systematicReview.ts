@@ -610,4 +610,7 @@ export const systematicReviewApi = {
 
   getSnowballRuns: async (id: string): Promise<import('../types/systematicReview').SnowballRun[]> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').SnowballRun[]>>(`/api/v1/systematicreview/${id}/snowball/runs`)),
+
+  getExaminerAssessment: async (id: string): Promise<import('../types/systematicReview').SlrExaminerAssessment> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').SlrExaminerAssessment>>(`/api/v1/systematicreview/${id}/examiner-assessment`)),
 }

@@ -1,3 +1,22 @@
+export interface SlrExaminerCriterion {
+  key: string
+  name: string
+  awarded: number
+  maxMarks: number
+  evidence: string
+  deductions: string[]
+  corrections: string[]
+}
+
+export interface SlrExaminerAssessment {
+  totalAwarded: number
+  maxTotal: number
+  percentage: number
+  band: string
+  summary: string
+  criteria: SlrExaminerCriterion[]
+}
+
 export type SystematicReviewStatus = 'Draft' | 'InProgress' | 'Completed'
 export type SystematicReviewType = 'Systematic' | 'Scoping' | 'Rapid' | 'Integrative' | 'Qualitative'
 export type ReviewCreationPath = 'PrismaFirst' | 'DatabaseSearch' | 'UploadOwn'
