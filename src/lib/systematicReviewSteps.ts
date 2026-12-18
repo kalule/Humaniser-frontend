@@ -6,7 +6,6 @@ import { stepCount as writeStepCount } from './writeSlrAids'
 import { computeStepStaleness } from './reviewStaleness'
 import { validateYearRange, yearOf } from './systematicReviewEligibility'
 import { validateQuery } from './searchQuery'
-import { runPlan } from './fetchRun'
 
 /**
  * The Systematic Review pipeline: its steps, what each one says about itself in the stepper, and why "Next" is unavailable.
@@ -74,9 +73,8 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
     }
     case 'search-strings': {
       const runnable = d.searchStrings.filter(s => s.queryText.trim()).length
-      // The same plan the Fetch page shows (#118.6a): each database's own cap, and all six when none is chosen.
-      const { maxRecords } = runPlan(d)
-      const count = runnable > 0 ? `${plural(runnable, 'search', 'searches')} · up to ${maxRecords.toLocaleString()} records` : plural(d.searchStrings.length, 'search', 'searches')
+      // Every search is run to exhaustion (no per-search or per-review record cap), so the step only counts the searches.
+      const count = plural(runnable > 0 ? runnable : d.searchStrings.length, 'search', 'searches')
       if (d.criteria.length === 0 && d.searchStrings.length === 0) return lock('Needs criteria')
       if (hasQuery(d)) return { state: 'complete', count }
       return { state: d.searchStrings.length > 0 ? 'in-progress' : 'not-started', count }
@@ -91,7 +89,7 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       const run = d.latestDedupeRun
       if (!run) return { state: 'not-started', count: 'Not run yet' }
       const removed = run.duplicatesRemovedByDoi + run.duplicatesRemovedByTitle + run.excludedWithoutAbstract
-        + run.excludedByPublicationDate + run.excludedByCitationThreshold
+        + run.excludedByPublicationDate + (run.excludedByLanguage ?? 0) + run.excludedByCitationThreshold
       const count = `${run.readyForScreeningCount} ready · ${removed} removed`
         + (staleness.dedupPending > 0 ? ` · ${staleness.dedupPending} new since` : '')
       return { state: staleness.dedupPending > 0 ? 'in-progress' : 'complete', count }

@@ -31,6 +31,7 @@ export function dedupSummary(run: DedupeRun): DedupSummary {
       { key: 'no-abstract', label: 'No abstract (abstract required)', count: run.excludedWithoutAbstract - failed, list: 'excluded' },
       { key: 'abstract-failed', label: "Abstract couldn't be downloaded", count: failed, list: 'excluded' },
       { key: 'date', label: 'Outside the publication years', count: run.excludedByPublicationDate, list: 'excluded' },
+      { key: 'language', label: 'Outside the language filter', count: run.excludedByLanguage ?? 0, list: 'excluded' },
       { key: 'citations', label: 'Below the minimum citations', count: run.excludedByCitationThreshold, list: 'excluded' },
     ].filter(l => l.count > 0 || l.key === 'no-abstract' && run.filterAbstractRequired) as SummaryLine[],
     ready: run.readyForScreeningCount,
@@ -47,6 +48,7 @@ export function filtersChanged(run: DedupeRun, protocol: ReviewProtocol): boolea
     || yearOf(run.filterDateRangeEnd) !== yearOf(protocol.dateRangeEnd)
     || run.filterMinCitations !== protocol.minCitations
     || run.filterAbstractRequired !== protocol.abstractRequired
+    || (run.filterLanguage ?? null) !== (protocol.language ?? null)
 }
 
 const DUPLICATE_REASON: Record<string, string> = {
@@ -58,6 +60,7 @@ const DUPLICATE_REASON: Record<string, string> = {
 const EXCLUSION_REASON: Record<string, string> = {
   'No abstract': 'No abstract',
   'Abstract fetch failed': "Abstract couldn't be downloaded",
+  'Language': 'Outside the language filter',
   'Publication date': 'Outside the publication years',
   'Citation threshold': 'Below the minimum citations',
 }

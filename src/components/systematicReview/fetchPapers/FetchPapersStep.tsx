@@ -241,7 +241,10 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
           <dt className="text-slate-700">Years</dt>
           <dd className="text-slate-900">{plan.yearsLabel}</dd>
           <dt className="text-slate-700">At most</dt>
-          <dd className="text-slate-900">{plan.maxRecords.toLocaleString()} records, before duplicates are removed</dd>
+          <dd className="text-slate-900">
+            up to {plan.effectivePerSearch} per search · {plan.maxRecords.toLocaleString()} max, before duplicates are removed
+            {plan.isBudgetSplit && <span className="block text-amber-text">450-record budget split evenly across {plan.searches} searches.</span>}
+          </dd>
         </dl>
         {hasPapers && !running && (
           <p className="mt-3 text-[13px] text-slate-800">Fetching again runs every search again. Records already in this review are not added twice.</p>

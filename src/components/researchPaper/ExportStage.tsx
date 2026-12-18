@@ -19,6 +19,21 @@ export function ExportStage({ paper }: { paper: Paper }) {
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { researchPaperApi.integrity(paper.id).then(setIntegrity).catch(() => setIntegrity(null)) }, [paper.id])
 
+  const readBlobError = async (e: unknown): Promise<string> => {
+    const direct = (e as { message?: string })?.message
+    if (typeof direct === 'string' && direct.trim().length > 0 && !/^Request failed|Network Error/i.test(direct))
+      return direct
+    const resp = (e as { response?: { data?: unknown } })?.response
+    if (resp?.data instanceof Blob) {
+      try {
+        const text = await resp.data.text()
+        const json = JSON.parse(text) as { error?: string; message?: string }
+        if (json.error || json.message) return (json.error || json.message)!
+      } catch { /* fall through */ }
+    }
+    return errorMessage(e, 'The file could not be created.')
+  }
+
   const download = async (format: Format, draft = false) => {
     setBusy(true); setError(null)
     try {
@@ -29,7 +44,9 @@ export function ExportStage({ paper }: { paper: Paper }) {
       a.download = `${paper.title.replace(/[^\w\- ]+/g, ' ').trim().slice(0, 80) || 'Research paper'}${draft ? ' (draft)' : ''}.${EXT[format]}`
       a.click()
       URL.revokeObjectURL(url)
-    } catch (e) { setError(errorMessage(e, 'The file could not be created.')) } finally { setBusy(false) }
+    } catch (e) {
+      setError(await readBlobError(e))
+    } finally { setBusy(false) }
   }
 
   if (!integrity) return <Panel><Loading /></Panel>
@@ -50,6 +67,12 @@ export function ExportStage({ paper }: { paper: Paper }) {
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" className={btn.primary} disabled={busy} onClick={() => void download('docx', !ready)}><Download size={16} aria-hidden /> Word{ready ? '' : ' (draft)'}</button>
           <button type="button" className={btn.secondary} disabled={busy} onClick={() => void download('pdf', !ready)}><Download size={16} aria-hidden /> PDF{ready ? '' : ' (draft)'}</button>
+          {ready ? (
+            <>
+              <button type="button" className={btn.secondary} disabled={busy} onClick={() => void download('docx', true)}><Download size={16} aria-hidden /> Word (draft)</button>
+              <button type="button" className={btn.secondary} disabled={busy} onClick={() => void download('pdf', true)}><Download size={16} aria-hidden /> PDF (draft)</button>
+            </>
+          ) : null}
         </div>
       </Panel>
       <Panel title="References for your reference manager" id="rp-refs" description="The cited sources, from their stored details only.">

@@ -1,4 +1,5 @@
 import type { SearchRunOutcome, SearchRunRow, SystematicReviewDetail } from '../types/systematicReview'
+import { MAX_TOTAL_RECORDS, effectiveSearchCaps } from './searchQuery'
 import { yearOf } from './systematicReviewEligibility'
 
 /**
@@ -18,13 +19,17 @@ export interface RunPlan {
   usingAllDatabases: boolean
   yearsLabel: string
   maxRecords: number
+  isBudgetSplit: boolean
+  effectivePerSearch: number
 }
 
 export function runPlan(detail: Pick<SystematicReviewDetail, 'searchStrings' | 'protocol'>): RunPlan {
   const searches = detail.searchStrings.filter(s => s.queryText.trim()).length
   const chosen = detail.protocol.databasesSearched
   const names = chosen.length ? chosen : [...ALL_DATABASES]
-  const databases = names.map(name => ({ name, cap: capFor(name) }))
+  const caps = effectiveSearchCaps(detail.searchStrings)
+  const perSearch = caps.isSplit ? caps.evenCap : (caps.perString.values().next().value ?? 150)
+  const databases = names.map(name => ({ name, cap: name === 'Semantic Scholar' ? Math.min(100, perSearch) : perSearch }))
   const from = yearOf(detail.protocol.dateRangeStart)
   const to = yearOf(detail.protocol.dateRangeEnd)
   const yearsLabel = from == null && to == null ? 'Any year' : from != null && to != null ? `${from} to ${to}` : from != null ? `${from} onward` : `Up to ${to}`
@@ -33,7 +38,9 @@ export function runPlan(detail: Pick<SystematicReviewDetail, 'searchStrings' | '
     databases,
     usingAllDatabases: chosen.length === 0,
     yearsLabel,
-    maxRecords: searches * databases.reduce((n, d) => n + d.cap, 0),
+    maxRecords: Math.min(MAX_TOTAL_RECORDS, caps.effectiveMax),
+    isBudgetSplit: caps.isSplit,
+    effectivePerSearch: perSearch,
   }
 }
 

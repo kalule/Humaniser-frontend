@@ -1,4 +1,24 @@
+export interface SlrExaminerCriterion {
+  key: string
+  name: string
+  awarded: number
+  maxMarks: number
+  evidence: string
+  deductions: string[]
+  corrections: string[]
+}
+
+export interface SlrExaminerAssessment {
+  totalAwarded: number
+  maxTotal: number
+  percentage: number
+  band: string
+  summary: string
+  criteria: SlrExaminerCriterion[]
+}
+
 export type SystematicReviewStatus = 'Draft' | 'InProgress' | 'Completed'
+export type SystematicReviewType = 'Systematic' | 'Scoping' | 'Rapid' | 'Integrative' | 'Qualitative'
 export type ReviewCreationPath = 'PrismaFirst' | 'DatabaseSearch' | 'UploadOwn'
 
 export interface SystematicReview {
@@ -48,6 +68,7 @@ export interface ReviewProtocol {
   dateRangeEnd:      string | null
   minCitations:      number
   abstractRequired:  boolean
+  language?:         string | null
   /** When the protocol was locked (manually, or by the first search). Absent/null = unlocked. */
   lockedAt?:         string | null
 }
@@ -70,6 +91,7 @@ export interface SystematicReviewDetail extends SystematicReview {
   // stepId -> ISO timestamp a reviewer last confirmed that step — informational, never gates "Next".
   checkpoints:              Record<string, string>
   riskOfBiasTool:           RiskOfBiasTool
+  reviewType?:              SystematicReviewType
   /** Why the appraisal tool is what it is, from the included studies' designs; null when they say nothing either way. */
   riskOfBiasToolNote?:      string | null
   /** The risk-of-bias counts for the tool the review uses (riskOfBiasSummary is the RoB 2 table only). */
@@ -124,6 +146,7 @@ export interface SearchStringItem {
   isValid:      boolean
   sortOrder:    number
   createdAt:    string
+  maxResults?:  number
 }
 
 /** Records a database reports for a search before fetching; count is null where it can't be counted (note says why). */
@@ -236,11 +259,13 @@ export interface DedupeRun {
   excludedWithoutAbstract:     number
   excludedByPublicationDate:   number
   excludedByCitationThreshold: number
+  excludedByLanguage?:         number
   readyForScreeningCount:      number
   filterDateRangeStart:        string | null
   filterDateRangeEnd:          string | null
   filterMinCitations:          number
   filterAbstractRequired:      boolean
+  filterLanguage?:             string | null
   runAt:                       string
   /** Of the abstract exclusions, records whose abstract could not be downloaded (fetching again can recover them). */
   abstractFetchFailed?:        number
@@ -587,7 +612,7 @@ export interface RiskOfBiasSummary {
   abstractOnly: number
 }
 
-export type RiskOfBiasTool = 'RobTwo' | 'RobinsI'
+export type RiskOfBiasTool = 'RobTwo' | 'RobinsI' | 'JbiCrossSectional' | 'CaspQualitative' | 'Mmat'
 
 // ── Risk of bias step, both tools through one set of shapes ──────────────────
 // Ratings are named by level ("Low", "SomeConcerns", "Serious", ...) and domains by key; which tool applies is the review's riskOfBiasTool.

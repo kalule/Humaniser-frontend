@@ -129,8 +129,12 @@ export const systematicReviewApi = {
     })
   },
 
-  updateSearchString: async (id: string, stringId: string, queryText: string, amendmentReason?: string | null): Promise<SearchStringItem> =>
-    unwrap(await client.put<Wrap<SearchStringItem>>(`/api/v1/systematicreview/${id}/search-strings/${stringId}`, { queryText, amendmentReason })),
+  updateSearchString: async (id: string, stringId: string, queryText: string, amendmentReason?: string | null, maxResults?: number): Promise<SearchStringItem> =>
+    unwrap(await client.put<Wrap<SearchStringItem>>(`/api/v1/systematicreview/${id}/search-strings/${stringId}`, {
+      queryText,
+      amendmentReason,
+      ...(maxResults !== undefined ? { maxResults } : {}),
+    })),
 
   /** Records OpenAlex and PubMed report for this search before fetching. No AI call. */
   previewSearchCount: async (id: string, stringId: string): Promise<import('../types/systematicReview').SearchCount[]> =>
@@ -613,4 +617,7 @@ export const systematicReviewApi = {
 
   getSnowballRuns: async (id: string): Promise<import('../types/systematicReview').SnowballRun[]> =>
     unwrap(await client.get<Wrap<import('../types/systematicReview').SnowballRun[]>>(`/api/v1/systematicreview/${id}/snowball/runs`)),
+
+  getExaminerAssessment: async (id: string): Promise<import('../types/systematicReview').SlrExaminerAssessment> =>
+    unwrap(await client.get<Wrap<import('../types/systematicReview').SlrExaminerAssessment>>(`/api/v1/systematicreview/${id}/examiner-assessment`)),
 }

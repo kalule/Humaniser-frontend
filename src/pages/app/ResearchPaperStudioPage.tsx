@@ -227,7 +227,9 @@ function Workspace({ id }: { id: string }) {
 
   const p = paper.value
   const reached = reachedStage(p.status)
-  const current = params.get('stage') ? stageIndex(params.get('stage')) : reached
+  const requested = params.get('stage') ? stageIndex(params.get('stage')) : reached
+  // Allow opening Export (index 6) from Integrity check (index 5) so users can export marked drafts.
+  const current = Math.min(requested, reached >= 5 ? 6 : reached)
   const go = (i: number, section?: string) => { setParams(section ? { stage: STAGES[i].id, section } : { stage: STAGES[i].id }); window.scrollTo?.(0, 0); document.getElementById('main-content')?.scrollTo?.(0, 0) }
   const onChanged = (next?: Paper) => (next ? setPaper({ state: 'ready', value: next }) : load())
   const steps = STAGES.map(s => ({ ...s, count: s.id === 'evidence' && p.sourceCount > 0 ? `${p.sourceCount} source${p.sourceCount === 1 ? '' : 's'}` : undefined }))
@@ -252,7 +254,7 @@ function Workspace({ id }: { id: string }) {
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
         <StudioStepRail steps={steps} current={current} reached={reached} onSelect={go} label="Research paper stages" />
-        <main className="min-w-0">
+        <div className="min-w-0">
           {stage === 'question' ? <QuestionStage paper={p} onChanged={onChanged} onNext={() => go(1)} /> : null}
           {stage === 'evidence' ? <EvidenceStage paper={p} onChanged={onChanged} onNext={() => go(2)} /> : null}
           {stage === 'screening' ? <ScreeningStage paper={p} onChanged={onChanged} onNext={() => go(3)} /> : null}
@@ -260,7 +262,7 @@ function Workspace({ id }: { id: string }) {
           {stage === 'writing' ? <WritingStage paper={p} onChanged={onChanged} onNext={() => go(5)} focusSection={params.get('section')} /> : null}
           {stage === 'check' ? <CheckStage paper={p} onChanged={onChanged} onOpenSection={code => go(4, code)} onNext={() => go(6)} /> : null}
           {stage === 'export' ? <ExportStage paper={p} /> : null}
-        </main>
+        </div>
       </div>
     </Frame>
   )

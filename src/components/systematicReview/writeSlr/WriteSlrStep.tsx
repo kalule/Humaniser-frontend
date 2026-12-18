@@ -10,7 +10,7 @@ import { downloadBlob } from '../../../lib/utils'
 import { MANUSCRIPT_CREDITS, generateCostLine, progressLabel, regenerateAllWarning, sectionsInOrder } from '../../../lib/writeSlrAids'
 import type { StepId } from '../../../lib/systematicReviewSteps'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
-import type { Manuscript, ManuscriptChecks, ManuscriptSection, SystematicReviewDetail } from '../../../types/systematicReview'
+import type { Manuscript, ManuscriptChecks, ManuscriptSection, SlrExaminerAssessment, SystematicReviewDetail } from '../../../types/systematicReview'
 import type { ApiError } from '../../../types'
 import ConfirmActionModal from '../../app/ConfirmActionModal'
 import PrismaFlowDiagram from '../../app/PrismaFlowDiagram'
@@ -18,6 +18,7 @@ import { prismaPngBase64 } from '../../prisma/prismaExport'
 import { Notice } from '../../literatureReview/ui'
 import { btn } from '../../literatureReview/styles'
 import { ChecksPanel } from './ChecksPanel'
+import { ExaminerAssessmentCard } from './ExaminerAssessmentCard'
 import { SectionCard } from './SectionCard'
 import { useManuscriptRun } from './useManuscriptRun'
 
@@ -46,6 +47,7 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
 
   const [manuscript, setManuscript] = useState<Manuscript | null>(detail.manuscript ?? null)
   const [checks, setChecks] = useState<ManuscriptChecks | null>(null)
+  const [examiner, setExaminer] = useState<SlrExaminerAssessment | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [blockers, setBlockers] = useState<{ type: string; detail: string }[] | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
@@ -60,6 +62,7 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
     let live = true
     systematicReviewApi.getManuscript(reviewId).then(m => { if (live) setManuscript(m) }).catch(() => {})
     systematicReviewApi.getManuscriptChecks(reviewId).then(c => { if (live) setChecks(c) }).catch(() => {})
+    systematicReviewApi.getExaminerAssessment?.(reviewId)?.then(a => { if (live) setExaminer(a) }).catch(() => {})
     return () => { live = false }
   }, [reviewId, refreshKey])
 
@@ -198,6 +201,8 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
               </div>
             )}
           </section>
+
+          <ExaminerAssessmentCard assessment={examiner} />
 
           {!hasManuscript && !run.running && (
             <div className="rounded-xl border border-dashed border-slate-300 px-6 py-10 text-center">

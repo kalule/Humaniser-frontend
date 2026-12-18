@@ -234,6 +234,8 @@ function GroupRow({ group: g, busy, onFix, onDismiss, onOpen, issues }: {
       <div className="flex flex-wrap items-center gap-1.5">
         <Chip className={SEVERITY_STYLE[g.severity]}>{SEVERITY_LABEL[g.severity]}</Chip>
         <Chip className="border-slate-300 text-slate-800">{g.category}</Chip>
+        {g.code ? <Chip className="border-slate-200 font-mono text-[11px] text-slate-700">{g.code}</Chip> : null}
+        {members.some(m => m.repairAttempts >= 2) ? <Chip className="border-amber-300 bg-amber-50 text-amber-950">Repair limit reached (2/2)</Chip> : null}
         {g.status === 'Stale' ? <Chip className="border-slate-300 text-slate-700">Changed: check again to confirm</Chip> : null}
         {g.verification === 'Inconclusive' ? <Chip className="border-slate-300 text-slate-700">Could not be confirmed</Chip> : null}
       </div>

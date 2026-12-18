@@ -396,11 +396,23 @@ export function surnames(authors: string | null | undefined): string[] {
   return out
 }
 
-export function shortCite(source: { authors: string; year: number | null } | undefined, narrative = false): string {
+const PLACEHOLDER_AUTHORS = new Set(['unknown', 'anonymous', 'n/a', 'na', 'none', 'null', 'author', 'authors'])
+
+function shortTitleFallback(title?: string | null, journal?: string | null): string {
+  const cleanTitle = (title ?? '').trim()
+  if (cleanTitle) {
+    const words = cleanTitle.split(/\s+/).map(w => w.replace(/^["'“”]+|["'“”:;,.]+$/g, '')).filter(Boolean).slice(0, 3)
+    if (words.length > 0) return `“${words.join(' ')}”`
+  }
+  const cleanJournal = (journal ?? '').trim()
+  return cleanJournal || 'Untitled source'
+}
+
+export function shortCite(source: { authors: string; year: number | null; title?: string | null; journal?: string | null } | undefined, narrative = false): string {
   if (!source) return 'source not in this review'
-  const people = surnames(source.authors)
+  const people = surnames(source.authors).filter(p => !PLACEHOLDER_AUTHORS.has(p.trim().toLowerCase()))
   const year = source.year ?? 'n.d.'
-  const who = people.length === 0 ? 'Unknown' : people.length === 1 ? people[0] : people.length === 2 ? `${people[0]} and ${people[1]}` : `${people[0]} et al.`
+  const who = people.length === 0 ? shortTitleFallback(source.title, source.journal) : people.length === 1 ? people[0] : people.length === 2 ? `${people[0]} and ${people[1]}` : `${people[0]} et al.`
   return narrative ? `${who} (${year})` : `${who}, ${year}`
 }
 

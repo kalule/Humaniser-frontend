@@ -51,6 +51,7 @@ export function SourcesFiltersPanel({ reviewId, protocol, question, readOnly, am
       dateRangeEnd: protocol.dateRangeEnd,
       minCitations: protocol.minCitations,
       abstractRequired: protocol.abstractRequired,
+      language: protocol.language ?? null,
       amendmentReason,
       ...patch,
     })).catch(() => {})
@@ -147,6 +148,23 @@ export function SourcesFiltersPanel({ reviewId, protocol, question, readOnly, am
           ? <p id={`${id}-year-err`} role="alert" className="mt-1 text-[13px] text-red-800">{yearError}</p>
           : <p className="mt-1 text-[12px] text-slate-600">Records outside these years are removed before screening and counted in PRISMA. Leave blank for any year.</p>}
       </fieldset>
+
+      <div className="mt-5">
+        <label htmlFor={`${id}-lang`} className="mb-1 block text-[12px] font-semibold uppercase tracking-wide text-slate-700">Language</label>
+        <select
+          id={`${id}-lang`}
+          value={protocol.language ?? ''}
+          disabled={readOnly}
+          onChange={e => void save({ language: e.target.value || null })}
+          className={cn(inputClass, 'w-56')}
+        >
+          <option value="en">English only (keep unknown)</option>
+          <option value="">All languages</option>
+        </select>
+        <p className="mt-1 text-[12px] text-slate-600">
+          Records with an unknown language (such as some Semantic Scholar results) are kept and flagged rather than dropped.
+        </p>
+      </div>
 
       <div className="mt-5">
         <label className="flex items-start gap-2 text-[14px] text-slate-900">

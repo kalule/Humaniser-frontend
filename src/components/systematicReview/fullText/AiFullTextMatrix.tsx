@@ -337,7 +337,7 @@ export function AiFullTextMatrix({ reviewId, detail, onSaved }: AiFullTextMatrix
 
       <p className="text-[12px] text-slate-700 mb-1">Uses {CREDIT_COSTS.systematicReviewFullTextScreening} credits per run. Suggestions only; your decisions are never overwritten.</p>
       <p className="text-[12px] text-slate-700 mb-2">
-        {resolvedCount} resolved · {summary?.included ?? 0} included · {summary?.excluded ?? 0} excluded · {summary?.needsPdf ?? 0} need PDF decision
+        {resolvedCount} resolved · {summary?.included ?? 0} included · {summary?.excluded ?? 0} excluded · {summary?.needsManualReview ?? 0} need your review · {summary?.needsPdf ?? 0} need PDF decision
       </p>
       <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-6">
         <div className="h-full bg-violet-500 transition-all" style={{ width: `${progressPct}%` }} />

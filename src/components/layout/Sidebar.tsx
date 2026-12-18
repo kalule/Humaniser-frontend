@@ -240,8 +240,8 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
               onClick={() => setCollapsed(!collapsed)}
               aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'}
               className={cn(
-                'hidden md:flex absolute top-1/2 -translate-y-1/2 rounded-full p-1 shadow-md z-10 transition-colors',
-                compact ? 'left-1/2 -translate-x-1/2' : '-right-3',
+                'hidden md:flex absolute top-1/2 -translate-y-1/2 rounded-full p-1 shadow-md z-30 transition-colors',
+                compact ? 'left-1/2 -translate-x-1/2' : 'right-2',
               )}
               style={{
                 background: 'var(--surface-card)',

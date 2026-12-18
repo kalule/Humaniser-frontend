@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BadgeCheck, Search } from 'lucide-react'
+import { BadgeCheck, FileDown, Search } from 'lucide-react'
 import { researchPaperApi } from '../../api/researchPaper'
 import { researchApi } from '../../api/research'
 import { useRunPoll } from '../../hooks/useRunPoll'
@@ -44,6 +44,8 @@ export function EvidenceStage({ paper, onChanged, onNext }: { paper: Paper; onCh
 
   const fetchVerify = useCallback(() => researchPaperApi.latestRun(paper.id, 'VerifySources'), [paper.id])
   const verify = useRunPoll(fetchVerify, load)
+  const fetchFullTextRun = useCallback(() => researchPaperApi.latestRun(paper.id, 'FetchFullTexts'), [paper.id])
+  const fullTextFetch = useRunPoll(fetchFullTextRun, load)
   const fetchRank = useCallback(() => researchPaperApi.latestRun(paper.id, 'RankCandidates'), [paper.id])
   const rank = useRunPoll(fetchRank, load)
 
@@ -99,7 +101,11 @@ export function EvidenceStage({ paper, onChanged, onNext }: { paper: Paper; onCh
 
       {sources && sources.length > 0 ? (
         <Panel title="Included sources" id="rp-sources" description="What each source can support depends on whether its full text was read."
-          actions={<button type="button" disabled={busy || isRunActive(verify.run)} onClick={() => void act(async () => { verify.setRun(await researchPaperApi.verifySources(paper.id)) }, 'The check could not be started.')} className={btn.secondary}><BadgeCheck size={16} aria-hidden /> Check DOIs</button>}>
+          actions={<div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy || isRunActive(fullTextFetch.run)} onClick={() => void act(async () => { fullTextFetch.setRun(await researchPaperApi.fetchFullTexts(paper.id)) }, 'Full-text fetch could not be started.')} className={btn.secondary}><FileDown size={16} aria-hidden /> Fetch full texts</button>
+            <button type="button" disabled={busy || isRunActive(verify.run)} onClick={() => void act(async () => { verify.setRun(await researchPaperApi.verifySources(paper.id)) }, 'The check could not be started.')} className={btn.secondary}><BadgeCheck size={16} aria-hidden /> Check DOIs</button>
+          </div>}>
+          <RunBanner run={fullTextFetch.run} label="Full-text PDF fetch" />
           <RunBanner run={verify.run} label="DOI check" />
           <ul className="mt-2 divide-y divide-slate-100">
             {sources.map(s => (

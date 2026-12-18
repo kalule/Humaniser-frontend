@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Gauge } from 'lucide-react'
-import { getQualityReport, type ProposalQualityReport, type UnsupportedClaim } from '../../api/qualityReport'
+import { Award, Gauge, Wrench } from 'lucide-react'
+import {
+  getQualityReport,
+  getUniversityAssessment,
+  runTargetedProposalRepair,
+  type ProposalQualityReport,
+  type TargetedProposalRepairResult,
+  type UniversityProposalAssessment,
+  type UnsupportedClaim,
+} from '../../api/qualityReport'
 import { researchApi } from '../../api/research'
 import { useResearchStore } from '../../store/researchStore'
 import { issueLabel } from './FixIssuesPanel'
@@ -12,11 +20,31 @@ import { issueLabel } from './FixIssuesPanel'
 /** `compact`: one column and no outer margin, for the Document view's narrow Agent panel. */
 export function QualityReportCard({ projectId, refreshKey, compact = false }: { projectId: string; refreshKey?: unknown; compact?: boolean }) {
   const [report, setReport] = useState<ProposalQualityReport | null>(null)
+  const [uniAssessment, setUniAssessment] = useState<UniversityProposalAssessment | null>(null)
+  const [repairResult, setRepairResult] = useState<TargetedProposalRepairResult | null>(null)
+  const [repairing, setRepairing] = useState(false)
+  const [uniOpen, setUniOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
   const [tick, setTick] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [claimError, setClaimError] = useState<string | null>(null)
+
+  const runTargetedRepair = async () => {
+    setRepairing(true)
+    setClaimError(null)
+    try {
+      const res = await runTargetedProposalRepair(projectId, undefined, true)
+      setRepairResult(res)
+      setUniAssessment(res.afterAssessment)
+      void useResearchStore.getState().loadSections(projectId).catch(() => {})
+      setTick(t => t + 1)
+    } catch {
+      setClaimError('Targeted repair could not be completed right now.')
+    } finally {
+      setRepairing(false)
+    }
+  }
 
   // Remove the claim (always possible, no model call) or dismiss it (only after a full-text check), then re-score.
   const clear = async (c: UnsupportedClaim, how: 'remove' | 'dismiss') => {
@@ -39,6 +67,7 @@ export function QualityReportCard({ projectId, refreshKey, compact = false }: { 
     let live = true
     setFailed(false)
     getQualityReport(projectId).then(r => { if (live) setReport(r) }).catch(() => { if (live) setFailed(true) })
+    getUniversityAssessment(projectId).then(u => { if (live) setUniAssessment(u) }).catch(() => {})
     return () => { live = false }
   }, [projectId, refreshKey, tick])
 
@@ -120,6 +149,67 @@ export function QualityReportCard({ projectId, refreshKey, compact = false }: { 
             </li>
           ))}
         </ul>
+      )}
+      {uniAssessment && (
+        <div className="mt-4 pt-3 border-t border-slate-200" data-testid="university-assessment">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Award size={16} className="text-indigo-600 shrink-0" aria-hidden="true" />
+              <span className="text-[13px] font-semibold text-slate-800">University Rubric</span>
+              <span className="text-[16px] font-bold text-slate-900 tabular-nums">{uniAssessment.finalScore} / {uniAssessment.maxScore}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${uniAssessment.meetsTarget80 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+                {uniAssessment.band}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={repairing}
+                onClick={() => void runTargetedRepair()}
+                className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11.5px] font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                <Wrench size={12} aria-hidden="true" />
+                {repairing ? 'Repairing…' : 'Targeted repair & re-score'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setUniOpen(v => !v)}
+                aria-expanded={uniOpen}
+                className="text-[11.5px] font-medium text-slate-700 underline underline-offset-2"
+              >
+                {uniOpen ? 'Hide 10 criteria' : 'Show 10 criteria'}
+              </button>
+            </div>
+          </div>
+          {repairResult && (
+            <p className="m-0 mt-1.5 text-[11.5px] text-emerald-700">
+              Targeted repair applied ({repairResult.repairedCount} fix{repairResult.repairedCount === 1 ? '' : 'es'}, approved design preserved):{' '}
+              <strong>{repairResult.beforeScore}</strong> → <strong>{repairResult.afterScore}</strong> ({repairResult.scoreDelta >= 0 ? `+${repairResult.scoreDelta}` : repairResult.scoreDelta}).
+            </p>
+          )}
+          {uniOpen && (
+            <ul className={`mt-2.5 grid grid-cols-1 ${compact ? '' : 'sm:grid-cols-2 '}gap-x-6 gap-y-2 list-none p-0 m-0`}>
+              {uniAssessment.criteria.map(c => (
+                <li key={c.id} className="text-[11.5px] text-slate-700">
+                  <div className="flex justify-between font-medium">
+                    <span>{c.name}</span>
+                    <span className="tabular-nums">{c.score} / {c.maxScore}</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden my-1" aria-hidden="true">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.round((c.score / c.maxScore) * 100)}%`,
+                        background: c.score / c.maxScore >= 0.8 ? '#059669' : c.score / c.maxScore >= 0.6 ? '#d97706' : '#dc2626',
+                      }}
+                    />
+                  </div>
+                  <p className="m-0 text-[11px] text-slate-500">{c.evidence}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </section>
   )

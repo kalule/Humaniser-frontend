@@ -174,6 +174,8 @@ export interface ScreeningQueue {
   requiredReviewers: number
   /** The review's research question; its words are never marked as Exclude terms. Absent from older servers. */
   researchQuestion?: string | null
+  nextCursor?: string | null
+  hasMore?: boolean
 }
 
 export interface RecordDecisionPayload {
