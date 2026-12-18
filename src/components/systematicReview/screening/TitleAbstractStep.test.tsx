@@ -17,6 +17,8 @@ const sr = vi.hoisted(() => ({
   getScreeningAgreementSummary: vi.fn(),
 }))
 vi.mock('../../../api/systematicReview', () => ({ systematicReviewApi: sr }))
+const rq = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('../../../api/reviewQuality', () => ({ reviewQualityApi: rq }))
 
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import LedgerScreeningPanel from '../../app/screening/LedgerScreeningPanel'
@@ -65,6 +67,7 @@ beforeEach(() => {
   sr.getScreeningRecords.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 50, summary: { total: 120, pending: 2000, included: 0, excluded: 0, needsManualReview: 0, manual: 0 } })
   sr.getScreeningRunStatus.mockResolvedValue({ isRunning: false, done: 0, total: 0 })
   sr.getScreeningAgreementSummary.mockResolvedValue(null)
+  rq.get.mockResolvedValue({ agreement: [] })
 })
 afterEach(() => { cleanup(); toast.remove() })
 
@@ -190,6 +193,22 @@ describe('AI suggestions and their cost', () => {
     expect(await screen.findByText(/AI verdicts become suggestions only/)).toBeTruthy()
     expect(ledger.updateSettings).not.toHaveBeenCalled()
     expect(run).toBeTruthy()
+  })
+
+  it('shows the two-screener kappa in the consistency check instead of an empty 0%', async () => {
+    ledger.getSettings.mockResolvedValue(settings('AiAssisted'))
+    sr.getScreeningAgreementSummary.mockResolvedValue({ compared: 0, agreements: 0, disagreements: 0, percentAgreement: 0, disagreementList: [] })
+    rq.get.mockResolvedValue({ agreement: [{ stage: 'TitleAbstract', records: 1431, kappa: 0.31515, kappaLabel: 'fair', percentAgreement: 71.488,
+      adjudicated: 539, changedByAdjudication: 501, passAModel: 'deepseek/deepseek-v4.1-flash', passBModel: 'google/gemini-3.1-flash-lite', adjudicatorModel: 'deepseek/deepseek-v4-pro' }] })
+    setup(detail())
+    expect(await screen.findByText('κ 0.32 (fair) · 71.5% agreement')).toBeTruthy()
+    expect(screen.queryByText(/0% consistent/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /AI consistency check/ }))
+    const group = await screen.findByRole('group', { name: 'Two-screener agreement' })
+    expect(group.textContent).toMatch(/Cohen's κ 0\.32 \(fair\),\s+71\.5% agreement on 1,431 records/)
+    expect(group.textContent).toMatch(/539 disagreements went to an adjudicator, which changed the first screener's decision on 501/)
+    await waitFor(() => expect(sr.getScreeningAgreementSummary).toHaveBeenCalled())
+    expect(screen.queryByText(/No comparable pairs yet/)).toBeNull()
   })
 
   it('lists only the databases that returned records in the source filter', async () => {

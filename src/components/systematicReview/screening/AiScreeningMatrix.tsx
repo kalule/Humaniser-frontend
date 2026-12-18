@@ -9,6 +9,8 @@ import { useAuthStore } from '../../../store/authStore'
 import { btn } from '../../literatureReview/styles'
 import { AI_BATCH_CHOICES, AI_BATCH_LEDGER, AI_MIN_CREDITS, AI_PAPERS_PER_CREDIT, aiScreeningEstimate } from '../../../lib/screeningAids'
 import { systematicReviewApi } from '../../../api/systematicReview'
+import { reviewQualityApi } from '../../../api/reviewQuality'
+import type { StageAgreement } from '../../../types/reviewQuality'
 import type { AiRunEstimate } from '../../../types/systematicReview'
 import { CREDIT_COSTS } from '../../../config/creditCosts'
 import { ScreeningVerdictBadge } from '../../../components/app/ScreeningVerdictBadge'
@@ -53,6 +55,16 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
   const [isRunningJob, setIsRunningJob] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
   const [showDisagreements, setShowDisagreements] = useState(false)
+  // The dual-screening result (two independent screeners plus an adjudicator, run with screening). Shown here so the step does not
+  // read "0% consistent" while the real agreement exists. Missing for reviews screened before dual screening, or when the call fails.
+  const [dual, setDual] = useState<StageAgreement | null>(null)
+  useEffect(() => {
+    let live = true
+    reviewQualityApi.get(reviewId)
+      .then(q => { if (live) setDual(q.agreement.find(a => a.stage === 'TitleAbstract' && a.records > 0) ?? null) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [reviewId])
 
   const loadSummary = async () => {
     setLoadingSummary(true)
@@ -117,7 +129,11 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
           <span className="text-[13px] font-bold text-slate-800">AI consistency check</span>
           <span className="text-[12px] text-slate-600 ml-2">Compares two independent AI passes. This is not human inter-rater agreement.</span>
         </div>
-        {summary && (
+        {dual ? (
+          <span className="text-[12px] font-semibold text-slate-700 shrink-0 mr-1">
+            {dual.kappa === null ? 'κ n/a' : `κ ${dual.kappa.toFixed(2)} (${dual.kappaLabel})`} · {dual.percentAgreement.toFixed(1)}% agreement
+          </span>
+        ) : summary && summary.compared > 0 && (
           <span className="text-[12px] font-semibold text-slate-700 shrink-0 mr-1">
             {summary.percentAgreement}% consistent
           </span>
@@ -127,6 +143,19 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
 
       {expanded && (
         <div className="px-4 pb-4 pt-1 border-t border-slate-100">
+          {dual && (
+            <div role="group" aria-label="Two-screener agreement" className="mt-3 rounded-lg border border-violet-200 bg-violet-50/50 px-3 py-2.5">
+              <p className="text-[13px] font-semibold text-slate-900">
+                Two independent AI screeners: {dual.kappa === null ? "Cohen's κ not defined" : `Cohen's κ ${dual.kappa.toFixed(2)} (${dual.kappaLabel})`},
+                {' '}{dual.percentAgreement.toFixed(1)}% agreement on {dual.records.toLocaleString('en-US')} records
+              </p>
+              <p className="mt-0.5 text-[12px] text-slate-700">
+                {dual.adjudicated.toLocaleString('en-US')} disagreements went to an adjudicator, which changed the first screener's decision on {dual.changedByAdjudication.toLocaleString('en-US')}.
+                {(dual.passAModel || dual.passBModel) && <> Screeners: {dual.passAModel ?? '?'} and {dual.passBModel ?? '?'}{dual.adjudicatorModel ? `; adjudicator: ${dual.adjudicatorModel}` : ''}.</>}
+                {' '}Both are AI models, so this is not human inter-rater agreement.
+              </p>
+            </div>
+          )}
           <p className="text-[12px] text-slate-700 mb-3 mt-3 leading-relaxed">
             Re-screens a fixed random sample of the screened papers (all of them up to 50, otherwise 10%, at most
             200) with a fresh, independent AI reviewer that has not seen the first pass's verdicts, then compares
@@ -198,7 +227,7 @@ function AgreementCheckPanel({ reviewId }: { reviewId: string }) {
             </>
           )}
 
-          {summary && summary.compared === 0 && (
+          {summary && summary.compared === 0 && !dual && (
             <p className="text-[12px] text-slate-600">
               No comparable pairs yet — run the consistency check after Title &amp; Abstract screening has resolved some papers.
             </p>
