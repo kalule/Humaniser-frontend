@@ -98,7 +98,7 @@ describe('reviewer-led screening', () => {
     const group = await screen.findByRole('group', { name: 'Which records to show' })
     expect(within(group).getByRole('button', { name: 'Included (3)' })).toBeTruthy()
     fireEvent.click(within(group).getByRole('button', { name: 'Excluded (7)' }))
-    await waitFor(() => expect(ledger.getQueue).toHaveBeenCalledWith('r1', 'TitleAbstract', 'excluded', 10))
+    await waitFor(() => expect(ledger.getQueue).toHaveBeenCalledWith('r1', 'TitleAbstract', 'excluded', 25, 0, undefined))
     expect(await screen.findByRole('heading', { name: 'An excluded record' })).toBeTruthy()
     expect(within(group).getByRole('button', { name: 'Excluded (7)' }).getAttribute('aria-pressed')).toBe('true')
   })

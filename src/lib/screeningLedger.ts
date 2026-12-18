@@ -59,8 +59,10 @@ export const DECISION_LABELS: Record<ScreeningLabelDecision, string> = {
 export function rankingSummary(r: RankingStatus): { text: string; tone: 'green' | 'amber' | 'slate' | 'red' } {
   // The worker being down is said plainly, whatever the last run's state (#118.4): an old order otherwise looks current.
   if (r.serviceAvailable === false && r.state !== 'not_trainable') {
-    const order = r.state === 'fresh' || r.state === 'stale' ? 'the last prioritised order' : 'a fixed random order'
-    return { text: `Prioritising service is offline; showing ${order}`, tone: 'red' }
+    // Without a trained order the queue falls back to the local keyword ranker, not a random order.
+    return r.state === 'fresh' || r.state === 'stale'
+      ? { text: 'Prioritising service is offline; showing the last prioritised order', tone: 'red' }
+      : { text: 'Using keyword ranking (prioritising service offline)', tone: 'red' }
   }
   switch (r.state) {
     case 'fresh': return { text: `Prioritised order is up to date (trained on ${r.trainedOnLabels ?? r.relevantLabels + r.irrelevantLabels} decisions)`, tone: 'green' }

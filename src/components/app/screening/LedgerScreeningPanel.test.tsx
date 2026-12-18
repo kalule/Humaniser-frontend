@@ -107,7 +107,7 @@ describe('LedgerScreeningPanel Step 5 UX', () => {
 
     render(<LedgerScreeningPanel reviewId="r1" stage="TitleAbstract" />)
 
-    expect(await screen.findByText('Using keyword ranking')).toBeTruthy()
+    expect(await screen.findByText(/^Using keyword ranking/)).toBeTruthy()
     expect(screen.queryByText(/Prioritising unavailable/)).toBeNull()
     expect(api.getQueue).toHaveBeenCalledWith('r1', 'TitleAbstract', 'next', 25, 0, undefined)
 
