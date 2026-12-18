@@ -32,3 +32,51 @@ const unwrap = <T>(res: { data: Wrap<T> | T }): T => ((res.data as Wrap<T>)?.dat
 
 export const getQualityReport = async (projectId: string): Promise<ProposalQualityReport> =>
   unwrap(await client.get<Wrap<ProposalQualityReport>>(`/api/v1/research/projects/${projectId}/proposal-quality-report`))
+
+export interface UniversityCriterionScore {
+  id: string
+  name: string
+  score: number
+  maxScore: number
+  evidence: string
+  weaknesses: string[]
+  targetedCorrections: string[]
+}
+
+export interface UniversityProposalAssessment {
+  rubricVersion: string
+  assessmentMode: string
+  assessorModel?: string | null
+  rawScore: number
+  finalScore: number
+  maxScore: number
+  band: string
+  meetsTarget80: boolean
+  criticalFailures: CriticalFailure[]
+  capReason?: string | null
+  criteria: UniversityCriterionScore[]
+}
+
+export interface TargetedProposalRepairResult {
+  beforeScore: number
+  afterScore: number
+  scoreDelta: number
+  repairedCount: number
+  designPreserved: boolean
+  repairedSections: string[]
+  remainingWeaknesses: string[]
+  afterAssessment: UniversityProposalAssessment
+}
+
+export const getUniversityAssessment = async (projectId: string): Promise<UniversityProposalAssessment> =>
+  unwrap(await client.get<Wrap<UniversityProposalAssessment>>(`/api/v1/research/projects/${projectId}/university-assessment`))
+
+export const runTargetedProposalRepair = async (
+  projectId: string,
+  sectionCodes?: string[],
+  preserveApprovedDesign = true
+): Promise<TargetedProposalRepairResult> =>
+  unwrap(await client.post<Wrap<TargetedProposalRepairResult>>(
+    `/api/v1/research/projects/${projectId}/targeted-repair`,
+    { sectionCodes, preserveApprovedDesign }
+  ))
