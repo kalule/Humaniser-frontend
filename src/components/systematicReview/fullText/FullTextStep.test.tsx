@@ -158,6 +158,18 @@ describe('the Full texts card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Assess on the abstract only' }))
     await waitFor(() => expect(sr.useAbstractFallbackForAll).toHaveBeenCalledWith('r1'))
   })
+
+  it('in an AI-assisted review counts the records needing a PDF from the AI summary and offers the free-copy lookup', async () => {
+    ledger.getSettings.mockResolvedValue(settings('AiAssisted'))
+    ledger.getCounts.mockResolvedValue(counts({ fullTextSought: 0, fullTextAwaitingAssessment: 0 }))
+    sr.getFullTextScreeningRecords.mockResolvedValue({ items: [], total: 57, page: 1, pageSize: 1, summary: { total: 57, included: 0, excluded: 0, needsManualReview: 0, needsPdf: 37, abstractOnly: 0, pending: 20 } })
+    setup()
+    const card = await screen.findByRole('region', { name: 'Full texts' })
+    expect(await within(card).findByText(/20 reports ready to assess · 37 still need a full text/)).toBeTruthy()
+    expect(within(card).getByRole('button', { name: /Find free copies/ })).toBeTruthy()
+    expect(within(card).getByRole('button', { name: 'Assess all 37 on the abstract only' })).toBeTruthy()
+    expect(within(card).queryByText(/Every report in this stage has a full text/)).toBeNull()
+  })
 })
 
 describe('included studies', () => {

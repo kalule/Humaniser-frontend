@@ -3,6 +3,7 @@ import { AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import type { LedgerCounts } from '../../../types/screeningLedger'
+import type { FullTextScreeningSummary } from '../../../types/systematicReview'
 import ConfirmActionModal from '../../app/ConfirmActionModal'
 import OpenAccessFinder from '../../app/OpenAccessFinder'
 
@@ -12,19 +13,25 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * Where the full texts stand: how many reports are ready to assess, how many still need one, and how many could not be obtained. The
  * two bulk tools sit here: look for free copies, or assess everything still missing on its abstract only (with a confirmation that says
  * it is reported that way).
+ *
+ * In an AI-assisted review there are no ledger decisions, so the numbers come from the AI full-text summary (`aiSummary`): the records
+ * still needing a PDF, and the rest that can be assessed.
  */
-export function FullTextsCard({ reviewId, counts, onChanged }: { reviewId: string; counts: LedgerCounts | null; onChanged: () => void }) {
+export function FullTextsCard({ reviewId, counts, aiSummary = null, onChanged }: {
+  reviewId: string; counts: LedgerCounts | null; aiSummary?: FullTextScreeningSummary | null; onChanged: () => void
+}) {
   const applyAbstractToAll = useSystematicReviewStore(s => s.useAbstractFallbackForAll)
   const [confirm, setConfirm] = useState(false)
-  if (!counts) return null
-  const sought = counts.fullTextSought
+  if (!counts && !aiSummary) return null
+  const sought = aiSummary ? aiSummary.needsPdf : counts!.fullTextSought
+  const ready = aiSummary ? Math.max(0, aiSummary.total - aiSummary.needsPdf) : counts!.fullTextAwaitingAssessment
 
   return (
     <section aria-labelledby="sr-ft-texts" className="rounded-xl border border-slate-200 bg-white p-4">
       <h3 id="sr-ft-texts" className="text-[15px] font-semibold text-slate-900">Full texts</h3>
       <p className="mt-1 text-[14px] text-slate-900">
-        {plural(counts.fullTextAwaitingAssessment, 'report')} ready to assess · {sought} still {sought === 1 ? 'needs' : 'need'} a full text
-        · {counts.fullTextUnavailable} not obtained
+        {plural(ready, 'report')} ready to assess · {sought} still {sought === 1 ? 'needs' : 'need'} a full text
+        {!aiSummary && counts && <> · {counts.fullTextUnavailable} not obtained</>}
       </p>
       {sought > 0 ? (
         <div className="mt-2 flex flex-wrap items-center gap-3">

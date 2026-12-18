@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { SystematicReviewDetail } from '../../../types/systematicReview'
-import type { LedgerCounts } from '../../../types/screeningLedger'
+import type { FullTextScreeningSummary, SystematicReviewDetail } from '../../../types/systematicReview'
+import type { LedgerCounts, ScreeningMode } from '../../../types/screeningLedger'
+import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { screeningLedgerApi } from '../../../api/screeningLedger'
 import { exclusionReasonRows } from '../../../lib/fullTextAids'
 import LedgerScreeningSection from '../../app/screening/LedgerScreeningSection'
@@ -22,9 +23,18 @@ export function FullTextStep({ detail }: { detail: SystematicReviewDetail }) {
   const reviewId = detail.id
   const [counts, setCounts] = useState<LedgerCounts | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [mode, setMode] = useState<ScreeningMode | null>(null)
+  const [aiSummary, setAiSummary] = useState<FullTextScreeningSummary | null>(null)
+  const getFullTextRecords = useSystematicReviewStore(s => s.getFullTextScreeningRecords)
 
   const loadCounts = useCallback(() => { screeningLedgerApi.getCounts(reviewId).then(setCounts).catch(() => {}) }, [reviewId])
   useEffect(() => { loadCounts() }, [loadCounts, refreshKey])
+  useEffect(() => { screeningLedgerApi.getSettings(reviewId).then(s => setMode(s.mode)).catch(() => setMode(null)) }, [reviewId, refreshKey])
+  // AI-assisted reviews have no ledger decisions, so the ledger counts read 0. Their full-text numbers come from the AI summary instead.
+  useEffect(() => {
+    if (mode !== 'AiAssisted') { setAiSummary(null); return }
+    getFullTextRecords(reviewId, { page: 1, pageSize: 1 }).then(r => setAiSummary(r.summary)).catch(() => setAiSummary(null))
+  }, [mode, reviewId, refreshKey, getFullTextRecords])
   const changed = useCallback(() => { tracker.markSaved(); setRefreshKey(k => k + 1) }, [tracker])
 
   const slot = useMemo<FullTextSlot>(() => ({
@@ -50,7 +60,7 @@ export function FullTextStep({ detail }: { detail: SystematicReviewDetail }) {
         </div>
       ) : (
         <>
-          <FullTextsCard reviewId={reviewId} counts={counts} onChanged={changed} />
+          <FullTextsCard reviewId={reviewId} counts={counts} aiSummary={aiSummary} onChanged={changed} />
           <LedgerScreeningSection reviewId={reviewId} stage="FullText" onChanged={changed} fullText={slot}>
             {() => <AiFullTextMatrix reviewId={reviewId} detail={detail} onSaved={changed} />}
           </LedgerScreeningSection>
