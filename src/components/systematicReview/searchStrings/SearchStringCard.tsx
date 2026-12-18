@@ -5,8 +5,7 @@ import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import { systematicReviewApi } from '../../../api/systematicReview'
 import type { EligibilityCriterion, SearchCount, SearchStringItem } from '../../../types/systematicReview'
 import {
-  MAX_RECORDS_PER_SEARCH, MAX_TOTAL_RECORDS, MIN_RECORDS_PER_SEARCH, RECORDS_PER_SEARCH,
-  buildQuery, clampPerSearchCap, databaseNote, labelGroups, parseQuery, searchStatus, validateQuery, type ConceptGroup,
+  buildQuery, databaseNote, labelGroups, parseQuery, searchStatus, validateQuery, type ConceptGroup,
 } from '../../../lib/searchQuery'
 import { btn, inputClass } from '../../literatureReview/styles'
 import { useSaveTracker } from '../saveTracker'
@@ -19,7 +18,7 @@ type Mode = 'concepts' | 'text'
  * whenever the text has that shape) or as raw text, with inline checks, how each chosen database reads it, and a free result
  * count where the database can give one.
  */
-export function SearchStringCard({ reviewId, item, index, criteria, sources, readOnly, amendmentReason, defaultExpanded, effectiveCap, isBudgetSplit, onDelete }: {
+export function SearchStringCard({ reviewId, item, index, criteria, sources, readOnly, amendmentReason, defaultExpanded, onDelete }: {
   reviewId: string
   item: SearchStringItem
   index: number
@@ -28,8 +27,6 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
   readOnly: boolean
   amendmentReason: string | null
   defaultExpanded?: boolean
-  effectiveCap?: number
-  isBudgetSplit?: boolean
   onDelete: (item: SearchStringItem, index: number) => void
 }) {
   const store = useSystematicReviewStore()
@@ -43,13 +40,6 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
   const [counts, setCounts] = useState<SearchCount[] | null>(null)
   const [counting, setCounting] = useState(false)
   const [countError, setCountError] = useState(false)
-  const configuredCap = clampPerSearchCap(item.maxResults)
-  const [maxResultsInput, setMaxResultsInput] = useState(String(configuredCap))
-
-  useEffect(() => {
-    setMaxResultsInput(String(clampPerSearchCap(item.maxResults)))
-  }, [item.maxResults])
-
   // Server text changed (regenerate, undo, another tab): show it, unless it is what the local groups already build.
   useEffect(() => {
     setText(item.queryText)
@@ -65,17 +55,6 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
     if (queryText.trim() === item.queryText.trim()) return
     void tracker.track(() => store.updateSearchString(reviewId, item.id, queryText, amendmentReason)).catch(() => {})
   }
-
-  const saveMaxResults = (raw: string) => {
-    const parsedNum = Number(raw)
-    const clamped = clampPerSearchCap(Number.isFinite(parsedNum) ? parsedNum : RECORDS_PER_SEARCH)
-    setMaxResultsInput(String(clamped))
-    if (clamped === configuredCap) return
-    const currentQuery = mode === 'text' ? text : (buildQuery(groups) || item.queryText)
-    void tracker.track(() => store.updateSearchString(reviewId, item.id, currentQuery, amendmentReason, clamped)).catch(() => {})
-  }
-
-  const shownCap = effectiveCap ?? configuredCap
 
   const check = validateQuery(mode === 'text' ? text : buildQuery(groups) || item.queryText)
   const textParse = parseQuery(text)
@@ -188,20 +167,6 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
             <p className="break-words rounded-md bg-slate-50 px-2.5 py-1.5 font-mono text-[12px] text-slate-800"><span className="sr-only">Query text: </span>{item.queryText}</p>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-700">
-            <label htmlFor={`${id}-max`} className="font-medium text-slate-800">Records per search ({MIN_RECORDS_PER_SEARCH}–{MAX_RECORDS_PER_SEARCH})</label>
-            <input
-              id={`${id}-max`} type="number" min={MIN_RECORDS_PER_SEARCH} max={MAX_RECORDS_PER_SEARCH} step={25}
-              value={maxResultsInput} disabled={readOnly}
-              onChange={e => setMaxResultsInput(e.target.value)}
-              onBlur={() => saveMaxResults(maxResultsInput)}
-              className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1 text-[13px] tabular-nums text-slate-900 outline-none focus:border-purple-accent focus:ring-2 focus:ring-purple-accent/25 disabled:bg-slate-50"
-            />
-            {isBudgetSplit && effectiveCap != null && (
-              <span className="text-amber-text">Effective: up to {effectiveCap} (450-record review budget split evenly)</span>
-            )}
-          </div>
-
           {item.queryText.trim() && (
             <section aria-labelledby={`${id}-db`} className="rounded-lg border border-slate-200 p-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -210,7 +175,7 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
                   {counting && <Loader2 size={13} className="animate-spin" aria-hidden />} Count results
                 </button>
               </div>
-              <p className="mt-0.5 text-[12px] text-slate-600">Counting is free. Fetch takes up to {shownCap} per search · {MAX_TOTAL_RECORDS} max.</p>
+              <p className="mt-0.5 text-[12px] text-slate-600">Counting is free. Fetch retrieves every matching record from each database; nothing is cut off.</p>
               {countError && <p role="alert" className="mt-1 text-[13px] text-red-800">Couldn't count results just now. Try again.</p>}
               <dl className="mt-2 space-y-1.5 text-[13px]" aria-live="polite">
                 {sources.map(source => {
@@ -221,7 +186,7 @@ export function SearchStringCard({ reviewId, item, index, criteria, sources, rea
                         {source}
                         {c?.count != null && (
                           <span className="ml-2 font-normal text-slate-800">
-                            {c.count.toLocaleString()} records{c.capped ? `; Fetch takes the first ${shownCap} by relevance` : ''}
+                            {c.count.toLocaleString()} records
                           </span>
                         )}
                         {c && c.count == null && c.note && <span className="ml-2 font-normal text-slate-600">{c.note}</span>}

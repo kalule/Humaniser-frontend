@@ -53,9 +53,13 @@ describe('validateQuery', () => {
 
 describe('database notes and volume', () => {
   it('says plainly how each database reads the search', () => {
-    expect(databaseNote('Semantic Scholar', generated)).toMatch(/Searched as written, with AND, OR and NOT/)
-    expect(databaseNote('OpenAlex', generated)).toMatch(/Searched as written/)
-    expect(databaseNote('OpenAlex', 'mobile learning students')).toMatch(/Not in concept form/)
-    expect(databaseNote('PubMed', generated)).toMatch(/2010 onward/)
+    expect(databaseNote('Semantic Scholar', generated)).toMatch(/AND, OR and NOT using its bulk search/)
+    expect(databaseNote('OpenAlex', generated)).toMatch(/titles and abstracts/)
+    expect(databaseNote('PubMed', generated)).toMatch(/\[tiab\]/)
+    expect(databaseNote('EconBiz', generated)).toMatch(/working papers/)
+    expect(databaseNote('CORE', generated)).toMatch(/repositories/)
+    // Exhaustive databases say every record is fetched; single-request ones say the log reports a full request.
+    for (const db of ['PubMed', 'OpenAlex', 'Semantic Scholar', 'EconBiz', 'CORE']) expect(databaseNote(db, generated)).toMatch(/Every matching record is fetched/)
+    expect(databaseNote('arXiv', generated)).toMatch(/One request is made/)
   })
 })

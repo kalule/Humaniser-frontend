@@ -102,71 +102,29 @@ export function validateQuery(text: string): QueryCheck {
 /** Mirrors FetchPapersJob.IsAlreadyScopedBooleanQuery: OpenAlex and Scopus get the query verbatim only in this shape. */
 export const isScopedBoolean = (q: string) => (q.match(/\([^()]*\)/g) ?? []).length >= 2 && /\bAND\b/i.test(q)
 
-/** Per-search limits (FetchPapersJob) and review-wide raw record cap. */
-export const MIN_RECORDS_PER_SEARCH = 50
-export const RECORDS_PER_SEARCH = 150
-export const MAX_RECORDS_PER_SEARCH = 250
-export const MAX_TOTAL_RECORDS = 450
-
-export function clampPerSearchCap(value: number | undefined | null): number {
-  if (value == null || Number.isNaN(value)) return RECORDS_PER_SEARCH
-  return Math.min(MAX_RECORDS_PER_SEARCH, Math.max(MIN_RECORDS_PER_SEARCH, Math.round(value)))
-}
-
-export function effectiveSearchCaps(strings: readonly { id: string; queryText: string; maxResults?: number }[]) {
-  const runnable = strings.filter(s => s.queryText.trim())
-  const configured = new Map<string, number>()
-  let totalConfigured = 0
-  for (const s of runnable) {
-    const cap = clampPerSearchCap(s.maxResults)
-    configured.set(s.id, cap)
-    totalConfigured += cap
-  }
-  const isSplit = runnable.length > 0 && totalConfigured > MAX_TOTAL_RECORDS
-  const evenCap = runnable.length > 0 ? Math.max(1, Math.floor(MAX_TOTAL_RECORDS / runnable.length)) : RECORDS_PER_SEARCH
-  const perString = new Map<string, number>()
-  for (const s of runnable) {
-    perString.set(s.id, isSplit ? evenCap : (configured.get(s.id) ?? RECORDS_PER_SEARCH))
-  }
-  return {
-    perString,
-    isSplit,
-    evenCap,
-    totalConfigured,
-    effectiveMax: Math.min(MAX_TOTAL_RECORDS, totalConfigured),
-    runnableCount: runnable.length,
-  }
-}
-
 /** How each database actually reads this search. Plain statements of what the fetch does today. */
 export function databaseNote(source: string, query: string): string {
   const scoped = isScopedBoolean(query)
   switch (source) {
     case 'PubMed':
-      return 'Searched as written, with PubMed adding its own subject (MeSH) mappings. Only records from 2010 onward are returned.'
+      return 'Translated into PubMed syntax: every term is searched in titles and abstracts ([tiab]). Truncation needs at least four letters before the *. Every matching record is fetched.'
     case 'OpenAlex':
-      return scoped
-        ? 'Searched as written; truncation (*) is dropped because OpenAlex already matches word endings. Only records from 2010 onward are returned.'
-        : 'Not in concept form, so OpenAlex keeps only its longest words and requires all of them. Use two or more concepts to search it as written.'
-    case 'Scopus':
-      return scoped ? 'Searched as written.' : 'Not in concept form; unquoted multi-word terms are read as "either word".'
+      return 'Searched in titles and abstracts with AND, OR and NOT. Truncation (*) is dropped because OpenAlex already matches word endings. Every matching record is fetched.'
     case 'Semantic Scholar':
-      return 'Searched as written, with AND, OR and NOT. Proximity (NEAR) cannot be searched there. The most-cited matches are taken first.'
+      return 'Searched with AND, OR and NOT using its bulk search, which reads Boolean syntax. Proximity (NEAR) cannot be searched there. Every matching record is fetched.'
+    case 'EconBiz':
+      return 'Economics and business literature, including working papers (RePEc, SSRN, World Bank, IMF). Searched as written, with truncation. Every matching record is fetched.'
+    case 'CORE':
+      return 'Open-access research outputs, theses and reports from repositories. Each term is searched in titles and abstracts. Every matching record is fetched.'
+    case 'Scopus':
+      return scoped ? 'Searched as written. One request is made, so a very broad search may not be fetched in full; the search log says so.' : 'Not in concept form; unquoted multi-word terms are read as "either word".'
     case 'arXiv':
-      return 'Searches preprint titles and abstracts. Preprints are not peer reviewed.'
+      return 'Searches preprint titles and abstracts. Preprints are not peer reviewed. One request is made; the search log says if it was full.'
     case 'ClinicalTrials.gov':
-      return 'Searches trial registrations, not published papers.'
+      return 'Searches trial registrations, not published papers. One request is made; the search log says if it was full.'
     default:
       return 'Searched with the text as written.'
   }
-}
-
-export function volumeEstimate(searches: number, databases: number, strings?: readonly { id: string; queryText: string; maxResults?: number }[]) {
-  if (strings && strings.length > 0) {
-    const caps = effectiveSearchCaps(strings)
-    return { searches, databases, maxRecords: caps.effectiveMax }
-  }
-  return { searches, databases, maxRecords: Math.min(MAX_TOTAL_RECORDS, searches * RECORDS_PER_SEARCH) }
 }
 
 /**

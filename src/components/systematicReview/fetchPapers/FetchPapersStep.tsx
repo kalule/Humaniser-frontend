@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangle, ChevronDown, ExternalLink, Loader2, Search } from 'lucide-react'
 import { cn, formatDate } from '../../../lib/utils'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
@@ -53,14 +53,37 @@ function RunOutcome({ row: r }: { row: SearchRunRow }) {
     case 'QueryNotAccepted':
       return <span className="text-red-800"><span className="font-medium">Not searched.</span> {r.error ?? 'The database did not accept this search as written.'} Edit the search, or leave this database out.</span>
     case 'Capped':
-      return <span className="text-amber-text"><span className="font-medium">Capped</span> at {r.cap} records; the database had more. Narrow or split this search to see the rest.</span>
+      return <span className="text-amber-text"><span className="font-medium">Incomplete.</span> {r.totalAvailable != null ? `${r.hitsReturned.toLocaleString()} of ${r.totalAvailable.toLocaleString()} matching records were fetched` : 'Not every matching record could be fetched'}; the database had more. Narrow or split this search, or fetch again.</span>
     case 'NoResults':
-      return <span className="text-slate-800"><span className="font-medium">No matching papers.</span> The database searched and found nothing.</span>
+      return <span className="text-slate-800"><span className="font-medium">No matching papers.</span> The database searched and found nothing. This is reported as a zero, and the database is not named as a source of records.</span>
     case 'SearchedWithOlderMethod':
       return <span className="text-amber-text"><span className="font-medium">Not searched properly.</span> This search ran before Semantic Scholar could read Boolean searches, so its 0 is not a real result. Fetch again to search it.</span>
     default:
-      return <span className="text-slate-800">Complete</span>
+      return <span className="text-slate-800">Complete{r.exhausted && r.pagesFetched ? ` (all ${r.pagesFetched.toLocaleString()} ${r.pagesFetched === 1 ? 'page' : 'pages'} fetched)` : ''}</span>
   }
+}
+
+/** PRISMA-S detail for one search: the query as the database received it, filters, the database's own total and its notes. */
+function RunDetail({ row: r }: { row: SearchRunRow }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  if (!r.translatedQuery && !r.filters && !(r.messages?.length)) return null
+  return (
+    <>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}
+        className="mt-0.5 inline-flex items-center gap-1 rounded text-[12px] font-medium text-purple-deep outline-none hover:underline focus-visible:ring-2 focus-visible:ring-purple-accent/40">
+        <ChevronDown size={12} aria-hidden className={cn('transition-transform', open && 'rotate-180')} /> {open ? 'Hide search details' : 'Search details'}
+      </button>
+      {open && (
+        <dl id={id} className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
+          {r.translatedQuery && <><dt className="text-slate-700">Query sent</dt><dd className="break-words font-mono text-slate-900">{r.translatedQuery}</dd></>}
+          {r.filters && <><dt className="text-slate-700">Filters</dt><dd className="text-slate-900">{r.filters}</dd></>}
+          {r.totalAvailable != null && <><dt className="text-slate-700">Database total</dt><dd className="text-slate-900">{r.totalAvailable.toLocaleString()}</dd></>}
+          {(r.messages ?? []).map((m, i) => <Fragment key={i}><dt className="text-slate-700">Note</dt><dd className="text-slate-900">{m}</dd></Fragment>)}
+        </dl>
+      )}
+    </>
+  )
 }
 
 function RunReport({ detail, rows }: { detail: SystematicReviewDetail; rows: SearchRunRow[] }) {
@@ -71,6 +94,12 @@ function RunReport({ detail, rows }: { detail: SystematicReviewDetail; rows: Sea
       <p className="mt-0.5 text-[13px] text-slate-800">
         {sum.ranAt ? `${formatDate(sum.ranAt)} · ` : ''}{sum.found.toLocaleString()} records found, {sum.added.toLocaleString()} new to this review.
       </p>
+      {sum.zeroDatabases.length > 0 && (
+        <p className="mt-1 flex items-start gap-1.5 text-[13px] text-amber-text">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
+          {sum.zeroDatabases.join(', ')} returned no records for any search. The report says so and does not list {sum.zeroDatabases.length === 1 ? 'it' : 'them'} among the sources of records.
+        </p>
+      )}
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse text-left text-[13px]">
           <caption className="sr-only">Records each search returned from each database in the last fetch</caption>
@@ -90,7 +119,7 @@ function RunReport({ detail, rows }: { detail: SystematicReviewDetail; rows: Sea
                 <td className="py-1.5 pr-3 text-slate-900">{r.source}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-900">{r.failed ? '—' : r.hitsReturned.toLocaleString()}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-900">{r.failed ? '—' : r.recordsAdded.toLocaleString()}</td>
-                <td className="py-1.5"><RunOutcome row={r} /></td>
+                <td className="py-1.5"><RunOutcome row={r} /><br /><RunDetail row={r} /></td>
               </tr>
             ))}
           </tbody>
@@ -101,7 +130,7 @@ function RunReport({ detail, rows }: { detail: SystematicReviewDetail; rows: Sea
 }
 
 /**
- * Step 3 of a systematic review. Says exactly what a fetch will run (searches × databases, years, caps), runs it as the step's one
+ * Step 3 of a systematic review. Says exactly what a fetch will run (searches × databases, years), runs it as the step's one
  * primary action, follows it truthfully (running, stalled, failed), reports what each search returned from each database, and
  * lists the records found. Duplicates and filters are the next step, so nothing here claims a screening count.
  */
@@ -235,15 +264,17 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
           <dd className="text-slate-900">{plan.searches === 0 ? 'None yet. Add a search in the previous step.' : `${plan.searches} ${plan.searches === 1 ? 'search' : 'searches'}, each run on every database`}</dd>
           <dt className="text-slate-700">Databases</dt>
           <dd className="text-slate-900">
-            {plan.databases.map(d => `${d.name} (up to ${d.cap} per search)`).join(', ')}
-            {plan.usingAllDatabases && <span className="block text-amber-text">None were chosen, so all six are searched. Choose databases in Eligibility Criteria.</span>}
+            {plan.databases.map(d => d.name).join(', ')}
+            {plan.usingAllDatabases && <span className="block text-amber-text">None were chosen, so the {plan.databases.length} default databases are searched. Choose databases in Eligibility Criteria.</span>}
           </dd>
           <dt className="text-slate-700">Years</dt>
           <dd className="text-slate-900">{plan.yearsLabel}</dd>
-          <dt className="text-slate-700">At most</dt>
+          <dt className="text-slate-700">Records</dt>
           <dd className="text-slate-900">
-            up to {plan.effectivePerSearch} per search · {plan.maxRecords.toLocaleString()} max, before duplicates are removed
-            {plan.isBudgetSplit && <span className="block text-amber-text">450-record budget split evenly across {plan.searches} searches.</span>}
+            Every matching record, with no limit: each search is translated into each database&apos;s own syntax and fetched page by page to the end.
+            {plan.databases.some(d => !d.exhaustive) && (
+              <span className="block text-slate-700">{plan.databases.filter(d => !d.exhaustive).map(d => d.name).join(', ')} {plan.databases.filter(d => !d.exhaustive).length === 1 ? 'takes' : 'take'} one request per search; the search log says if a request was full.</span>
+            )}
           </dd>
         </dl>
         {hasPapers && !running && (
@@ -337,7 +368,7 @@ export function FetchPapersStep({ detail }: { detail: SystematicReviewDetail }) 
       {status && status.truncatedSources.length > 0 && !(status.lastRun?.length) && (
         <p className="flex items-start gap-1.5 text-[13px] text-amber-text">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
-          {status.truncatedSources.join(', ')} returned the most records it allows for at least one search, so it had more matches than were fetched.
+          {status.truncatedSources.join(', ')} could not be fetched to the last record for at least one search, so it had more matches than were fetched.
         </p>
       )}
     </div>

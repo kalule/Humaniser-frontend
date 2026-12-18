@@ -128,6 +128,8 @@ export const SOURCE_CATALOGUE: readonly { name: string; coverage: string }[] = [
   { name: 'OpenAlex', coverage: 'Broad open index of scholarly work across all disciplines.' },
   { name: 'Semantic Scholar', coverage: 'Cross-disciplinary; strongest in computer science and biomedicine.' },
   { name: 'PubMed', coverage: 'Biomedical and health research (MEDLINE).' },
+  { name: 'EconBiz', coverage: 'Economics and business, including working papers (RePEc, SSRN, World Bank, IMF).' },
+  { name: 'CORE', coverage: 'Open-access papers, theses and reports from institutional repositories (grey literature).' },
   { name: 'ClinicalTrials.gov', coverage: 'Registered clinical trials; for health and drug interventions.' },
   { name: 'arXiv', coverage: 'Preprints in physics, maths and computer science; not peer reviewed.' },
   { name: 'Scopus', coverage: 'Large curated abstract database across disciplines.' },
@@ -135,6 +137,7 @@ export const SOURCE_CATALOGUE: readonly { name: string; coverage: string }[] = [
 
 const HEALTH = /\b(patient|patients|clinical|disease|health|medical|medicine|nurs\w*|hospital|therap\w*|drug|treatment|cancer|diabet\w*|mortality|symptom\w*|covid|vaccin\w*|pregnan\w*|surgery|surgical|mental health|depress\w*|anxiety)\b/i
 const TRIALS = /\b(trial|trials|randomi[sz]ed|placebo|drug|dose|pharmac\w*|intervention[s]? for patients)\b/i
+const ECONOMICS = /\b(econom\w*|financ\w*|business\w*|firm|firms|enterprise\w*|sme|smes|msme\w*|revenue|profit\w*|income|poverty|market\w*|bank\w*|credit|loan\w*|trade|labou?r|wage\w*|invest\w*|entrepreneur\w*|money|fiscal|monetary|tax\w*)\b/i
 const COMPUTING = /\b(algorithm\w*|machine learning|deep learning|neural network\w*|computer|computing|software|artificial intelligence|\bai\b|physics|quantum|mathemat\w*|robot\w*)\b/i
 
 /** Sources worth searching for this question, from its wording alone (no model call). OpenAlex and Semantic Scholar always. */
@@ -144,6 +147,8 @@ export function recommendSources(question: string | null | undefined): string[] 
   if (HEALTH.test(q)) out.push('PubMed')
   if (HEALTH.test(q) && TRIALS.test(q)) out.push('ClinicalTrials.gov')
   if (COMPUTING.test(q)) out.push('arXiv')
+  // Economics questions need the working-paper literature (much of it never reaches journals) and grey literature.
+  if (ECONOMICS.test(q)) out.push('EconBiz', 'CORE')
   return out
 }
 

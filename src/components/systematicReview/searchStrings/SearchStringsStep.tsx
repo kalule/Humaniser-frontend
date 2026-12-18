@@ -5,7 +5,6 @@ import { cn, formatDate } from '../../../lib/utils'
 import { useSystematicReviewStore } from '../../../store/systematicReviewStore'
 import type { SearchStringHistoryItem, SearchStringItem, SystematicReviewDetail } from '../../../types/systematicReview'
 import { criterionTitle, parseChips } from '../../../lib/systematicReviewEligibility'
-import { MAX_TOTAL_RECORDS, effectiveSearchCaps } from '../../../lib/searchQuery'
 import { Modal } from '../../ui/Modal'
 import { Notice } from '../../literatureReview/ui'
 import { btn } from '../../literatureReview/styles'
@@ -130,7 +129,6 @@ export function SearchStringsStep({ detail, onEditCriteria }: { detail: Systemat
   const strings = detail.searchStrings
   const sources = detail.protocol.databasesSearched.length ? detail.protocol.databasesSearched : []
   const edited = strings.filter(s => s.isUserEdited && s.queryText.trim())
-  const caps = effectiveSearchCaps(strings)
 
   useEffect(() => {
     let cancelled = false
@@ -261,11 +259,6 @@ export function SearchStringsStep({ detail, onEditCriteria }: { detail: Systemat
           {sources.length === 0 && (
             <Notice tone="warning">No databases are chosen yet. Choose them in Eligibility Criteria under Sources and selection filters.</Notice>
           )}
-          {caps.isSplit && (
-            <Notice tone="warning">
-              Configured limits total {caps.totalConfigured} records, which exceeds the {MAX_TOTAL_RECORDS}-record review cap. The {MAX_TOTAL_RECORDS}-record budget is split evenly ({caps.evenCap} per search).
-            </Notice>
-          )}
           <ul className="space-y-2">
             {strings.map((s, i) => (
               <li key={s.id}>
@@ -273,8 +266,6 @@ export function SearchStringsStep({ detail, onEditCriteria }: { detail: Systemat
                   reviewId={reviewId} item={s} index={i} criteria={detail.criteria} sources={sources}
                   readOnly={readOnly} amendmentReason={amendmentReason}
                   defaultExpanded={s.id === expandId || (strings.length === 1 && !s.queryText)}
-                  effectiveCap={caps.perString.get(s.id)}
-                  isBudgetSplit={caps.isSplit}
                   onDelete={(item, index) => setDeleting({ item, index })}
                 />
               </li>

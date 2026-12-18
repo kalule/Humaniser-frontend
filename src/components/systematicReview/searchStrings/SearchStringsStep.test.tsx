@@ -124,20 +124,22 @@ describe('search card', () => {
     expect(within(card).getByText('Needs fixing')).toBeTruthy()
     fireEvent.click(within(card).getByRole('button', { name: /Search 1/, expanded: false }))
     expect(within(card).getByText('The brackets do not match.')).toBeTruthy()
-    expect(within(card).getByText(/Searched as written, with AND, OR and NOT/)).toBeTruthy()
+    expect(within(card).getByText(/AND, OR and NOT using its bulk search/)).toBeTruthy()
     expect(within(card).queryByText(/PubMed/)).toBeNull()
   })
 
   it('counts results for free where a database can, and says where it cannot', async () => {
     api.previewSearchCount.mockResolvedValue([
-      { source: 'OpenAlex', count: 2480, capped: true, note: null },
+      { source: 'OpenAlex', count: 2480, capped: false, note: null },
       { source: 'Semantic Scholar', count: null, capped: false, note: "This database can't report a count before fetching." },
     ])
     setup(withCriteria({ searchStrings: [str()] }))
     const card = screen.getByRole('article', { name: 'Search 1' })
     fireEvent.click(within(card).getByRole('button', { name: /Search 1/, expanded: false }))
     fireEvent.click(within(card).getByRole('button', { name: 'Count results' }))
-    expect(await within(card).findByText(/2\D?480 records; Fetch takes the first 150 by relevance/)).toBeTruthy()
+    // No cap (reviewer finding A1): the count is what a fetch brings in, with nothing cut off.
+    expect(await within(card).findByText(/^2\D?480 records$/)).toBeTruthy()
+    expect(within(card).getByText(/Fetch retrieves every matching record from each database/)).toBeTruthy()
     expect(within(card).getByText("This database can't report a count before fetching.")).toBeTruthy()
   })
 

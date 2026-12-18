@@ -188,9 +188,26 @@ describe('sources and filters', () => {
     expect(screen.getByText(/May exclude recent eligible studies/)).toBeTruthy()
     expect(screen.getByText(/reported in PRISMA as excluded by automation/, { selector: 'span' })).toBeTruthy()
 
+    // Reviewer finding A1: a year limit needs a reason (printed in Methods); nothing is saved until one is given.
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2024' } })
     fireEvent.blur(screen.getByLabelText('To'))
-    await waitFor(() => expect(api.updateProtocol).toHaveBeenCalledWith('r1', expect.objectContaining({ dateRangeStart: '2020-01-01', dateRangeEnd: '2024-12-31' })))
+    expect(screen.getByRole('alert').textContent).toMatch(/Say why the search is limited to these years/)
+    expect(api.updateProtocol).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText(/Why these years/), { target: { value: 'Mobile money began with M-Pesa in 2007.' } })
+    fireEvent.blur(screen.getByLabelText(/Why these years/))
+    await waitFor(() => expect(api.updateProtocol).toHaveBeenCalledWith('r1', expect.objectContaining({
+      dateRangeStart: '2020-01-01', dateRangeEnd: '2024-12-31', dateRangeRationale: 'Mobile money began with M-Pesa in 2007.',
+    })))
+  })
+
+  it('saves known studies one per line, with a DOI when given', async () => {
+    setup(makeDetail({ criteria: [makeCriterion()] }))
+    const box = screen.getByLabelText('Known studies the search should find')
+    fireEvent.change(box, { target: { value: 'Payment Technology Adoption and Finance | 10.2139/ssrn.3267254\nA study without a DOI' } })
+    fireEvent.blur(box)
+    await waitFor(() => expect(api.updateProtocol).toHaveBeenCalledWith('r1', expect.objectContaining({
+      knownStudies: [{ title: 'Payment Technology Adoption and Finance', doi: '10.2139/ssrn.3267254' }, { title: 'A study without a DOI', doi: null }],
+    })))
   })
 })
 

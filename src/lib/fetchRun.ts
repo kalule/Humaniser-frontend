@@ -1,54 +1,44 @@
 import type { SearchRunOutcome, SearchRunRow, SystematicReviewDetail } from '../types/systematicReview'
-import { MAX_TOTAL_RECORDS, effectiveSearchCaps } from './searchQuery'
 import { yearOf } from './systematicReviewEligibility'
 
 /**
  * What a fetch will do and what the last one did, for the Systematic Review "Fetch papers" step. Mirrors the backend:
- * every search runs on every chosen database (all six when none is chosen, FetchPapersJob.DefaultSources), each database returns
- * at most its cap per search (ReviewSourceSearch.CapFor), and the protocol's years are sent with the search.
+ * every search runs on every chosen database (the six defaults when none is chosen, FetchPapersJob.DefaultSources), each search is
+ * translated into the database's syntax and paged to exhaustion with no record limit (ReviewSourceSearch.ExhaustiveSources), and
+ * the protocol's years are sent with the search.
  */
 
-export const ALL_DATABASES = ['PubMed', 'OpenAlex', 'arXiv', 'Semantic Scholar', 'ClinicalTrials.gov', 'Scopus'] as const
-
-export const capFor = (source: string) => (source === 'Semantic Scholar' ? 100 : 150)
+export const DEFAULT_DATABASES = ['OpenAlex', 'PubMed', 'Semantic Scholar', 'EconBiz', 'CORE', 'ClinicalTrials.gov'] as const
+/** Databases searched page by page to the last record. The others take one request; the search log says when it was full. */
+export const EXHAUSTIVE_DATABASES: readonly string[] = ['OpenAlex', 'PubMed', 'Semantic Scholar', 'EconBiz', 'CORE']
 
 export interface RunPlan {
   searches: number
-  databases: { name: string; cap: number }[]
-  /** No databases chosen, so the fetch searches all six. */
+  databases: { name: string; exhaustive: boolean }[]
+  /** No databases chosen, so the fetch searches the defaults. */
   usingAllDatabases: boolean
   yearsLabel: string
-  maxRecords: number
-  isBudgetSplit: boolean
-  effectivePerSearch: number
 }
 
 export function runPlan(detail: Pick<SystematicReviewDetail, 'searchStrings' | 'protocol'>): RunPlan {
   const searches = detail.searchStrings.filter(s => s.queryText.trim()).length
   const chosen = detail.protocol.databasesSearched
-  const names = chosen.length ? chosen : [...ALL_DATABASES]
-  const caps = effectiveSearchCaps(detail.searchStrings)
-  const perSearch = caps.isSplit ? caps.evenCap : (caps.perString.values().next().value ?? 150)
-  const databases = names.map(name => ({ name, cap: name === 'Semantic Scholar' ? Math.min(100, perSearch) : perSearch }))
+  const names = chosen.length ? chosen : [...DEFAULT_DATABASES]
+  const databases = names.map(name => ({ name, exhaustive: EXHAUSTIVE_DATABASES.includes(name) }))
   const from = yearOf(detail.protocol.dateRangeStart)
   const to = yearOf(detail.protocol.dateRangeEnd)
   const yearsLabel = from == null && to == null ? 'Any year' : from != null && to != null ? `${from} to ${to}` : from != null ? `${from} onward` : `Up to ${to}`
-  return {
-    searches,
-    databases,
-    usingAllDatabases: chosen.length === 0,
-    yearsLabel,
-    maxRecords: Math.min(MAX_TOTAL_RECORDS, caps.effectiveMax),
-    isBudgetSplit: caps.isSplit,
-    effectivePerSearch: perSearch,
-  }
+  return { searches, databases, usingAllDatabases: chosen.length === 0, yearsLabel }
 }
 
 export interface RunSummary {
   found: number
   added: number
   failed: SearchRunRow[]
+  /** Searches that could not be fetched to the last record. */
   capped: SearchRunRow[]
+  /** Databases searched without failure whose every search returned nothing: a real zero, reported, never named as a source. */
+  zeroDatabases: string[]
   ranAt: string | null
 }
 
@@ -65,6 +55,10 @@ export function summariseRun(rows: readonly SearchRunRow[] | undefined): RunSumm
     added: list.reduce((n, r) => n + r.recordsAdded, 0),
     failed: list.filter(r => r.failed),
     capped: list.filter(r => r.wasCapped && !r.failed),
+    zeroDatabases: [...new Set(list.map(r => r.source))].filter(src => {
+      const rows = list.filter(r => r.source === src)
+      return rows.some(r => !r.failed) && rows.every(r => r.failed || r.hitsReturned === 0)
+    }),
     ranAt: list.length ? list.map(r => r.ranAt).sort().at(-1)! : null,
   }
 }

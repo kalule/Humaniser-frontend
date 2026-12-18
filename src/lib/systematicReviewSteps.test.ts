@@ -18,13 +18,11 @@ describe('stepState', () => {
     expect(stepState('eligibility', makeDetail({ criteria: [makeCriterion()] }))).toEqual({ state: 'complete', count: '1 criterion' })
   })
 
-  it('states the same record limit as the Fetch page, with each database\'s own cap (#118.6a)', () => {
+  it('counts searches only: there is no record limit to state (reviewer finding A1)', () => {
     const d = makeDetail({ searchStrings: [query, { ...query, id: 'q2' }], protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex', 'Semantic Scholar'] } })
-    // 2 searches x (150 OpenAlex + 100 Semantic Scholar) = 500, as the Fetch page says; it used to say 2 x 2 x 150 = 600.
-    expect(stepState('search-strings', d).count).toBe('2 searches · up to 500 records')
-    // No database chosen: all six are searched, five at 150 and Semantic Scholar at 100.
+    expect(stepState('search-strings', d).count).toBe('2 searches')
     expect(stepState('search-strings', makeDetail({ searchStrings: [query], protocol: { ...makeDetail().protocol, databasesSearched: [] } })).count)
-      .toBe('1 search · up to 850 records')
+      .toBe('1 search')
   })
 
   it('chains locks through the pipeline', () => {
@@ -61,10 +59,10 @@ describe('nextBlockedReason on Eligibility', () => {
 
 describe('Form Search Strings', () => {
   const s = (queryText: string) => ({ ...query, id: queryText, queryText })
-  it('shows how many records a fetch could bring in', () => {
+  it('counts the runnable searches, with no record cap', () => {
     const d = makeDetail({ criteria: [makeCriterion()], searchStrings: [s('(a) AND (b)'), s('(c) AND (d)'), s('')],
       protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex', 'PubMed', 'Scopus'] } })
-    expect(stepState('search-strings', d)).toEqual({ state: 'complete', count: '2 searches · up to 150 per search · 450 max' })
+    expect(stepState('search-strings', d)).toEqual({ state: 'complete', count: '2 searches' })
   })
   it('blocks Next while a search has an error, naming the search', () => {
     const d = makeDetail({ criteria: [makeCriterion()], searchStrings: [s('(a) AND (b)'), s('(c OR d')] })

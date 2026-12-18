@@ -9,17 +9,20 @@ const row = (over: Partial<SearchRunRow>): SearchRunRow => ({
 })
 
 describe('runPlan', () => {
-  it('counts runnable searches and each database cap, with Semantic Scholar at 100', () => {
+  it('counts runnable searches; no record limit, and says which databases are paged to the end (reviewer finding A1)', () => {
     const plan = runPlan(makeDetail({
       searchStrings: [s('a'), s('b'), s('c', ' ')],
-      protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex', 'Semantic Scholar'], dateRangeStart: '2005-01-01', dateRangeEnd: '2015-12-31' },
+      protocol: { ...makeDetail().protocol, databasesSearched: ['OpenAlex', 'Semantic Scholar', 'arXiv'], dateRangeStart: '2005-01-01', dateRangeEnd: '2015-12-31' },
     }))
-    expect(plan).toMatchObject({ searches: 2, usingAllDatabases: false, yearsLabel: '2005 to 2015', maxRecords: 2 * (150 + 100) })
+    expect(plan).toEqual({
+      searches: 2, usingAllDatabases: false, yearsLabel: '2005 to 2015',
+      databases: [{ name: 'OpenAlex', exhaustive: true }, { name: 'Semantic Scholar', exhaustive: true }, { name: 'arXiv', exhaustive: false }],
+    })
   })
   it('says when no database is chosen, so all six are searched, and when there is no year limit', () => {
     const plan = runPlan(makeDetail({ searchStrings: [s('a')], protocol: { ...makeDetail().protocol, databasesSearched: [] } }))
     expect(plan.usingAllDatabases).toBe(true)
-    expect(plan.databases).toHaveLength(6)
+    expect(plan.databases.map(d => d.name)).toEqual(['OpenAlex', 'PubMed', 'Semantic Scholar', 'EconBiz', 'CORE', 'ClinicalTrials.gov'])
     expect(plan.yearsLabel).toBe('Any year')
   })
   it('labels open-ended year ranges', () => {
@@ -37,7 +40,16 @@ describe('summariseRun', () => {
     expect(sum).toMatchObject({ found: 160, added: 148, ranAt: '2026-11-29T10:05:00Z' })
     expect(sum.failed.map(r => r.source)).toEqual(['Semantic Scholar'])
     expect(sum.capped.map(r => r.source)).toEqual(['PubMed'])
-    expect(summariseRun(undefined)).toEqual({ found: 0, added: 0, failed: [], capped: [], ranAt: null })
+    expect(sum.zeroDatabases).toEqual([])
+    expect(summariseRun(undefined)).toEqual({ found: 0, added: 0, failed: [], capped: [], zeroDatabases: [], ranAt: null })
+  })
+  it('names databases that searched and returned nothing for every search, not those that failed', () => {
+    const sum = summariseRun([
+      row({}), row({ source: 'PubMed', hitsReturned: 0, recordsAdded: 0 }), row({ source: 'PubMed', hitsReturned: 0, recordsAdded: 0, searchStringId: 'b' }),
+      row({ source: 'Semantic Scholar', hitsReturned: 0, recordsAdded: 0, failed: true, error: 'HTTP 429' }),
+      row({ source: 'EconBiz', hitsReturned: 0, recordsAdded: 0 }), row({ source: 'EconBiz', hitsReturned: 4, recordsAdded: 4, searchStringId: 'b' }),
+    ])
+    expect(sum.zeroDatabases).toEqual(['PubMed'])
   })
 })
 

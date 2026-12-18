@@ -62,6 +62,11 @@ export interface EligibilityCriterion {
   decidedCount?:   number
 }
 
+export interface KnownStudy {
+  title: string
+  doi?:  string | null
+}
+
 export interface ReviewProtocol {
   databasesSearched: string[]
   dateRangeStart:    string | null
@@ -69,6 +74,10 @@ export interface ReviewProtocol {
   minCitations:      number
   abstractRequired:  boolean
   language?:         string | null
+  /** Why the search is limited to these publication years; required when a limit is set, printed in Methods. */
+  dateRangeRationale?: string | null
+  /** Studies the search should find (title, optional DOI); whether each was retrieved is checked after every fetch (PRISMA-S). */
+  knownStudies?:     KnownStudy[] | null
   /** When the protocol was locked (manually, or by the first search). Absent/null = unlocked. */
   lockedAt?:         string | null
 }
@@ -233,6 +242,14 @@ export interface SearchRunRow {
   ranAt:          string
   /** How the search ended (#118.2). Absent from older backends; see runOutcome. */
   outcome?:       SearchRunOutcome | null
+  /** PRISMA-S: the query exactly as sent to this database, its own total, pages fetched, whether every page was fetched,
+   *  the filters applied, and the database's own warnings or errors. Absent from older backends. */
+  translatedQuery?: string | null
+  totalAvailable?:  number | null
+  pagesFetched?:    number
+  exhausted?:       boolean
+  filters?:         string | null
+  messages?:        string[] | null
 }
 
 export type SearchRunOutcome = 'Complete' | 'Capped' | 'NoResults' | 'Failed' | 'QueryNotAccepted' | 'SearchedWithOlderMethod'
