@@ -19,6 +19,7 @@ import { Notice } from '../../literatureReview/ui'
 import { btn } from '../../literatureReview/styles'
 import { ChecksPanel } from './ChecksPanel'
 import { ExaminerAssessmentCard } from './ExaminerAssessmentCard'
+import { ReviewQualityPanel } from './ReviewQualityPanel'
 import { SectionCard } from './SectionCard'
 import { useManuscriptRun } from './useManuscriptRun'
 
@@ -230,6 +231,8 @@ export function WriteSlrStep({ detail, onGoToStep }: { detail: SystematicReviewD
               )}
             </section>
           )}
+
+          <ReviewQualityPanel reviewId={reviewId} refreshKey={manuscript?.generatedAt} />
         </>
       )}
 

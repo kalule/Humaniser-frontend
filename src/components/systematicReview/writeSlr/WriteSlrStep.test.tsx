@@ -13,6 +13,7 @@ const sr = vi.hoisted(() => ({
 }))
 const prisma = vi.hoisted(() => ({ flow: vi.fn(), manuscriptWithFigure: vi.fn() }))
 vi.mock('../../../api/systematicReview', () => ({ systematicReviewApi: sr }))
+vi.mock('../../../api/reviewQuality', () => ({ reviewQualityApi: { get: vi.fn(async () => { throw new Error('not loaded') }), sample: vi.fn(), label: vi.fn() } }))
 vi.mock('../../../api/prisma', () => ({ prismaApi: prisma, prismaUnreconciled: (e: { code?: string }) => (e?.code === 'PRISMA_UNRECONCILED' ? { issues: [] } : null) }))
 vi.mock('../../../hooks/useCreditGate', () => ({ useCreditGate: () => () => true }))
 vi.mock('../../prisma/prismaExport', () => ({ prismaPngBase64: vi.fn(async () => null) }))
