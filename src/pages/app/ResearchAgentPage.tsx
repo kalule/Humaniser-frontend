@@ -238,6 +238,21 @@ function ResearchTopicStep({
   const [level,    setLevel]      = useState<AcademicLevel>(project.academicLevel)
   const [topics,   setLocalTopics] = useState<ResearchTopic[]>(project.suggestedTopics)
   const [chosen,   setChosen]     = useState<ResearchTopic | null>(project.selectedTopic)
+  // Auto-select the user's pre-filled topic from the creation modal so "Confirm and continue"
+  // succeeds immediately instead of returning HTTP 422 when the user already typed their topic.
+  useEffect(() => {
+    if (!project.selectedTopic && prefillFromTitle && !chosen) {
+      const own: ResearchTopic = {
+        id: OWN_TOPIC_ID,
+        title: prefillFromTitle.trim(),
+        description: prefillFromTitle.trim(),
+        field: prefillFromTitle.trim(),
+        rationale: 'User-entered research topic',
+      }
+      setChosen(own)
+      selectTopic(project.id, own)
+    }
+  }, [project.id, project.selectedTopic, prefillFromTitle, chosen, selectTopic])
   // When a topic is confirmed, show the summary view. Clicking "Edit Topic" flips back.
   const [confirmed, setConfirmed] = useState(!!project.selectedTopic)
   const [showPrefillBanner, setShowPrefillBanner] = useState(!!prefillFromTitle)
@@ -4432,7 +4447,11 @@ function ChapterWriterView({
         showMethodologyRequiredToast()
         return
       }
-      const message = (err as { message?: string } | undefined)?.message ?? ''
+      const errObj = err as { message?: string; error?: string; response?: { data?: { error?: string | { message?: string }; message?: string } } } | undefined
+      const responseErr = typeof errObj?.response?.data?.error === 'string'
+        ? errObj.response.data.error
+        : errObj?.response?.data?.error?.message
+      const message = errObj?.message || errObj?.error || responseErr || errObj?.response?.data?.message || ''
       toast.error(message || 'Generation failed — check the server is running.')
     }
   }
@@ -4564,7 +4583,8 @@ function ChapterWriterView({
   }
 
   // With CONFIRM_APPROVAL_ISSUES off (default) Approve is already the "Approve anyway" call: no issues popup.
-  const handleApprove = async (acknowledgeConflicts = !CONFIRM_APPROVAL_ISSUES) => {
+  const handleApprove = async (acknowledgeConflicts: unknown = !CONFIRM_APPROVAL_ISSUES) => {
+    const ack = typeof acknowledgeConflicts === 'boolean' ? acknowledgeConflicts : !CONFIRM_APPROVAL_ISSUES
     // A double mousedown/click on the Approve button (DocumentSurface.tsx) has no button-level
     // guard of its own — each overlapping call would otherwise reach the same 409 and stack a
     // duplicate "unresolved citation issue" toast. Only blocks concurrent invocations; a
@@ -4579,7 +4599,7 @@ function ChapterWriterView({
       // for the same citation/fact acknowledgement that protects the interactive Generator flow.
       // The server still runs every integrity check and records/dismisses its flags through the
       // normal acknowledged-approval path; this only removes the redundant human confirmation.
-      const acknowledgeAgentIssues = project.generatorMode === 'AGENT' || acknowledgeConflicts
+      const acknowledgeAgentIssues = project.generatorMode === 'AGENT' || ack
       await approveSection(project.id, selectedCode, acknowledgeAgentIssues)
       // The approved text is what the store holds now; compare future edits with it, and drop the "edited" mark.
       const approvedNow = useResearchStore.getState().sections[project.id]?.find(x => x.code === selectedCode)
@@ -5311,7 +5331,7 @@ function ChapterWriterView({
                   onGenerate={(wc) => handleGenerate(wc)}
                   sectionWordLimit={defaultTargetWordCount}
                   onRegenerate={handleRegenerate}
-                  onApprove={handleApprove}
+                  onApprove={() => { void handleApprove() }}
                   onRequestBibliography={handleRequestBibliography}
                   onRequestLiteratureRefresh={refetchLiterature}
                   onResolveCitationGap={handleOpenReferences}
