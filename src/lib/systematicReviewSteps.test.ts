@@ -199,6 +199,15 @@ describe('Evidence grading', () => {
     expect(nextBlockedReason('evidence-grading', d)).toBeNull()
   })
 
+  it('is not complete when no outcome has study evidence because no study is included yet', () => {
+    const open = base({ fullTextScreeningSummary: { total: 57, included: 0, excluded: 0, needsManualReview: 0, pending: 20 } as never,
+      gradingSummary: grading({ totalOutcomes: 4, pending: 4, noEvidence: 4, low: 0, moderate: 0 }) })
+    expect(stepState('evidence-grading', open)).toEqual({ state: 'not-started', count: '4 outcomes · no study evidence yet' })
+    const empty = base({ fullTextScreeningSummary: { total: 5, included: 0, excluded: 5, needsManualReview: 0, pending: 0 } as never,
+      gradingSummary: grading({ totalOutcomes: 4, pending: 4, noEvidence: 4, low: 0, moderate: 0 }) })
+    expect(stepState('evidence-grading', empty)).toEqual({ state: 'complete', count: 'Nothing to grade' })
+  })
+
   it('still blocks while an outcome with evidence is ungraded, and counts the outcomes to update', () => {
     const d = base({ gradingSummary: grading({ pending: 2, noEvidence: 1, stale: 1 }) })
     expect(stepState('evidence-grading', d)).toEqual({ state: 'in-progress', count: '3 outcomes · 1 to update' })

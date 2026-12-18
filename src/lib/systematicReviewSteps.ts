@@ -149,7 +149,16 @@ export function stepState(id: StepId, d: SystematicReviewDetail): StepState {
       if (d.evidenceGradingSkipped) return { state: 'complete', count: 'Skipped' }
       // Outcomes no study reported on can never be graded, so they do not hold the step open (the step says why).
       const g = d.gradingSummary
-      if (g) return { state: g.pending > g.noEvidence ? 'in-progress' : 'complete', count: gradingStepCount(g) }
+      if (g) {
+        // When no outcome has any study evidence (for example no study is included yet), nothing has been graded: that is not "complete".
+        const graded = g.veryLow + g.low + g.moderate + g.high
+        if (graded === 0 && g.pending <= g.noEvidence) {
+          const ft = d.fullTextScreeningSummary
+          if (ft.included === 0 && settled(ft)) return { state: 'complete', count: 'Nothing to grade' }
+          return { state: 'not-started', count: `${plural(g.totalOutcomes, 'outcome')} · no study evidence yet` }
+        }
+        return { state: g.pending > g.noEvidence ? 'in-progress' : 'complete', count: gradingStepCount(g) }
+      }
       const s = d.evidenceGradingSummary
       if (!s) return { state: 'not-started', count: '0 outcomes' }
       return { state: s.pending > 0 ? 'in-progress' : 'complete', count: plural(s.totalOutcomes, 'outcome') }
