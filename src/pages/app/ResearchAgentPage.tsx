@@ -3714,7 +3714,7 @@ export interface ChapterActionsState {
   isThesisOrDissertation: boolean
 }
 
-function ChapterWriterView({
+export function ChapterWriterView({
   project,
   externalCode,
   actionsRef,
@@ -3829,6 +3829,9 @@ function ChapterWriterView({
   // always chasing the latest content rather than racing.
   const isSavingRef      = useRef(false)
   const pendingContentRef = useRef<{ sectionCode: string; content: string } | null>(null)
+  // The newest text typed on this page. A finished save compares itself with this: state read inside
+  // handleSave is from the render that started the save, so it cannot tell that typing went on (PS-01).
+  const latestEditRef     = useRef<{ sectionCode: string; content: string } | null>(null)
   // Guards against a double mousedown/click on Approve firing two concurrent
   // approveSection requests — the button has no in-flight disabled state of its own
   // (DocumentSurface's onApprove is a plain () => void), so each overlapping call would
@@ -4259,6 +4262,7 @@ function ChapterWriterView({
   const handleContentChange = (val: string) => {
     setLocalContent(val)
     setIsDirty(true)
+    if (activeSection) latestEditRef.current = { sectionCode: activeSection.code, content: val }
     // Updates the sidebar's word-count badge and status immediately, ahead of the
     // debounced save below — a pure local store write (no request), so the badge
     // no longer lags typing until the next save/approve/generate round-trip.
@@ -4271,11 +4275,13 @@ function ChapterWriterView({
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     // DocumentSurface's onSave fires with its own 1s debounce; keep a 4s
     // fallback here so tab-switching without triggering onSave still saves.
-    saveTimerRef.current = setTimeout(() => handleSave(val), 4000)
+    saveTimerRef.current = setTimeout(() => handleSave(val, true), 4000)
   }
 
-  const handleSave = async (content = localContent) => {
-    if (!activeSection || !isDirty) return
+  // `fromEdit`: called by a typing timer with the text it is for. That timer belongs to the render before the
+  // key was typed, whose `isDirty` is still false for a first or single edit, so it is not consulted.
+  const handleSave = async (content = localContent, fromEdit = false) => {
+    if (!activeSection || (!fromEdit && !isDirty)) return
     const sectionCode = activeSection.code
     // A save is already in flight — don't fire a second, overlapping request.
     // Stash this (newer) content and the in-flight save will pick it up next.
@@ -4287,9 +4293,11 @@ function ChapterWriterView({
     setIsSaving(true)
     setSaveFailed(false)
     let toSave: { sectionCode: string; content: string } | null = { sectionCode, content }
+    let saved = toSave
     try {
       while (toSave !== null) {
         await saveSection(project.id, toSave.sectionCode, toSave.content)
+        saved = toSave
         if (pendingContentRef.current !== null
             && (pendingContentRef.current.sectionCode !== toSave.sectionCode
                 || pendingContentRef.current.content !== toSave.content)) {
@@ -4299,7 +4307,13 @@ function ChapterWriterView({
           toSave = null
         }
       }
-      setIsDirty(false)
+      // Text typed while the request was running is newer than what was saved: stay dirty, so the saved
+      // copy is not shown over it. Its own timer saves it.
+      const latest = latestEditRef.current
+      if (!latest || (latest.sectionCode === saved.sectionCode && latest.content === saved.content)) {
+        setIsDirty(false)
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current) // the 4s fallback has nothing left to save
+      }
       setSaveFailed(false)
     } catch (err) {
       // SECTION_EDIT_CONFLICT (409) — this section's ContentVersion moved since it was loaded
@@ -5313,7 +5327,7 @@ function ChapterWriterView({
                   isStalled={isSectionStalled}
                   isSaving={isSaving}
                   saveStatus={deriveSaveStatus({ isSaving, isDirty, failed: saveFailed })}
-                  onRetrySave={() => handleSave(localContent)}
+                  onRetrySave={() => handleSave(localContent, true)}
                   approvalState={approvalState}
                   wordTarget={wordTarget}
                   onOpenHistory={handleOpenVersionHistory}
@@ -5327,7 +5341,7 @@ function ChapterWriterView({
                   improvementState={activeSection.improvementState}
                   methodologyReviewAdvisory={activeSection.methodologyReviewAdvisory}
                   onContentChange={handleContentChange}
-                  onSave={() => handleSave()}
+                  onSave={content => handleSave(content, true)}
                   onGenerate={(wc) => handleGenerate(wc)}
                   sectionWordLimit={defaultTargetWordCount}
                   onRegenerate={handleRegenerate}

@@ -92,7 +92,8 @@ interface DocumentSurfaceProps {
   /** When set, the research agent's activity for this section is listed (nothing shows while the agent is off). */
   agentProjectId?: string
   onContentChange:   (content: string) => void
-  onSave:            () => void
+  /** Called once typing pauses, with the text to save. */
+  onSave:            (content: string) => void
   onGenerate:        (wordCount: number) => void
   /** This section's share of the document length (for a proposal: src/data/proposalLengthBudget.ts). */
   sectionWordLimit:  number
@@ -339,10 +340,14 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   // initial content via useRef makes compareOptions always see the same value so TipTap
   // never calls setOptions for content changes. Our sync effect below owns all updates.
   const initialContent     = useRef(stripLeadingHeadingLines(content))
-  // Track the last content value we pushed into the editor so the sync effect can skip
-  // redundant setContent calls. Compared against the raw `content` prop (pre-strip) —
-  // this only needs to detect "did the prop change", not mirror what was rendered.
-  const lastSetContent     = useRef(content)
+  // The text each editor instance already holds, so the sync effect below only calls setContent for text
+  // that came from somewhere else. Compared against the raw `content` prop (pre-strip). A new instance
+  // (a remount) starts from `mountContent`, the text it was created with.
+  const mountContent       = useRef(content)
+  const heldContent        = useRef<{ editor: unknown; content: string }>({ editor: null, content })
+  // Text this editor emitted that the parent has not handed back yet: a render that is one key behind must
+  // not be mistaken for new content either.
+  const awaitingEcho       = useRef(new Set<string>())
   // Stable ref so CitationLink's decorations() (created once, at editor init) always
   // reads the latest style/known-surnames/literature/flags — see the CitationLink doc comment above.
   const citationLinkDataRef = useRef<CitationLinkData>({
@@ -391,27 +396,38 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
     onUpdate: ({ editor }) => {
       if (isProgrammatic.current) return
       const markdown = editor.storage.markdown.getMarkdown()
+      heldContent.current = { editor, content: markdown }
+      awaitingEcho.current.add(markdown)
       onContentChange(markdown)
       clearTimeout(saveTimerRef.current)
-      saveTimerRef.current = setTimeout(() => onSave(), 1000)
+      // The text goes with the call: this closure is from the render before the key was typed, so the
+      // parent's own copy of the text is one edit behind here.
+      saveTimerRef.current = setTimeout(() => onSave(markdown), 1000)
     },
   })
 
   // Sync external content into editor (e.g. after AI generation, tab switch).
   // `editor` must be in deps: if TipTap initializes after `content` has already
   // updated to the generated value, this effect needs to re-run when it becomes ready.
-  // We compare against `lastSetContent` (what we last pushed in) rather than
-  // `editor.storage.markdown.getMarkdown()` to avoid reserializing on every render.
-  // Cleanup resets lastSetContent so a React StrictMode remount always re-pushes content.
+  // We compare against `heldContent` (what we last pushed in, or the user last typed) rather than
+  // `editor.storage.markdown.getMarkdown()` to avoid reserializing on every render. Pushing the user's
+  // own text back re-parses the Markdown, which drops a trailing space and moves the caret (PS-01).
+  // No cleanup: undoing the record here would make the first key after a load look like new content. A
+  // StrictMode remount that creates a new editor is covered by keying the record on the instance.
   useEffect(() => {
     if (!editor || isGenerating) return
-    if (content === lastSetContent.current) return
-    const prev = lastSetContent.current
-    lastSetContent.current = content
+    const held = heldContent.current.editor === editor ? heldContent.current.content : mountContent.current
+    if (content === held) {
+      heldContent.current = { editor, content }
+      awaitingEcho.current.clear()
+      return
+    }
+    if (awaitingEcho.current.has(content)) return
+    awaitingEcho.current.clear()
+    heldContent.current = { editor, content }
     isProgrammatic.current = true
     editor.commands.setContent(stripLeadingHeadingLines(content), { emitUpdate: false })
     isProgrammatic.current = false
-    return () => { lastSetContent.current = prev }
   }, [content, isGenerating, editor])
 
   // Sync editable state; wrap in isProgrammatic so any transaction TipTap dispatches
