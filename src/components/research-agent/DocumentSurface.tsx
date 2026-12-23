@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CREDIT_COSTS } from '../../config/creditCosts'
-import { countBodyWords } from '../../lib/wordCount'
+import { countBodyWords, splitTrailingReferences } from '../../lib/wordCount'
 import { deriveSaveStatus, type SaveStatusKind } from '../../lib/saveStatus'
 import type { ApprovalState } from '../../lib/approvalState'
 import { ToolbarButton } from './ToolbarButton'
@@ -206,6 +206,7 @@ interface CitationLinkData {
   literature:       FetchedLiterature[]
   bibliography:     ParsedReference[]
   citationFlags:    CitationFlag[]
+  referenceList:    string
 }
 
 const citationLinkKey = new PluginKey('citationLink')
@@ -217,7 +218,7 @@ const CitationLink = Extension.create<{ dataRef: { current: CitationLinkData } }
       dataRef: {
         current: {
           style: 'apa7' as CitationStyle, knownMlaSurnames: new Set<string>(),
-          literature: [], bibliography: [], citationFlags: [],
+          literature: [], bibliography: [], citationFlags: [], referenceList: '',
         },
       },
     }
@@ -229,7 +230,7 @@ const CitationLink = Extension.create<{ dataRef: { current: CitationLinkData } }
         key: citationLinkKey,
         props: {
           decorations(state) {
-            const { style, knownMlaSurnames, literature, bibliography, citationFlags } = dataRef.current
+            const { style, knownMlaSurnames, literature, bibliography, citationFlags, referenceList } = dataRef.current
             const decos: Decoration[] = []
             state.doc.descendants((node, pos) => {
               if (!node.isText || !node.text) return
@@ -239,7 +240,7 @@ const CitationLink = Extension.create<{ dataRef: { current: CitationLinkData } }
                 const resolvedList = citationFlags.length === 0 ? null
                   : style === 'ieee'
                     ? (() => { const r = resolveIeeeHit(hit, bibliography, literature); return r ? [r] : null })()
-                    : resolveHitAgainstLiterature(hit, style, literature)
+                    : resolveHitAgainstLiterature(hit, style, literature, referenceList)
                 const flagged = resolvedList?.some(resolved => resolved.matchedSource
                   && citationFlags.some(f => f.status === 'Open' && f.doi.toLowerCase() === (resolved.doi ?? '').toLowerCase()))
 
@@ -352,7 +353,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   // reads the latest style/known-surnames/literature/flags — see the CitationLink doc comment above.
   const citationLinkDataRef = useRef<CitationLinkData>({
     style: citationStyle, knownMlaSurnames: new Set(),
-    literature: [], bibliography: [], citationFlags: [],
+    literature: [], bibliography: [], citationFlags: [], referenceList: '',
   })
 
   const editor = useEditor({
@@ -459,19 +460,21 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
     [literature],
   )
 
+  const referenceList = useMemo(() => splitTrailingReferences(content.replace(/\r\n/g, '\n')).tail, [content])
+
   // Push the latest style/surnames/literature/flags into the ref CitationLink's decorations()
   // reads, then dispatch a no-op transaction so ProseMirror recomputes them immediately —
   // decorations() only re-runs on a new editor state, not on plain prop changes.
   useEffect(() => {
     citationLinkDataRef.current = {
       style: citationStyle, knownMlaSurnames,
-      literature: literature ?? [], bibliography: bibliography ?? [], citationFlags: citationFlags ?? [],
+      literature: literature ?? [], bibliography: bibliography ?? [], citationFlags: citationFlags ?? [], referenceList,
     }
     if (!editor) return
     isProgrammatic.current = true
     editor.view.dispatch(editor.state.tr.setMeta('citationDataRefresh', true))
     isProgrammatic.current = false
-  }, [citationStyle, knownMlaSurnames, literature, bibliography, citationFlags, editor])
+  }, [citationStyle, knownMlaSurnames, literature, bibliography, citationFlags, referenceList, editor])
 
   const [activeCitation, setActiveCitation] = useState<{
     hit:    CitationHit
@@ -515,7 +518,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
       return [resolved ?? { displayTitle: `[${activeCitation.hit.inner}]`, matchedSource: false }]
     }
     if (!literature) return 'loading'
-    return resolveHitAgainstLiterature(activeCitation.hit, activeCitation.style, literature)
+    return resolveHitAgainstLiterature(activeCitation.hit, activeCitation.style, literature, referenceList)
       ?? [{ displayTitle: `(${activeCitation.hit.inner})`, matchedSource: false }]
   })()
 

@@ -139,3 +139,17 @@ describe('DocumentSurface editor content', () => {
     expect(editor.textContent).toContain('(Dabone, 2024)')
   })
 })
+
+describe('two papers by one author in one year (PS-02)', () => {
+  it('opens the paper the section\'s reference list names, with no ambiguity warning', async () => {
+    const paper = (id: string) => ({ id, title: `Title ${id}`, authors: 'Marc Dabone', year: 2024, doi: `10.1/${id}`,
+      harvardCitation: '', apaCitation: '', source: 'OpenAlex', includedByStudent: true, citationCount: 0, citedInSections: [] })
+    const { container } = surface({
+      literature: [paper('other'), paper('listed')],
+      content: "Leadership shapes performance (Dabone, 2024).\n\n### References (1)\n\n1. Dabone, M. (2024) 'Title listed', *J*. Available at: https://doi.org/10.1/listed",
+    })
+    fireEvent.click(container.querySelector('[data-citation-inner="Dabone, 2024"]')!)
+    expect(await screen.findByText('Title listed')).toBeTruthy()
+    expect(screen.queryByText('Ambiguous')).toBeNull()
+  })
+})

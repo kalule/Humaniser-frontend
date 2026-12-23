@@ -194,3 +194,41 @@ describe('resolveHitAgainstLiterature — same author and year', () => {
     expect(second.candidates).toBeUndefined()
   })
 })
+
+// PS-02: the server keeps a citation the section's own reference list, or its co-authors, tie to one paper. The card must
+// then show that paper, not the first row in the project. Same cases as the backend's AgentCitationBindingTests.
+describe('resolveHitAgainstLiterature — the section settles a same-author, same-year clash', () => {
+  const images = lit({ id: 'images', title: 'Image retrieval', authors: 'Min Yang, Kai Zhou, Fei Wu', year: 2025, doi: '10.1000/images' })
+  const expansion = lit({ id: 'expansion', title: 'Query expansion', authors: 'Lei Yang, Bo Chen, Hua Li', year: 2025, doi: '10.1000/expansion' })
+  const entry = (l: FetchedLiterature, name: string) => `${name} (${l.year}) '${l.title}', *Journal*.${l.doi ? ` Available at: https://doi.org/${l.doi}` : ''}`
+  const list = (...entries: string[]) => `\n\n### References (${entries.length})\n\n` + entries.map((e, i) => `${i + 1}. ${e}`).join('\n')
+  const resolve = (inner: string, literature: FetchedLiterature[], referenceList?: string) =>
+    resolveHitAgainstLiterature({ from: 0, to: inner.length + 2, inner }, 'harvard', literature, referenceList)![0]
+
+  it('shows the only one of the papers the section lists', () => {
+    const r = resolve('Yang et al., 2025', [images, expansion], list(entry(expansion, 'Yang, L., Chen, B., Li, H.')))
+    expect(r).toMatchObject({ doi: '10.1000/expansion', candidates: undefined })
+  })
+
+  it('stays ambiguous when the section lists both, or lists a second one with no DOI', () => {
+    const both = list(entry(expansion, 'Yang, L., Chen, B., Li, H.'), entry(images, 'Yang, M., Zhou, K., Wu, F.'))
+    expect(resolve('Yang et al., 2025', [images, expansion], both).candidates).toHaveLength(2)
+    const noDoi = { ...images, doi: undefined }
+    const mixed = list(entry(expansion, 'Yang, L., Chen, B., Li, H.'), entry(noDoi, 'Yang, M., Zhou, K., Wu, F.'))
+    expect(resolve('Yang et al., 2025', [noDoi, expansion], mixed).candidates).toHaveLength(2)
+  })
+
+  const goel = lit({ id: 'goel', title: 'Sparse', authors: 'Ravi Kumar, Sunil Goel', year: 2025, doi: '10.1000/goel' })
+  const patel = lit({ id: 'patel', title: 'Dense', authors: 'Vijay Kumar, Dev Patel', year: 2025, doi: '10.1000/patel' })
+
+  it('uses co-authors that name one paper, and trusts neither when they contradict the list', () => {
+    expect(resolve('Kumar and Patel, 2025', [goel, patel])).toMatchObject({ doi: '10.1000/patel', candidates: undefined })
+    expect(resolve('Kumar and Patel, 2025', [goel, patel], list(entry(goel, 'Kumar, R., Goel, S.'))).candidates).toHaveLength(2)
+  })
+
+  it('treats a preprint and its published version as one paper and shows the listed version', () => {
+    const preprint = { ...expansion, id: 'pre', doi: '10.48550/arxiv.2501.1' }
+    const r = resolve('Yang et al., 2025', [preprint, expansion], list(entry(expansion, 'Yang, L., Chen, B., Li, H.')))
+    expect(r).toMatchObject({ doi: '10.1000/expansion', candidates: undefined })
+  })
+})

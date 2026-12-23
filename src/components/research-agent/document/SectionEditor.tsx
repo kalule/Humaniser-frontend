@@ -109,14 +109,16 @@ export function SectionEditor({
 }: SectionEditorProps) {
   // â”€â”€ Citations: resolved to pinned sources when shown; the stored text is never changed by this.
   const citationData = useContext(CitationDataContext)
+  const referenceList = referencesTail(content)
   const citationCtx = useMemo<CitationContext>(() => citationData
     ? {
         ...citationData,
+        referenceList,
         flags: citationData.flags.filter(f => f.sectionCode === code && f.status === 'Open'),
         checks: citationData.checks?.[code],
         pending: citationsPending,
       }
-    : { ...EMPTY_CITATION_CONTEXT, pending: citationsPending }, [citationData, code, citationsPending])
+    : { ...EMPTY_CITATION_CONTEXT, pending: citationsPending }, [citationData, code, citationsPending, referenceList])
   const citationRef = useRef<CitationContext>(citationCtx)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [card, setCard] = useState<OpenCard | null>(null)

@@ -153,6 +153,8 @@ export interface CitationContext {
   style:        CitationStyle
   literature:   FetchedLiterature[]
   bibliography: ParsedReference[]
+  /** This section's own reference list, which the editor does not show: it settles a same-author, same-year clash. */
+  referenceList?: string
   /** Open citation flags for this section. */
   flags:        CitationFlag[]
   /** Flags are not shown, so no flag does not mean no issue: the card says "not checked" rather than "no issues found". */
@@ -264,7 +266,7 @@ const hitTextOf = (hit: CitationHit & { text?: string }) => hit.text ?? `(${hit.
 export function describeCitation(hit: CitationHit & { text?: string }, surroundingText: string, ctx: CitationContext, dirty = false): CitationCardEntry[] {
   const resolved = ctx.style === 'ieee'
     ? (() => { const r = resolveIeeeHit(hit, ctx.bibliography, ctx.literature); return r ? [r] : [] })()
-    : resolveHitAgainstLiterature(hit, ctx.style, ctx.literature) ?? []
+    : resolveHitAgainstLiterature(hit, ctx.style, ctx.literature, ctx.referenceList) ?? []
   const clauses = ctx.style === 'ieee' || ctx.style === 'mla' ? [hit.inner] : hit.inner.split(';').map(c => c.trim()).filter(Boolean)
   if (resolved.length === 0) {
     return [{ clause: hit.inner, title: `(${hit.inner})`, sourceExists: false, ambiguous: false, fullTextPinned: null,

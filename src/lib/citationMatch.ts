@@ -98,9 +98,9 @@ export interface CitationCandidate {
 }
 
 export interface ResolvedCitation {
-  /** Set only when two or more sources share the cited author and year. The first is still the one
-   *  shown (and the one the server resolves unless the reference list names a DOI), so the popover
-   *  must tell the reader the choice is not certain rather than present it as the source. */
+  /** Set only when two or more papers share the cited author and year and the section does not settle
+   *  which one is meant (see identifyCitedPaper). The first is still the one shown, so the popover must
+   *  tell the reader the choice is not certain rather than present it as the source. */
   candidates?:    CitationCandidate[]
   displayTitle:   string           // bold heading — literature title, or the raw matched text as fallback
   authors?:       string
@@ -116,13 +116,13 @@ function firstSurname(authors: string): string | null {
 }
 
 // apa7/harvard: "Smith, 2023" / "Smith & Jones, 2023" / "Smith et al., 2023" → first surname + year.
-function parseYearStyleInner(inner: string): { surname: string; year: string } | null {
+function parseYearStyleInner(inner: string): { surname: string; year: string; authorPart: string } | null {
   const yearMatch = inner.match(YEAR_SUFFIX_RE)
   if (!yearMatch) return null
   const authorPart  = inner.slice(0, yearMatch.index).trim().replace(/\s+et\s+al\.?\s*,?$/i, '')
   const surnameFirst = extractSurnamesFromAuthors(authorPart)[0]
   if (!surnameFirst) return null
-  return { surname: surnameFirst, year: yearMatch[1].replace(/[a-z]$/, '') }
+  return { surname: surnameFirst, year: yearMatch[1].replace(/[a-z]$/, ''), authorPart }
 }
 
 interface LiteratureIndex {
@@ -154,7 +154,67 @@ function indexLiterature(literature: readonly FetchedLiterature[]): LiteratureIn
   return index
 }
 
-function resolveOne(clauseText: string, style: CitationStyle, literature: FetchedLiterature[]): ResolvedCitation | null {
+const bareDoi = (doi: string | undefined) => (doi ?? '').trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/, '')
+const titleKey = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const nameKey = (name: string) => foldNamePunctuation(name).normalize('NFKC').toUpperCase()
+
+/** Two rows for one real paper, e.g. a preprint and its published version. Mirrors the server's IsSamePaper. */
+function isSamePaper(a: FetchedLiterature, b: FetchedLiterature): boolean {
+  if (a.id === b.id || (bareDoi(a.doi) !== '' && bareDoi(a.doi) === bareDoi(b.doi))) return true
+  return String(a.year) === String(b.year) && titleKey(a.title) !== '' && titleKey(a.title) === titleKey(b.title)
+    && firstSurname(a.authors) === firstSurname(b.authors)
+}
+
+interface ReferenceEntry { doi: string; surname: string | null; year: string | null }
+
+/** The numbered entries of a section's own reference list. Mirrors the server's ParseIeeeReferenceEntries. */
+function parseReferenceList(referenceList: string): ReferenceEntry[] {
+  return referenceList.split('\n').map(l => l.trim()).filter(l => /^\d+\.\s/.test(l)).map(line => {
+    const text = line.replace(/^\d+\.\s*/, '')
+    const doi = (text.match(/https?:\/\/doi\.org\/\S+/) ?? text.match(/doi:\S+/))?.[0].replace(/[.)\]]+$/, '')
+    const year = text.match(/\((?:(\d{4})[a-z]?|n\.\s?d\.?)\)/)
+    return { doi: bareDoi(doi), surname: year ? firstSurname(text.slice(0, year.index).trim()) : null, year: year ? (year[1] ?? '0') : null }
+  })
+}
+
+/**
+ * The one paper an author-year citation names, or undefined when the section does not settle it (PS-02). Mirrors the
+ * server's IdentifyCitedPaper, so the card shows the paper the server checked: the section's reference list decides only
+ * when it holds exactly one paper for that author and year, the cited co-authors only when they name exactly one, and a
+ * disagreement settles nothing.
+ */
+function identifyCitedPaper(
+  sameKey: FetchedLiterature[], referenceList: string, surname: string, year: string, authorPart: string,
+): FetchedLiterature | undefined {
+  if (sameKey.length < 2) return sameKey[0]
+  const papers: FetchedLiterature[][] = []
+  for (const l of sameKey) {
+    const known = papers.find(p => p.some(row => isSamePaper(row, l)))
+    if (known) known.push(l); else papers.push([l])
+  }
+  const entries = parseReferenceList(referenceList)
+    .map(e => ({ row: e.doi ? sameKey.find(l => bareDoi(l.doi) === e.doi) : undefined, sameName: e.surname === surname && e.year === year }))
+    .filter(e => e.row || e.sameName)
+  // The version the section lists, so the answer does not depend on row order.
+  const rowOf = (paper: FetchedLiterature[]) => entries.find(e => e.row && paper.includes(e.row))?.row ?? paper[0]
+  if (papers.length === 1) return rowOf(papers[0])
+
+  const listed = papers.filter(p => entries.some(e => e.row && p.includes(e.row)))
+  const byList = listed.length === 1 && entries.every(e => e.row) ? listed[0] : undefined
+  const cited = [...new Set(extractSurnamesFromAuthors(authorPart).map(nameKey))]
+  const named = cited.length < 2 ? [] : papers.filter(p => p.some(row => {
+    const authors = new Set(extractSurnamesFromAuthors(row.authors).map(nameKey))
+    return cited.every(c => authors.has(c))
+  }))
+  const byCoAuthors = named.length === 1 ? named[0] : undefined
+  if (byList && byCoAuthors && byList !== byCoAuthors) return undefined
+  const paper = byList ?? byCoAuthors
+  return paper && rowOf(paper)
+}
+
+function resolveOne(
+  clauseText: string, style: CitationStyle, literature: FetchedLiterature[], referenceList: string,
+): ResolvedCitation | null {
   let match: FetchedLiterature | undefined
   let sameKey: FetchedLiterature[] = []
   const index = indexLiterature(literature)
@@ -165,7 +225,9 @@ function resolveOne(clauseText: string, style: CitationStyle, literature: Fetche
     const parsed = parseYearStyleInner(clauseText)
     if (!parsed) return null
     sameKey = index.bySurnameYear.get(`${parsed.surname}|${parsed.year}`) ?? []
-    match = sameKey[0]
+    const identified = identifyCitedPaper(sameKey, referenceList, parsed.surname, parsed.year, parsed.authorPart)
+    match = identified ?? sameKey[0]
+    if (identified) sameKey = [identified]
   }
 
   if (!match) {
@@ -200,21 +262,25 @@ function resolveOne(clauseText: string, style: CitationStyle, literature: Fetche
 // source — and only ever showed one (wrong) result. MLA/IEEE hits are never grouped
 // this way (MLA has no year to anchor a `;` split on; IEEE resolves separately via
 // resolveIeeeHit), so they always return a single-element array.
+//
+// `referenceList` is the reference list of the section the hit is in: it settles which of two
+// same-surname, same-year papers is cited (see identifyCitedPaper).
 export function resolveHitAgainstLiterature(
   hit:       CitationHit,
   style:     CitationStyle,
   literature: FetchedLiterature[],
+  referenceList = '',
 ): ResolvedCitation[] | null {
   if (style === 'ieee') return null // needs the compiled bibliography — resolved separately
 
   if (style === 'mla') {
-    const resolved = resolveOne(hit.inner, style, literature)
+    const resolved = resolveOne(hit.inner, style, literature, referenceList)
     return resolved ? [resolved] : null
   }
 
   const clauses = hit.inner.split(';').map(c => c.trim()).filter(Boolean)
   const resolved = clauses
-    .map(clause => resolveOne(clause, style, literature))
+    .map(clause => resolveOne(clause, style, literature, referenceList))
     .filter((r): r is ResolvedCitation => r !== null)
 
   return resolved.length > 0 ? resolved : null

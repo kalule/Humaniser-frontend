@@ -26,10 +26,10 @@ const partly: CitationFlag = { id: 'f1', sectionCode: '1.0', doi: '10.1/klishi',
 
 const saveSection = vi.fn().mockResolvedValue(undefined)
 
-function renderEditor(content: string, editable = true) {
+function renderEditor(content: string, editable = true, literature = [klishi, nkohla]) {
   act(() => { useResearchStore.setState({ sections: { p: [] }, saveSection }) })
   return render(
-    <CitationDataContext.Provider value={{ style: 'harvard', literature: [klishi, nkohla], bibliography: [], flags: [partly] }}>
+    <CitationDataContext.Provider value={{ style: 'harvard', literature, bibliography: [], flags: [partly] }}>
       <SectionEditor projectId="p" code="1.0" content={content} editable={editable} label="1.0 Introduction"
         onDemoted={() => {}} registerFlush={() => {}} />
     </CitationDataContext.Provider>,
@@ -98,5 +98,19 @@ describe('inline citations in the Document editor', () => {
     const card = await screen.findByRole('group', { name: 'Citation details' })
     fireEvent.keyDown(card, { key: 'Escape' })
     expect(screen.queryByRole('group', { name: 'Citation details' })).toBeNull()
+  })
+})
+
+describe('two papers by one author in one year (PS-02)', () => {
+  it('shows the paper in this section\'s own reference list, which the editor hides', async () => {
+    const other = lit('other', 'Lindiwe Klishi', 2024)
+    const { container } = renderEditor(
+      "Outages raise costs (Klishi, 2024).\n\n### References (1)\n1. Klishi, L. (2024) 'Title klishi', *J*. Available at: https://doi.org/10.1/klishi",
+      true, [other, klishi])
+    await waitFor(() => expect(container.querySelector('.dm-cite')).not.toBeNull())
+    fireEvent.mouseOver(container.querySelector('.dm-cite')!)
+    const card = await screen.findByRole('group', { name: 'Citation details' })
+    expect(card.textContent).toContain('Title klishi')
+    expect(card.textContent).not.toContain('Title other')
   })
 })
