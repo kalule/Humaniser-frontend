@@ -84,6 +84,7 @@ import { STEPS, SECTION_PROMPTS, getStepLabel } from '../../data/proposalOutline
 import { sectionWordLimit, PROPOSAL_SECTION_WORD_LIMITS } from '../../data/proposalLengthBudget'
 import { abstractLockedReason as abstractLockedReasonFor, isAbstractStepLocked } from './abstractStepStatus'
 import { canDraft, dedupeSections, DEFERRABLE_SECTIONS, isDraftAheadOn, type DraftDecision } from '../../lib/sectionWorkflow'
+import { adjacentStep, introductionWaits } from '../../lib/stepNavigation'
 import { guidedParamsFor } from '../../lib/documentOutline'
 import { parseView, readStoredView, storeView, type ResearchAgentView } from '../../lib/researchAgentView'
 import { DocumentModeView, type DocumentModeActions, type DocumentModeActionsState } from '../../components/research-agent/document/DocumentModeView'
@@ -3491,6 +3492,7 @@ function StepRail({
     const isActive = rowKind === 'active'
     const isNextUp = rowKind === 'next-up'
     const isLocked = status === 'locked'
+    const writtenLast = step.id === '1.0' && introductionWaits(sections)
     // References / Full Document / Download that haven't been reached: say so, rather than an empty circle.
     const notGenerated = step.type === 'output' && status === 'todo'
     const sec = sections.find(s => s.code === step.id)
@@ -3561,6 +3563,7 @@ function StepRail({
           <StepStatusLabel status={setupStatus} />
         )}
         {reason && <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>{reason}</span>}
+        {writtenLast && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Written last</span>}
         {isNextUp && <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-amber-text)' }}>Next up</span>}
         {showEdited && <span style={{ fontSize: 10, color: 'var(--color-amber-text)' }}>Edited since approval</span>}
         {notGenerated && (
@@ -4455,6 +4458,10 @@ export function ChapterWriterView({
 
   // Returns true when drafting may proceed; otherwise explains why and returns false.
   const passesDraftGate = () => {
+    if (selectedCode === '1.0' && introductionWaits(uniqueSections)) {
+      toast.error('The Introduction is written last, from the sections it introduces. Write those first.')
+      return false
+    }
     const decision = draftDecision()
     if (!decision || decision.allowed) return true
     if (decision.blocker === 'methodology') showMethodologyRequiredToast()
@@ -5548,7 +5555,11 @@ export default function ResearchAgentPage() {
       : (project?.currentStep ?? 0)
 
   const stepType = requestedSectionCode ? 'chapter' : (STEPS[currentStep]?.type ?? 'wizard')
-  const nextStep = currentStep < STEPS.length - 1 ? STEPS[currentStep + 1] : null
+  // PS-06: Next and Previous follow the order the sections are written in, which the server enforces, not reading order.
+  const nextIdx = adjacentStep(currentStep, 1, pageSections, project?.documentType)
+  const previousIdx = adjacentStep(currentStep, -1, pageSections, project?.documentType)
+  const nextStep = nextIdx === null ? null : STEPS[nextIdx]
+  const onWaitingIntroduction = STEPS[currentStep]?.id === '1.0' && introductionWaits(pageSections)
 
   /** `confirm` is a setup step the student confirms by moving on; it counts once the server has accepted the move. */
   const goToStep = (idx: number, confirm?: SetupStepId) => {
@@ -5585,9 +5596,9 @@ export default function ResearchAgentPage() {
 
   const goNext = () => {
     const id = STEPS[currentStep]?.id as SetupStepId
-    goToStep(currentStep + 1, SETUP_STEP_IDS.includes(id) ? id : undefined)
+    if (nextIdx !== null) goToStep(nextIdx, SETUP_STEP_IDS.includes(id) ? id : undefined)
   }
-  const goBack = () => goToStep(currentStep - 1)
+  const goBack = () => { if (previousIdx !== null) goToStep(previousIdx) }
 
   // From Document mode: open one section in Guided (drafting and flag-repair tools live there).
   const openGuidedAt = useCallback((code: string) => {
@@ -5637,7 +5648,7 @@ export default function ResearchAgentPage() {
   // Hypotheses (4.4), which can wait for the analysis plan (5.7) that decides whether it is needed.
   const onDeferrableSection = stepType === 'chapter' && !!activeChapterSection
     && DEFERRABLE_SECTIONS.has(activeChapterSection.code) && activeChapterSection.status !== 'Approved'
-  const nextDisabledForChapter = stepType === 'chapter' && activeChapterSection?.status !== 'Approved' && !onDeferrableSection
+  const nextDisabledForChapter = stepType === 'chapter' && activeChapterSection?.status !== 'Approved' && !onDeferrableSection && !onWaitingIntroduction
   // Next must stay locked on Research Title until a title is actually chosen or written —
   // previously nothing blocked moving on with no title at all (Research Agent UX audit).
   const nextDisabledForTitle = STEPS[currentStep]?.id === 'research-title'
@@ -5646,7 +5657,7 @@ export default function ResearchAgentPage() {
   // setup step is filled in); secondary while it is not. The last step stays green.
   const nextVariant: 'default' | 'purple' | 'green' = (() => {
     if (currentStep >= STEPS.length - 1) return 'green'
-    if (stepType === 'chapter') return activeChapterSection?.status === 'Approved' && !nextDisabledForChapter ? 'purple' : 'default'
+    if (stepType === 'chapter') return (activeChapterSection?.status === 'Approved' && !nextDisabledForChapter) || onWaitingIntroduction ? 'purple' : 'default'
     if (stepType === 'wizard') return nextDisabledForTitle ? 'default' : 'purple'
     return 'default'
   })()
@@ -5933,7 +5944,7 @@ export default function ResearchAgentPage() {
           {/* Previous */}
           <button
             onClick={goBack}
-            disabled={currentStep === 0}
+            disabled={previousIdx === null}
             aria-label="Go to previous step"
             className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[13px] hover:bg-slate-50 disabled:bg-slate-100 disabled:border-dashed disabled:text-slate-500 disabled:cursor-not-allowed disabled:hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent focus-visible:ring-offset-2"
             style={{ border: '1px solid var(--border-strong)', color: 'var(--text-secondary)' }}
@@ -5947,6 +5958,8 @@ export default function ResearchAgentPage() {
           <p className="flex-1 text-center text-[12px]" style={{ color: 'var(--text-secondary)' }}>
             {stepType === 'chapter' && nextStep && nextDisabledForChapter
               ? `Approve this section to unlock ${readableStepLabel(nextStep.label)}`
+              : onWaitingIntroduction
+              ? 'The Introduction is written last, from the sections it introduces'
               : onDeferrableSection
               ? 'Hypotheses can wait until your analysis plan (5.7) is written'
               : nextDisabledForTitle ? 'Choose or write a title to continue'

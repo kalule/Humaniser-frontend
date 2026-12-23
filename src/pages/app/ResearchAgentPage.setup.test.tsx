@@ -186,6 +186,42 @@ describe('PS-07 and PS-21: a step is confirmed when the server accepts it', () =
   })
 })
 
+describe('PS-06: the Introduction is written last', () => {
+  it('leads from setup to 1.2 Background and names it on the button', async () => {
+    start({ currentStep: 4, sectionContent: { literature: 'Smith, J. (2020). A study.' } })
+    open(); await settle()
+    expect(next().getAttribute('aria-label')).toMatch(/1\.2 Background/)
+    fireEvent.click(next()); await settle()
+    expect(server.project.currentStep).toBe(6)
+  })
+
+  it('marks 1.0 "Written last" until what it introduces exists', async () => {
+    start({ currentStep: 6 })
+    open(); await settle()
+    expect(within(railRow(/Introduction/)).getByText('Written last')).toBeTruthy()
+    cleanup()
+    start({ currentStep: 6 }, [section('1.0'), section('1.2')])
+    open(); await settle()
+    expect(within(railRow(/Introduction/)).queryByText('Written last')).toBeNull()
+  })
+
+  it('does not leave a student who is already on 1.0 stuck there', async () => {
+    start({ currentStep: 5 })
+    open(); await settle()
+    expect(next().getAttribute('aria-label')).toMatch(/1\.2 Background/)
+    expect((next() as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('offers 1.0 after the last chapter, and References after it', async () => {
+    start({}, [section('1.0', { status: 'Approved', content: 'x' }), section('6.3', { status: 'Approved', content: 'x' })])
+    open('?step=30'); await settle()
+    expect(next().getAttribute('aria-label')).toMatch(/Chapter 1: Introduction/)
+    cleanup()
+    open('?step=5'); await settle()
+    expect(next().getAttribute('aria-label')).toMatch(/References/)
+  })
+})
+
 describe('PS-11: confirming the methodology', () => {
   const unconfirmed = { currentStep: 3, confirmedMethodology: null, methodologyType: '' }
 
