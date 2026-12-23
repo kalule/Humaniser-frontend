@@ -222,8 +222,11 @@ const OWN_TOPIC_ID = '__own_topic__'
 
 function ResearchTopicStep({
   project,
+  isLoaded,
 }: {
   project: ResearchProject
+  /** The project shown is the server's copy, not one this browser kept from before. */
+  isLoaded: boolean
   onNext:  () => void
 }) {
   const { selectTopic, setGeneratedTitles, syncProject, updateProject } = useResearchStore()
@@ -240,19 +243,26 @@ function ResearchTopicStep({
   const [chosen,   setChosen]     = useState<ResearchTopic | null>(project.selectedTopic)
   // Auto-select the user's pre-filled topic from the creation modal so "Confirm and continue"
   // succeeds immediately instead of returning HTTP 422 when the user already typed their topic.
+  // PS-08: put back when a load replaces the project with a copy that has no topic (the card stayed ticked while the project
+  // had none), and saved like a clicked card. Saved once, and only over the server's own copy: a save sends the whole
+  // project, so one from a copy this browser kept could put old values over newer ones.
+  const prefillRef = useRef<'none' | 'unsaved' | 'saved'>('none')
   useEffect(() => {
-    if (!project.selectedTopic && prefillFromTitle && !chosen) {
-      const own: ResearchTopic = {
-        id: OWN_TOPIC_ID,
-        title: prefillFromTitle.trim(),
-        description: prefillFromTitle.trim(),
-        field: prefillFromTitle.trim(),
-        rationale: 'User-entered research topic',
-      }
-      setChosen(own)
+    if (!project.selectedTopic) {
+      const own = chosen ?? (prefillFromTitle
+        ? { id: OWN_TOPIC_ID, title: prefillFromTitle.trim(), description: '', tags: [], gapSummary: '' } : null)
+      if (!own) return
+      if (!chosen) setChosen(own)
       selectTopic(project.id, own)
+      if (!project.fieldInterest && own.id === OWN_TOPIC_ID) updateProject(project.id, { fieldInterest: own.title })
+      if (prefillRef.current === 'none') prefillRef.current = 'unsaved'
+      return // the selection changes the project, which runs this again
     }
-  }, [project.id, project.selectedTopic, prefillFromTitle, chosen, selectTopic])
+    if (!isLoaded || prefillRef.current !== 'unsaved') return
+    prefillRef.current = 'saved'
+    if (chosen && project.selectedTopic.title !== chosen.title) { setChosen(project.selectedTopic); return } // chosen elsewhere since
+    syncProject(project.id).catch(() => toast.error('Could not save your topic. Try again.'))
+  }, [project.id, project.selectedTopic, project.fieldInterest, isLoaded, prefillFromTitle, chosen, selectTopic, updateProject, syncProject])
   // When a topic is confirmed, show the summary view. Clicking "Edit Topic" flips back.
   const [confirmed, setConfirmed] = useState(!!project.selectedTopic)
   const [showPrefillBanner, setShowPrefillBanner] = useState(!!prefillFromTitle)
@@ -2465,8 +2475,9 @@ function DownloadStep({ project }: { project: ResearchProject }) {
 
 // ── Step router ───────────────────────────────────────────────────────────────
 
-function StepContent({ project, stepIdx, onNext, onStartWriting }: {
+function StepContent({ project, isLoaded, stepIdx, onNext, onStartWriting }: {
   project:        ResearchProject
+  isLoaded:       boolean
   stepIdx:        number
   onNext:         () => void
   onStartWriting?: () => void
@@ -2475,7 +2486,7 @@ function StepContent({ project, stepIdx, onNext, onStartWriting }: {
   if (!step) return null
 
   switch (step.id) {
-    case 'research-topic': return <ResearchTopicStep project={project} onNext={onNext} />
+    case 'research-topic': return <ResearchTopicStep project={project} isLoaded={isLoaded} onNext={onNext} />
     case 'research-title': return <ResearchTitleStep project={project} />
     case 'location':       return <LocationStep project={project} />
     case 'methodology-type': return <MethodologyTypeStep project={project} />
@@ -5424,6 +5435,7 @@ export default function ResearchAgentPage() {
 
   const [citeMenuOpen, setCiteMenuOpen] = useState(false)
   const [loadError,    setLoadError]    = useState(false)
+  const [loadedId,     setLoadedId]     = useState<string | null>(null)
   // StepRail becomes a mobile slide-in drawer below the md breakpoint; desktop ignores this.
   const [railOpen,     setRailOpen]     = useState(false)
 
@@ -5485,7 +5497,9 @@ export default function ResearchAgentPage() {
 
   useEffect(() => {
     if (!projectId || projectId === 'new') return
-    loadProject(projectId).catch(() => {
+    loadProject(projectId).then(() => {
+      setLoadedId(projectId)
+    }, () => {
       if (!projects.some(p => p.id === projectId)) setLoadError(true)
     })
   }, [projectId])
@@ -5870,7 +5884,7 @@ export default function ResearchAgentPage() {
                       subtitle={STEPS[currentStep].description}
                     />
                   )}
-                  <StepContent project={project} stepIdx={currentStep} onNext={goNext} />
+                  <StepContent project={project} isLoaded={loadedId === project.id} stepIdx={currentStep} onNext={goNext} />
                   <div className="h-20" />
                 </>
               </motion.div>

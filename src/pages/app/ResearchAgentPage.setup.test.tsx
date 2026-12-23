@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Phase 3 workflow defects (PS-06, PS-07, PS-08, PS-11, PS-21), through the real page and store. Only the HTTP client is
+// replaced, by a small server that keeps one project and applies the server's own setup rules.
+type Json = Record<string, unknown>
+const CONFIRMED = 'setupConfirmedSteps'
+const server = vi.hoisted(() => ({
+  project: {} as Record<string, unknown>,
+  sections: [] as Record<string, unknown>[],
+  patches: [] as Record<string, unknown>[],
+  confirms: [] as Record<string, unknown>[],
+  /** Holds the first GET of the project until released, as a slow network does. */
+  holdGet: null as Promise<void> | null,
+}))
+
+vi.mock('../../api/client', () => {
+  const ok = (data: unknown) => Promise.resolve({ data: { success: true, data: structuredClone(data) } })
+  const client = {
+    get: async (url: string) => {
+      if (/\/projects\/p1$/.test(url)) {
+        const snapshot = structuredClone(server.project)
+        if (server.holdGet) await server.holdGet
+        return ok(snapshot)
+      }
+      if (/\/sections$/.test(url)) return ok(server.sections)
+      return ok([])
+    },
+    post: async (url: string, body: Json) => {
+      if (/\/methodology\/confirm$/.test(url)) {
+        server.confirms.push(body)
+        await new Promise(r => setTimeout(r, 5))
+        server.project = { ...server.project, methodologyType: body.methodologyType, confirmedMethodology: { ...body, version: 1 } }
+        return ok(server.project)
+      }
+      if (/\/sections/.test(url)) return ok(server.sections)
+      return ok(url.includes('methodology-recommendation') ? { approach: 'Quantitative', design: 'Experimental', dataCollection: [], analysis: [],
+        timeFrame: 'Unspecified', rationale: 'r', signals: [], assumptions: [], missingInformation: [], confidence: 'High', confidenceReason: '', clarificationOptions: [] } : [])
+    },
+    put: () => ok({}), delete: () => ok({}),
+    patch: async (url: string, body: Json) => {
+      if (!/\/projects\/p1$/.test(url)) return ok({})
+      server.patches.push(body)
+      const from = server.project.currentStep as number
+      const to = body.currentStep as number
+      const content = body.sectionContent as Record<string, string>
+      const hasSources = !!content.literature?.trim()
+      const missing: string[] = []
+      const leaves = (step: number) => to > from && step >= from && step < to
+      if (leaves(0) && !body.selectedTopic) missing.push('Choose or confirm a research topic.')
+      if (leaves(4) && !hasSources) missing.push('Add at least one source.')
+      if (missing.length) throw { code: 'STEP_REQUIREMENTS_NOT_MET', message: 'Not complete', details: missing.map(message => ({ message })) }
+      const complete = (id: string) => id !== 'literature' || hasSources
+      const stored = JSON.parse((server.project.sectionContent as Record<string, string>)[CONFIRMED] ?? '[]') as string[]
+      const asked = JSON.parse(content[CONFIRMED] ?? '[]') as string[]
+      const kept = [...new Set([...stored, ...asked.filter(complete)])]
+      server.project = { ...server.project, ...body, sectionContent: { ...content, ...(kept.length ? { [CONFIRMED]: JSON.stringify(kept) } : {}) } }
+      return ok(server.project)
+    },
+  }
+  return { default: client, client }
+})
+vi.mock('react-hot-toast', () => {
+  const toast = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() })
+  return { default: toast, toast }
+})
+
+const toast = (await import('react-hot-toast')).default
+const { default: ResearchAgentPage } = await import('./ResearchAgentPage')
+const { useResearchStore } = await import('../../store/researchStore')
+
+const topic = { id: 't', title: 'Query expansion', description: '', tags: [], gapSummary: '' }
+const base = {
+  id: 'p1', title: 'Query expansion', academicLevel: 'MASTERS', fieldInterest: 'Query expansion', selectedTopic: topic, suggestedTopics: [], generatedTitles: [],
+  currentStep: 0, sectionContent: {}, documentMode: 'PROPOSAL', generatorMode: 'GENERATOR', documentType: 'Proposal', citationStyle: 'harvard', progressPct: 0,
+  methodologyType: 'Quantitative', methodologySubType: '', confirmedMethodology: { methodologyType: 'Quantitative', methodologySubType: '', dataCollectionApproach: '', version: 1 },
+  studyLocation: 'Online', studyPopulation: 'Papers', gatherMode: 'web', selectedLibraryDocumentIds: [], createdAt: '', updatedAt: '',
+}
+const section = (code: string, over: Json = {}) => ({
+  code, displayCode: code, title: code, order: 1, content: '', status: 'NotStarted', wordCount: 0, isApplicableForMethodology: true,
+  workflow: { state: 'ReadyToGenerate', dependsOn: [], awaitingOn: [] }, ...over,
+})
+const waitingIntro = () => section('1.0', { workflow: { state: 'AwaitingDependencies', dependsOn: ['1.2', '2.0'], awaitingOn: ['1.2', '2.0'] } })
+
+const open = (query = '') => render(
+  <MemoryRouter initialEntries={[`/app/research-agent/p1${query}`]}>
+    <Routes><Route path="/app/research-agent/:projectId" element={<ResearchAgentPage />} /><Route path="*" element={<div />} /></Routes>
+  </MemoryRouter>)
+const settle = (ms = 60) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
+/** The footer's Next button; its accessible name says where it leads. */
+const next = () => screen.getAllByRole('button').find(b => /^(Confirm and continue|Continue|Next|Finish)\b/.test(b.getAttribute('aria-label') ?? ''))!
+const railRow = (name: RegExp) => screen.getAllByRole('button', { name }).find(b => b.closest('aside'))!
+const confirmedOnServer = () => JSON.parse((server.project.sectionContent as Record<string, string>)[CONFIRMED] ?? '[]') as string[]
+const start = (project: Json, sections = [waitingIntro(), section('1.2'), section('2.0'), section('3.1')]) => {
+  server.project = { ...base, ...project }; server.sections = sections
+  // The page opens with the copy the browser already has.
+  useResearchStore.setState({ projects: [structuredClone(server.project)], sections: { p1: structuredClone(sections) } } as never)
+}
+
+beforeEach(() => {
+  localStorage.clear(); vi.clearAllMocks()
+  Element.prototype.scrollIntoView = vi.fn()
+  server.patches = []; server.confirms = []; server.holdGet = null
+})
+afterEach(cleanup)
+
+describe('PS-08: the topic typed when the proposal was created', () => {
+  it.each([['the project loads at once', false], ['the first load answers late, without the topic', true]])('is accepted on Confirm without touching the card (%s)', async (_n, slow) => {
+    start({ selectedTopic: null, fieldInterest: '' })
+    let release = () => {}
+    if (slow) server.holdGet = new Promise<void>(r => { release = r })
+    open(); await settle()
+    release(); server.holdGet = null
+    await settle()
+    fireEvent.click(next()); await settle()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(server.project.currentStep).toBe(1)
+    expect(server.project.selectedTopic).toMatchObject({ title: 'Query expansion' })
+  })
+
+  it('is saved without waiting for Confirm, in the shape a clicked card sends', async () => {
+    start({ selectedTopic: null, fieldInterest: '' })
+    open(); await settle()
+    expect(server.project.selectedTopic).toEqual({ id: '__own_topic__', title: 'Query expansion', description: '', tags: [], gapSummary: '' })
+    expect(server.project.fieldInterest).toBe('Query expansion')
+  })
+
+  it('never saves an old browser copy over newer work on the server', async () => {
+    start({ selectedTopic: null, fieldInterest: '' })
+    server.project = { ...server.project, title: 'Newer title', selectedTopic: { ...topic, title: 'Newer title' }, studyLocation: 'Kigali' }
+    let release = () => {}
+    server.holdGet = new Promise<void>(r => { release = r })
+    open('?step=0'); await settle()
+    expect(server.patches).toEqual([])
+    release(); await settle()
+    expect(server.project).toMatchObject({ title: 'Newer title', studyLocation: 'Kigali' })
+    expect(useResearchStore.getState().projects[0].selectedTopic).toMatchObject({ title: 'Newer title' })
+  })
+
+  it('stays cleared when the student chooses Change Topic', async () => {
+    start({})
+    open(); await settle()
+    fireEvent.click(screen.getByRole('button', { name: /Change Topic/ })); await settle()
+    expect(useResearchStore.getState().projects[0].selectedTopic).toBeNull()
+  })
+})
