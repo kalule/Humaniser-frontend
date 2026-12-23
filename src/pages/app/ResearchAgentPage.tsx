@@ -16,8 +16,8 @@ import { cn } from '../../lib/utils'
 import { useAutoResize } from '../../hooks/useAutoResize'
 import { StepStatusLabel, ProgressMeters } from '../../components/research-agent/SetupStatus'
 import {
-  SETUP_STEP_IDS, countConfirmed, deriveProposalProgress, deriveStepStatuses, loadConfirmedSteps, saveConfirmedSteps,
-  readableStepLabel, setupStatusReason, type SetupStepId,
+  SETUP_STEP_IDS, countConfirmed, deriveProposalProgress, deriveStepStatuses, confirmedStepsOf, legacyConfirmedSteps,
+  clearLegacyConfirmedSteps, CONFIRMED_STEPS_KEY, readableStepLabel, setupStatusReason, type SetupStepId,
 } from '../../lib/setupStepStatus'
 import { approvalFingerprint, deriveApprovalState, sidebarStatusText } from '../../lib/approvalState'
 import { clearEditedEntries, isMarkedEdited, markEditedEntries } from '../../lib/approvalMarks'
@@ -5510,6 +5510,9 @@ export default function ResearchAgentPage() {
     if (!projectId || projectId === 'new') return
     loadProject(projectId).then(() => {
       setLoadedId(projectId)
+      // Confirmations an earlier version kept in this browser: the server records the ones it can verify.
+      const kept = legacyConfirmedSteps(projectId)
+      if (kept.length > 0) return syncProject(projectId, kept).then(() => clearLegacyConfirmedSteps(projectId)).catch(console.error)
     }, () => {
       if (!projects.some(p => p.id === projectId)) setLoadError(true)
     })
@@ -5547,14 +5550,15 @@ export default function ResearchAgentPage() {
   const stepType = requestedSectionCode ? 'chapter' : (STEPS[currentStep]?.type ?? 'wizard')
   const nextStep = currentStep < STEPS.length - 1 ? STEPS[currentStep + 1] : null
 
-  const goToStep = (idx: number) => {
+  /** `confirm` is a setup step the student confirms by moving on; it counts once the server has accepted the move. */
+  const goToStep = (idx: number, confirm?: SetupStepId) => {
     if (idx < 0 || idx >= STEPS.length || !project) return
     setSearchParams({ step: String(idx) }, { replace: false })
     const fromIdx = currentStep
     setStep(project.id, idx)
     setSaveState('saving')
     if (saveStateResetRef.current) clearTimeout(saveStateResetRef.current)
-    syncProject(project.id)
+    syncProject(project.id, confirm ? [confirm] : undefined)
       .then(() => {
         setSaveState('saved')
         saveStateResetRef.current = setTimeout(() => setSaveState('idle'), 2500)
@@ -5574,20 +5578,15 @@ export default function ResearchAgentPage() {
       })
   }
 
-  // Steps the student has explicitly confirmed. Kept per project in the browser (no backend change).
-  const [confirmedSteps, setConfirmedSteps] = useState<ReadonlySet<string>>(() => new Set())
-  useEffect(() => { if (projectId) setConfirmedSteps(loadConfirmedSteps(projectId)) }, [projectId])
-  const confirmCurrentStep = () => {
-    const id = STEPS[currentStep]?.id
-    if (!id || !projectId || !(SETUP_STEP_IDS as readonly string[]).includes(id)) return
-    setConfirmedSteps(prev => {
-      const next = new Set(prev).add(id)
-      saveConfirmedSteps(projectId, next)
-      return next
-    })
-  }
+  // Steps the student has confirmed and the server has accepted (PS-07, PS-21).
+  const confirmedList = project?.sectionContent?.[CONFIRMED_STEPS_KEY]
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const confirmedSteps: ReadonlySet<string> = useMemo(() => confirmedStepsOf(project?.sectionContent), [confirmedList])
 
-  const goNext = () => { confirmCurrentStep(); goToStep(currentStep + 1) }
+  const goNext = () => {
+    const id = STEPS[currentStep]?.id as SetupStepId
+    goToStep(currentStep + 1, SETUP_STEP_IDS.includes(id) ? id : undefined)
+  }
   const goBack = () => goToStep(currentStep - 1)
 
   // From Document mode: open one section in Guided (drafting and flag-repair tools live there).

@@ -147,6 +147,45 @@ describe('PS-08: the topic typed when the proposal was created', () => {
   })
 })
 
+describe('PS-07 and PS-21: a step is confirmed when the server accepts it', () => {
+  it('stays "Needs attention" after the server refuses it', async () => {
+    start({ currentStep: 4 })
+    open(); await settle()
+    fireEvent.click(next()); await settle()
+    expect(toast.error).toHaveBeenCalledWith('Add at least one source.')
+    expect(within(railRow(/Literature Gathering/)).getByText('Needs attention')).toBeTruthy()
+    expect(confirmedOnServer()).toEqual([])
+  })
+
+  it('is not shown as confirmed while the server is still answering', async () => {
+    start({ currentStep: 2 })
+    open(); await settle()
+    fireEvent.click(next())
+    expect(within(railRow(/Location/)).queryByText('Confirmed')).toBeNull()
+    await settle()
+    expect(within(railRow(/Location/)).getByText('Confirmed')).toBeTruthy()
+  })
+
+  it('is still confirmed in a browser that has never seen the project', async () => {
+    start({ currentStep: 2 })
+    open(); await settle()
+    fireEvent.click(next()); await settle()
+    cleanup(); localStorage.clear()
+    useResearchStore.setState({ projects: [], sections: {} } as never)
+    open(); await settle()
+    expect(within(railRow(/Location/)).getByText('Confirmed')).toBeTruthy()
+  })
+
+  it('moves what an older version kept in the browser to the server, except a step with nothing in it', async () => {
+    localStorage.setItem('ra-confirmed-steps:p1', JSON.stringify(['location', 'literature']))
+    start({ currentStep: 6 })
+    open(); await settle()
+    expect(confirmedOnServer()).toEqual(['location'])
+    expect(within(railRow(/Literature Gathering/)).getByText('Needs attention')).toBeTruthy()
+    expect(localStorage.getItem('ra-confirmed-steps:p1')).toBeNull()
+  })
+})
+
 describe('PS-11: confirming the methodology', () => {
   const unconfirmed = { currentStep: 3, confirmedMethodology: null, methodologyType: '' }
 

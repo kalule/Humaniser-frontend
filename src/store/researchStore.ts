@@ -4,6 +4,7 @@ import { persist, createJSONStorage, type StateStorage } from 'zustand/middlewar
 import { researchApi } from '../api/research'
 import { STEPS } from '../data/proposalOutline'
 import { countBodyWords } from '../lib/wordCount'
+import { withConfirmedSteps } from '../lib/setupStepStatus'
 
 import type {
   AcademicLevel,
@@ -46,7 +47,8 @@ interface ResearchStore {
   createProject: (opts: { generatorMode: GeneratorMode; documentMode: DocumentMode; title?: string; topic?: string; academicLevel?: AcademicLevel; citationStyle?: CitationStyle }) => Promise<ResearchProject>
   loadProjects:  () => Promise<void>
   loadProject:   (id: string) => Promise<void>
-  syncProject:   (id: string) => Promise<void>
+  /** Saves the project. `confirmSteps`: setup steps to record as confirmed, if the server finds them complete. */
+  syncProject:   (id: string, confirmSteps?: readonly string[]) => Promise<void>
   deleteProject: (id: string) => Promise<void>
 
   // ── Synchronous local mutations (instant, no API call) ────────────────────
@@ -275,7 +277,7 @@ export const useResearchStore = create<ResearchStore>()(
       },
 
       // ── syncProject ─────────────────────────────────────────────────────────
-      syncProject: async (id) => {
+      syncProject: async (id, confirmSteps) => {
         const project = get().projects.find(p => p.id === id)
         if (!project) return
         const seq = (syncSequence.get(id) ?? 0) + 1
@@ -288,7 +290,8 @@ export const useResearchStore = create<ResearchStore>()(
           suggestedTopics: project.suggestedTopics,
           generatedTitles: project.generatedTitles ?? [],
           currentStep:     project.currentStep,
-          sectionContent:  project.sectionContent,
+          // Asked for in the request only: the local copy shows a step as confirmed once the server has answered.
+          sectionContent:  confirmSteps?.length ? withConfirmedSteps(project.sectionContent, confirmSteps) : project.sectionContent,
           documentMode:    project.documentMode,
           citationStyle:   project.citationStyle,
           progressPct:     project.progressPct,

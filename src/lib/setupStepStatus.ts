@@ -34,8 +34,8 @@ function hasValue(id: SetupStepId, p: ProjectLike): boolean {
     // Location can be switched off; an intentionally skipped step has nothing left to fill in.
     case 'location':         return (p.sectionContent?.['location-enabled'] ?? 'true') === 'false' || !!p.studyLocation?.trim()
     case 'methodology-type': return !!p.methodologyType
-    // A chosen mode with no sources is not "Pre-filled". Saved-source imports are not visible here
-    // (they live server-side), so explicit confirmation also counts; see deriveStepStatuses.
+    // A chosen mode with no sources is not "Pre-filled". Saved-source imports are not visible here (they live
+    // server-side), so a confirmation also counts: the server records it only when there is a source.
     case 'literature':       return !!p.gatherMode && hasLiterature(p)
   }
 }
@@ -103,16 +103,32 @@ export function deriveProposalProgress(
   return { pct, approved, total, allApproved: total > 0 && approved >= total }
 }
 
-const storageKey = (projectId: string) => `ra-confirmed-steps:${projectId}`
+/**
+ * sectionContent key of the confirmed steps (PS-07, PS-21). The server owns the list: a sync asks for a step, and the server
+ * records it only when that step's values are there (SetupStepConfirmations), so what is read here is what it accepted.
+ */
+export const CONFIRMED_STEPS_KEY = 'setupConfirmedSteps'
 
-export function loadConfirmedSteps(projectId: string): Set<string> {
+function parseSteps(raw: string | null | undefined): string[] {
   try {
-    const raw = localStorage.getItem(storageKey(projectId))
-    const parsed = raw ? JSON.parse(raw) : []
-    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [])
-  } catch { return new Set() }
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch { return [] }
 }
 
-export function saveConfirmedSteps(projectId: string, steps: ReadonlySet<string>): void {
-  try { localStorage.setItem(storageKey(projectId), JSON.stringify([...steps])) } catch { /* private mode */ }
+export const confirmedStepsOf = (sectionContent: Record<string, string> | undefined): Set<string> =>
+  new Set(parseSteps(sectionContent?.[CONFIRMED_STEPS_KEY]))
+
+/** The sectionContent to send when asking the server to confirm these steps too. */
+export const withConfirmedSteps = (sectionContent: Record<string, string>, steps: readonly string[]): Record<string, string> => ({
+  ...sectionContent, [CONFIRMED_STEPS_KEY]: JSON.stringify([...new Set([...confirmedStepsOf(sectionContent), ...steps])]),
+})
+
+// Confirmations an earlier version kept only in this browser. They are offered to the server once, then forgotten.
+const legacyKey = (projectId: string) => `ra-confirmed-steps:${projectId}`
+export function legacyConfirmedSteps(projectId: string): string[] {
+  try { return parseSteps(localStorage.getItem(legacyKey(projectId))) } catch { return [] }
+}
+export function clearLegacyConfirmedSteps(projectId: string): void {
+  try { localStorage.removeItem(legacyKey(projectId)) } catch { /* private mode */ }
 }
