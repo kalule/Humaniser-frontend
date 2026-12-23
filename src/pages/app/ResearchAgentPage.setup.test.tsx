@@ -146,3 +146,33 @@ describe('PS-08: the topic typed when the proposal was created', () => {
     expect(useResearchStore.getState().projects[0].selectedTopic).toBeNull()
   })
 })
+
+describe('PS-11: confirming the methodology', () => {
+  const unconfirmed = { currentStep: 3, confirmedMethodology: null, methodologyType: '' }
+
+  it('sends one request and shows one message', async () => {
+    start(unconfirmed)
+    open(); await settle()
+    fireEvent.click(screen.getAllByText('Quantitative').map(e => e.closest('[role=radio],button')).find(Boolean)!)
+    await settle(120)
+    expect(server.confirms).toHaveLength(1)
+    expect(server.confirms[0]).toMatchObject({ methodologyType: 'Quantitative' })
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('sends one request for a double click', async () => {
+    start(unconfirmed)
+    open(); await settle()
+    const el = screen.getAllByText('Quantitative').map(e => e.closest('[role=radio],button')).find(Boolean)!
+    fireEvent.click(el); fireEvent.click(el)
+    await settle(120)
+    expect(server.confirms).toHaveLength(1)
+  })
+
+  it('still confirms once a choice saved before confirmation existed', async () => {
+    start({ ...unconfirmed, methodologyType: 'Qualitative' })
+    open(); await waitFor(() => expect(server.confirms).toHaveLength(1)); await settle()
+    expect(server.confirms).toHaveLength(1)
+  })
+})

@@ -1082,7 +1082,18 @@ function MethodologyTypeStep({ project }: { project: ResearchProject }) {
     return () => { requestRef.current += 1 }
   }, [project.id])
 
+  const savingApproachRef = useRef<MethodologyTier1 | null>(null)
   const saveApproach = async (value: MethodologyTier1, source: 'accepted-suggestion' | 'manual-choice') => {
+    // PS-11: one choice is one request. A second click on the same choice waits for the first, and the one-time confirm
+    // below is for a choice made before this page opened, never for the one being saved here.
+    if (savingApproachRef.current === value) return
+    savingApproachRef.current = value
+    autoConfirmedRef.current = true
+    try { await saveAndConfirmApproach(value, source) }
+    finally { if (savingApproachRef.current === value) savingApproachRef.current = null }
+  }
+
+  const saveAndConfirmApproach = async (value: MethodologyTier1, source: 'accepted-suggestion' | 'manual-choice') => {
     requestRef.current += 1
     updateProject(project.id, { methodologyType: value, methodologySubType: source === 'accepted-suggestion' ? (suggestion?.design ?? '') : (tier1 === value ? tier2 : '') })
     setContent(project.id, CONFIRMATION_SOURCE_KEY, source)
