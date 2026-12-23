@@ -89,6 +89,8 @@ interface DocumentSurfaceProps {
   // docs/OPEN_ITEMS.md #42 piece (b) — non-null only for a hardcoded, temporary set of known
   // (project, section) pairs; see ResearchService.MethodologyReviewAdvisory's own doc comment.
   methodologyReviewAdvisory?: string | null
+  /** A thesis export stops on a missing citation; a proposal export does not. */
+  isThesis?: boolean
   /** When set, the research agent's activity for this section is listed (nothing shows while the agent is off). */
   agentProjectId?: string
   onContentChange:   (content: string) => void
@@ -312,6 +314,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   citationTarget,
   resolvedCitationCount,
   methodologyReviewAdvisory,
+  isThesis = false,
   agentProjectId,
   onContentChange,
   onSave,
@@ -450,7 +453,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   }, [editor])
   const canUndo = editor?.can().undo() ?? false
   const canRedo = editor?.can().redo() ?? false
-  const hasUnresolvedCitationGap = /\[\s*CITATION\s+NEEDED\s*\]/i.test(content)
+  const missingCitationCount = content.match(/\[\s*CITATION\s+NEEDED\s*\\?\]/gi)?.length ?? 0
 
   // ── Clickable citations ─────────────────────────────────────────────────────
   // MLA has no year marker, so decoration is gated on the surname actually
@@ -748,14 +751,18 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
             </div>
           )}
 
-          {hasUnresolvedCitationGap && (
-            <div className="flex items-center justify-between gap-4 px-6 py-3 border-b border-red-200 bg-red-50">
+          {missingCitationCount > 0 && (
+            <div role="status" aria-label="Missing citations" className="flex items-center justify-between gap-4 px-6 py-3 border-b border-red-200 bg-red-50">
               <div className="flex items-start gap-2 min-w-0">
                 <AlertTriangle size={15} className="text-red-600 mt-0.5 shrink-0" />
                 <div>
-                  <p className="text-[12.5px] font-semibold text-red-800">A source is missing from this draft</p>
+                  <p className="text-[12.5px] font-semibold text-red-800">
+                    {missingCitationCount === 1 ? '1 citation is missing from this section' : `${missingCitationCount} citations are missing from this section`}
+                  </p>
                   <p className="text-[11.5px] text-red-700 leading-relaxed">
-                    Replace [CITATION NEEDED] with a verified project reference before approval or export.
+                    Replace each [CITATION NEEDED] with a verified project reference. {isThesis
+                      ? 'You can still approve this section, but the thesis cannot be exported until they are replaced.'
+                      : 'You can still approve this section and export the proposal.'}
                   </p>
                 </div>
               </div>

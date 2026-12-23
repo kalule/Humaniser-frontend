@@ -5344,6 +5344,7 @@ export function ChapterWriterView({
                 <DocumentSurface
                   ref={documentSurfaceRef}
                   key={activeSection.code}
+                  isThesis={isThesisDocument}
                   sectionCode={activeSection.code}
                   agentProjectId={project.id}
                   sectionTitle={activeSection.title}
