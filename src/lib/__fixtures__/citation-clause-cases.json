@@ -1,0 +1,276 @@
+{
+ "about": "PS-09. Shared by the backend resolver (CitationClauseCasesTests) and the frontend matcher (citationMatch.cases.test.ts). Keep both copies identical. expect: the paper each cited clause resolves to, in order; null = a citation with no paper in the project (flagged, never ignored); [] = not a citation.",
+ "literature": [
+  {
+   "id": "pang",
+   "authors": "Lei Pang, Bo Chen, Hua Lin",
+   "year": 2026,
+   "title": "Query rewriting with language models"
+  },
+  {
+   "id": "smith2020",
+   "authors": "John Smith",
+   "year": 2020,
+   "title": "Boolean search in practice"
+  },
+  {
+   "id": "jones2021",
+   "authors": "Mary Jones, Peter Brown",
+   "year": 2021,
+   "title": "Recall and precision"
+  },
+  {
+   "id": "sebele-nd",
+   "authors": "Thabo Sebele",
+   "year": 0,
+   "title": "Undated search guide"
+  },
+  {
+   "id": "who",
+   "authors": "World Health Organization",
+   "year": 2019,
+   "title": "Evidence handbook"
+  },
+  {
+   "id": "vdberg",
+   "authors": "Anna van der Berg",
+   "year": 2018,
+   "title": "Library databases"
+  }
+ ],
+ "cases": [
+  {
+   "text": "Seen (Smith, 2020).",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020; Jones and Brown, 2021).",
+   "expect": [
+    "smith2020",
+    "jones2021"
+   ]
+  },
+  {
+   "text": "Smith (2020) shows this.",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (Nkosi, 2020).",
+   "expect": [
+    null
+   ]
+  },
+  {
+   "text": "Seen (Pang et al., 2026, abstract only).",
+   "expect": [
+    "pang"
+   ]
+  },
+  {
+   "text": "Seen (Pang et al., 2026 abstract only).",
+   "expect": [
+    "pang"
+   ]
+  },
+  {
+   "text": "Seen (Pang et al., 2026 - abstract only).",
+   "expect": [
+    "pang"
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020, p. 45).",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020: 45).",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (Smith 2020: 45-47).",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020 p. 45).",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020a, pp. 4-5).",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (see Smith, 2020, for a review).",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (e.g., Jones and Brown, 2021, Table 2).",
+   "expect": [
+    "jones2021"
+   ]
+  },
+  {
+   "text": "Seen (Jones & Brown, 2021, chapter 3).",
+   "expect": [
+    "jones2021"
+   ]
+  },
+  {
+   "text": "Seen (van der Berg, 2018, p. 9).",
+   "expect": [
+    "vdberg"
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020; Pang et al., 2026, abstract only).",
+   "expect": [
+    "smith2020",
+    "pang"
+   ]
+  },
+  {
+   "text": "Seen (Pang et al., 2026, abstract only; Smith, 2020).",
+   "expect": [
+    "pang",
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Smith (2020, p. 45) shows this.",
+   "expect": [
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (Nkosi, 2020, p. 3).",
+   "expect": [
+    null
+   ]
+  },
+  {
+   "text": "Seen (Nkosi et al., 2020, abstract only; Smith, 2020).",
+   "expect": [
+    null,
+    "smith2020"
+   ]
+  },
+  {
+   "text": "Seen (March, 1991, p. 71).",
+   "expect": [
+    null
+   ]
+  },
+  {
+   "text": "Seen (May et al., 2020, p. 3).",
+   "expect": [
+    null
+   ]
+  },
+  {
+   "text": "Seen (Sebele, n.d.).",
+   "expect": [
+    "sebele-nd"
+   ]
+  },
+  {
+   "text": "Seen (Sebele, n. d.).",
+   "expect": [
+    "sebele-nd"
+   ]
+  },
+  {
+   "text": "Seen (Sebele n.d.).",
+   "expect": [
+    "sebele-nd"
+   ]
+  },
+  {
+   "text": "Seen (Sebele, 0).",
+   "expect": [
+    "sebele-nd"
+   ]
+  },
+  {
+   "text": "Seen (Sebele, n.d., p. 2).",
+   "expect": [
+    "sebele-nd"
+   ]
+  },
+  {
+   "text": "Sebele (n.d.) shows this.",
+   "expect": [
+    "sebele-nd"
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020; Sebele, n.d.).",
+   "expect": [
+    "smith2020",
+    "sebele-nd"
+   ]
+  },
+  {
+   "text": "Seen (Nkosi, n.d.).",
+   "expect": [
+    null
+   ]
+  },
+  {
+   "text": "Seen (Smith, 2020; Jones and Brown, 2021; Pang et al., 2026, abstract only; Sebele, n.d.; van der Berg, 2018, pp. 10-12).",
+   "expect": [
+    "smith2020",
+    "jones2021",
+    "pang",
+    "sebele-nd",
+    "vdberg"
+   ]
+  },
+  {
+   "text": "Data were collected (March 2024, first wave).",
+   "expect": []
+  },
+  {
+   "text": "Growth slowed (However, 2024 data show a rise).",
+   "expect": []
+  },
+  {
+   "text": "The sample was small (n = 40, 2024 cohort).",
+   "expect": []
+  },
+  {
+   "text": "Searches ran (between 2019 and 2021, inclusive).",
+   "expect": []
+  },
+  {
+   "text": "Two rounds (Phase 2, 2024, urban sites) ran.",
+   "expect": []
+  },
+  {
+   "text": "The vector had (1024, 768) sizes.",
+   "expect": []
+  },
+  {
+   "text": "It ended (2020, after the review).",
+   "expect": []
+  },
+  {
+   "text": "Rates fell (Since the 1990s, steadily).",
+   "expect": []
+  }
+ ]
+}

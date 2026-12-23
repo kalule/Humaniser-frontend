@@ -17,8 +17,58 @@ export interface CitationHit {
   inner:  string   // text inside the delimiters, e.g. "Smith, 2023" or "3"
 }
 
-const YEAR_STYLE_RE = /\(([^()]{3,100})\)/g
-const YEAR_SUFFIX_RE = /,?\s*(\d{4}[a-z]?)\s*$/
+const YEAR_STYLE_RE = /\(([^()]{3,250})\)/g
+
+// ── Reading one author-year clause ───────────────────────────────────────────
+// The same rule as the server's ParseCitationClause (ResearchService.CitationClause.cs), and both run the
+// same cases (__fixtures__/citation-clause-cases.json): change them together.
+const CLAUSE_ENDING_IN_YEAR_RE = /,?\s*(\d{4}[a-z]?)\s*$|,\s*(n\.\s?d\.?|0)\s*$/
+// The first year in the clause, whatever follows it. "2020s" is a decade, not a year.
+const CLAUSE_WITH_YEAR_RE = /^(.*?)(,\s*|\s+|^)((?:1[5-9]|20)\d{2}[a-rt-z]?|n\.\s?d\.?)(?![\p{L}\d])(.*)$/u
+const CLAUSE_LEAD_IN_RE = /^(?:(?:see\s+also|see|cf\.|e\.g\.,?|i\.e\.,?)\s+)+/i
+const PAGE_LOCATOR_RE = /^(?:pp?\b|paras?\b|ch(?:ap|apter)?\b|sec(?:tion)?\b|fig(?:ure)?\b|table\b|vol\b|§)/i
+const YEAR_RANGE_RE = /^\s*[-\u2010-\u2015]\s*\d/
+const NAME_WORD_RE = /^(?:[\p{Lu}\p{Lo}][\p{L}'\u2019\u2010-\u2015.-]*|&|and|et|al\.?|de|van|von|der|den|el|bin|ibn|da|dos|das|la|le|du|di|of|for|the|on)$/u
+// "(March 2024, first wave)" is a date; "(March, 1991, p. 71)", with a comma before the year, is an author.
+const CALENDAR_WORDS = new Set((
+  'january february march april may june july august september october november december '
+  + 'jan feb mar apr jun jul aug sep sept oct nov dec spring summer autumn winter'
+).split(' '))
+// Capitalised words that open a note, not an author: "(However, 2024 data ...)".
+const NOT_AN_AUTHOR = new Set((
+  'in by since from during until after before between around about circa early late mid '
+  + 'however although while when as and but also for on the '
+  + 'table figure chapter section appendix phase stage wave round version year quarter semester term'
+).split(' '))
+
+/**
+ * Author part and year ("0" for an undated source) of one clause, or null when it is not a citation. Text after the
+ * year ("Pang et al., 2026, abstract only"; "Smith, 2020, p. 45") counts when what precedes the year is shaped like a
+ * name (PS-09). An empty author part is the "Smith (2020, p. 45)" form: the name is before the bracket.
+ */
+export function parseCitationClause(clause: string): { authorPart: string; year: string } | null {
+  const ending = clause.match(CLAUSE_ENDING_IN_YEAR_RE)
+  if (ending) return { authorPart: clause.slice(0, ending.index).trim(), year: ending[2] ? '0' : ending[1].slice(0, 4) }
+
+  const m = clause.trim().replace(CLAUSE_LEAD_IN_RE, '').match(CLAUSE_WITH_YEAR_RE)
+  if (!m) return null
+  const [, before, separator, stated, tail] = m
+  const authorPart = before.trim()
+  const year = stated.startsWith('n') ? '0' : stated.slice(0, 4)
+
+  if (YEAR_RANGE_RE.test(tail)) return null
+  const rest = tail.trimStart()
+  const punctuated = rest === '' || /^[,:]/.test(rest) || PAGE_LOCATOR_RE.test(rest)
+  const comma = separator.startsWith(',')
+  if (!punctuated && (authorPart === '' || !comma)) return null
+  if (authorPart === '') return { authorPart, year }
+
+  const words = authorPart.split(/[ ,]+/).filter(Boolean)
+  if (words.length === 1 && !comma && CALENDAR_WORDS.has(words[0].toLowerCase())) return null
+  return words.every(w => NAME_WORD_RE.test(w)) && !NOT_AN_AUTHOR.has(words[0].toLowerCase())
+    && words.some(w => w.length > 1 && /^[\p{Lu}\p{Lo}]/u.test(w))
+    ? { authorPart, year } : null
+}
 const NARRATIVE_AUTHOR_TAIL_RE = /((?:[A-Z][\p{L}'’\p{Pd}-]*)(?:(?:\s+(?:de|van|von|der|den|el|al|bin|ibn|da|dos|das|la|le|du|di)\s+[A-Z][\p{L}'’\p{Pd}-]*)|(?:\s+(?:and|&)\s+[A-Z][\p{L}'’\p{Pd}-]*)|(?:\s+et\s+al\.?))?)\s*$/u
 const MLA_RE  = /\(([A-Z][\p{L}'’-]+)\)/gu
 const IEEE_RE = /\[(\d{1,3})\]/g
@@ -50,15 +100,15 @@ export function scanTextForCitations(
 
   // apa7 / harvard
   for (const m of text.matchAll(YEAR_STYLE_RE)) {
-    const yearMatch = m[1].match(YEAR_SUFFIX_RE)
-    if (!yearMatch) continue
-    const authorInside = m[1].slice(0, yearMatch.index).replace(/,\s*$/, '').trim()
-    if (!authorInside) {
+    const clauses = m[1].split(';').map(parseCitationClause)
+    if (clauses.every(c => c === null)) continue
+    if (clauses.length === 1 && clauses[0]!.authorPart === '') {
       const narrative = text.slice(0, m.index).match(NARRATIVE_AUTHOR_TAIL_RE)
       if (narrative?.index !== undefined) {
-        hits.push({ from: narrative.index, to: m.index! + m[0].length, inner: `${narrative[1]}, ${yearMatch[1]}` })
+        hits.push({ from: narrative.index, to: m.index! + m[0].length, inner: `${narrative[1]}, ${m[1].trim()}` })
         continue
       }
+      if (!/^\s*\d{4}[a-z]?\s*$/.test(m[1])) continue   // "(2020, after the review)": a dated note with no author
     }
     hits.push({ from: m.index!, to: m.index! + m[0].length, inner: m[1] })
   }
@@ -117,12 +167,12 @@ function firstSurname(authors: string): string | null {
 
 // apa7/harvard: "Smith, 2023" / "Smith & Jones, 2023" / "Smith et al., 2023" → first surname + year.
 function parseYearStyleInner(inner: string): { surname: string; year: string; authorPart: string } | null {
-  const yearMatch = inner.match(YEAR_SUFFIX_RE)
-  if (!yearMatch) return null
-  const authorPart  = inner.slice(0, yearMatch.index).trim().replace(/\s+et\s+al\.?\s*,?$/i, '')
+  const clause = parseCitationClause(inner)
+  if (!clause) return null
+  const authorPart  = clause.authorPart.replace(/\s+et\s+al\.?\s*,?$/i, '')
   const surnameFirst = extractSurnamesFromAuthors(authorPart)[0]
   if (!surnameFirst) return null
-  return { surname: surnameFirst, year: yearMatch[1].replace(/[a-z]$/, ''), authorPart }
+  return { surname: surnameFirst, year: clause.year, authorPart }
 }
 
 interface LiteratureIndex {
@@ -146,7 +196,7 @@ function indexLiterature(literature: readonly FetchedLiterature[]): LiteratureIn
     if (surname === null) continue
     const bySurname = index.bySurname.get(surname)
     if (bySurname) bySurname.push(l); else index.bySurname.set(surname, [l])
-    const key = `${surname}|${l.year}`
+    const key = `${surname}|${l.year || 0}`   // an undated source is stored with year 0
     const byKey = index.bySurnameYear.get(key)
     if (byKey) byKey.push(l); else index.bySurnameYear.set(key, [l])
   }
