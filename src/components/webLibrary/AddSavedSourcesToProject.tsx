@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { researchApi } from '../../api/research'
 import { MAX_SAVED_SOURCES_PER_REQUEST } from '../../lib/savedSources'
 import type { SavedSourceProjectImportResult } from '../../types/research'
+import { useWebLibraryStore } from '../../store/webLibraryStore'
 import { SavedSourcePicker } from './SavedSourcePicker'
 import { Button } from '../ui/Button'
 
@@ -26,6 +27,16 @@ export function AddSavedSourcesToProject({ projectId, onImported }: { projectId:
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [searched, setSearched] = useState(false)
+
+  // Papers saved in the search tab show in the picker when the student comes back to this one (PS-14).
+  const loadDocuments = useWebLibraryStore(s => s.loadDocuments)
+  useEffect(() => {
+    if (!searched) return
+    const refresh = () => { void loadDocuments() }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [searched, loadDocuments])
 
   const add = async () => {
     if (!selected.length || busy) return
@@ -50,6 +61,12 @@ export function AddSavedSourcesToProject({ projectId, onImported }: { projectId:
         <div>
           <p className="text-[13px] font-semibold text-slate-800">Add from Saved Sources</p>
           <p className="mt-0.5 text-[12px] text-slate-500">Papers you add are included in this project and can be cited when sections are written. They stay in Saved Sources.</p>
+          <p className="mt-1.5 text-[12px] text-slate-500">
+            <a href="/app/literature-search" target="_blank" rel="noopener" onClick={() => { setSearched(true); setOpen(true) }}
+              className="font-medium text-purple-text underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-accent">
+              Search for papers<span className="sr-only"> (opens in a new tab)</span>
+            </a>{' '}opens in a new tab. Save the ones you want, then choose them here.
+          </p>
         </div>
         <Button
           type="button" variant="secondary" size="sm" onClick={() => setOpen(v => !v)} aria-expanded={open}

@@ -271,6 +271,14 @@ describe('Phase 5: what the page shows', () => {
     expect(screen.getByText(/0\/2 approved · 1 needs alignment/)).toBeTruthy()
   })
 
+  it('PS-14: the literature step leads to the search in a new tab, so the step stays open', async () => {
+    start({ currentStep: 4 })
+    open(); await settle()
+    const link = screen.getByRole('link', { name: /Search for papers/ })
+    expect(link.getAttribute('href')).toBe('/app/literature-search')
+    expect(link.getAttribute('target')).toBe('_blank')
+  })
+
   it('PS-28 and PS-30: every step renders without an update loop, and the methodology suggestion is asked for once', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     start({ ...written, currentStep: 3, confirmedMethodology: null, methodologyType: '' }, [section('1.2', { content: draft, status: 'Draft' })])
