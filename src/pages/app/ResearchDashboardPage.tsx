@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { factLabel } from '../../lib/factLabel'
 import toast from 'react-hot-toast'
 import {
   FileText, BookOpen, Settings2, ShieldCheck, Database, BarChart2, PenLine,
@@ -1673,7 +1674,7 @@ function ValidationTab({ projectId, documentType }: { projectId: string; documen
               <div key={c.id} className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
                 <AlertCircle size={13} className="shrink-0 mt-0.5" />
                 <span>
-                  <strong>{c.factKey}</strong> — Section {c.conflictingSectionCode} says "{c.conflictingValue}", but Section {c.canonicalSourceSectionCode} says "{c.canonicalValue}".
+                  <strong>{factLabel(c.factKey)}</strong> — Section {c.conflictingSectionCode} says "{c.conflictingValue}", but Section {c.canonicalSourceSectionCode} says "{c.canonicalValue}".
                 </span>
               </div>
             ))}

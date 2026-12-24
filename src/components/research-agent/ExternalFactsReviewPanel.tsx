@@ -1,4 +1,5 @@
 import { AlertTriangle, Check } from 'lucide-react'
+import { factLabel } from '../../lib/factLabel'
 import type { ExternalFact } from '../../types/research'
 
 interface ExternalFactsReviewPanelProps {
@@ -20,7 +21,7 @@ export function ExternalFactsReviewPanel({ facts, onConfirm }: ExternalFactsRevi
           <AlertTriangle size={13} className="text-amber-500 mt-0.5 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-[11.5px] font-semibold text-amber-700 leading-snug">
-              {f.factKey}: "{f.value}"
+              {factLabel(f.factKey)}: "{f.value}"
             </p>
             {f.excerpt && (
               <p className="text-[11px] text-slate-500 mt-1 italic leading-relaxed line-clamp-2">

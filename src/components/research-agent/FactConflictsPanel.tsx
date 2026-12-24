@@ -1,4 +1,5 @@
 import { AlertTriangle, Check, X } from 'lucide-react'
+import { factLabel } from '../../lib/factLabel'
 import type { FactConflict } from '../../types/research'
 
 interface FactConflictsPanelProps {
@@ -21,7 +22,7 @@ export function FactConflictsPanel({ conflicts, onDismiss, onAcceptNew }: FactCo
           <AlertTriangle size={13} className="text-amber-500 mt-0.5 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-[11.5px] font-semibold text-amber-700 leading-snug">
-              {c.factKey}: section {c.conflictingSectionCode} states "{c.conflictingValue}", but section{' '}
+              {factLabel(c.factKey)}: section {c.conflictingSectionCode} states "{c.conflictingValue}", but section{' '}
               {c.canonicalSourceSectionCode} already established "{c.canonicalValue}"
             </p>
             {c.conflictingExcerpt && (

@@ -61,6 +61,7 @@ import type {
   MethodologyViolation, ProjectHypothesis, UpdateHypothesisPayload, DefencePreparation, ThesisAuditResult, RubricScores,
 } from '../../types/research'
 import toast from 'react-hot-toast'
+import { factLabel } from '../../lib/factLabel'
 import { AddSavedSourcesToProject } from '../../components/webLibrary/AddSavedSourcesToProject'
 import { SegmentedControl, type SegmentedOption } from '../../components/ui/SegmentedControl'
 import { Notice } from '../../components/ui/Notice'
@@ -4711,7 +4712,7 @@ export function ChapterWriterView({
             </span>
             {latestConflicts.slice(0, 3).map(conflict => (
               <div key={conflict.id} className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] leading-snug">
-                <div className="font-medium text-slate-800">{conflict.factKey.replaceAll('_', ' ')}</div>
+                <div className="font-medium text-slate-800">{factLabel(conflict.factKey)}</div>
                 <div className="mt-1 text-slate-600">
                   Section {conflict.conflictingSectionCode}: <strong>“{conflict.conflictingValue}”</strong>
                 </div>
