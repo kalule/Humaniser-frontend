@@ -527,6 +527,20 @@ describe('DocumentModeView', () => {
       expect(generateSection.mock.calls.map(c => c[1])).toEqual(['2.0', '2.2'])
     })
 
+    it('a section the server refuses pauses the queue with its reason, and Resume tries it again with the rest', async () => {
+      seed([section('1.0', 'Approved', 'Intro.'), section('2.0', 'NotStarted'), section('2.1', 'NotStarted')])
+      generateSection.mockRejectedValueOnce({ message: 'Section 2.0 is written from 1.2, which is not written yet.' })
+      renderView()
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Draft all remaining' })[0]) })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Draft · \d+ credits/ })) })
+      fireEvent.click(screen.getAllByRole('button', { name: /^ACTIVITY/ })[0])
+      expect(screen.getAllByText(/could not start: Section 2\.0 is written from 1\.2/).length).toBeGreaterThan(0)
+      generateSection.mockClear()
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Resume drafting' })[0]) })
+      expect(generateSection.mock.calls.map(c => c[1])).toEqual(['2.0'])
+      expect(outline().getByRole('button', { name: /Up next.*2\.1/ })).toBeTruthy()
+    })
+
     it('Pause turns the queue back into Not started, and Resume puts it back in the run', async () => {
       seed([section('1.0', 'Approved', 'Intro.'), section('2.0', 'NotStarted'), section('2.1', 'NotStarted')])
       renderView()

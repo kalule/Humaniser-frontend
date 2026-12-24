@@ -580,7 +580,9 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
       logActivity(`Started drafting ${section.displayCode || code} ${section.title}`, 'active')
       return true
     } catch (err) {
-      toast.error((err as ApiError | undefined)?.message ?? `Drafting ${code} could not start.`)
+      const message = (err as ApiError | undefined)?.message ?? `Drafting ${code} could not start.`
+      toast.error(message)
+      logActivity(`${section.displayCode || code} ${section.title} could not start: ${message}`, 'error')
       return false
     }
   }, [logActivity])
@@ -594,14 +596,18 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
   draftQueueRef.current = draftQueue
 
   // Chapter drafting: start the next queued section once nothing is being written. Each start is
-  // gated again, so a section that became undraftable meanwhile ends the run with its reason.
+  // gated again, so a section that became undraftable meanwhile pauses the run with its reason; Resume tries it again.
   // (The study decisions are planned by the server before drafting, so nothing holds the queue for them.)
   useEffect(() => {
     if (writing.length > 0 || draftQueue.length === 0 || startingRef.current) return
     const [next, ...rest] = draftQueue
     startingRef.current = true
     setDraftQueue(rest)
-    void startDraft(next).then(ok => { if (!ok) setDraftQueue([]) }).finally(() => { startingRef.current = false })
+    void startDraft(next).then(ok => {
+      if (ok) return
+      setDraftQueue([])
+      setPausedQueue([next, ...rest])
+    }).finally(() => { startingRef.current = false })
   }, [writing.length, draftQueue, startDraft])
 
   const handleStop = useCallback(async (code: string) => {
