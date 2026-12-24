@@ -234,6 +234,15 @@ describe('Phase 5: what the page shows', () => {
   const written = { currentStep: 0, studyLocation: 'Kigali', studyPopulation: 'Nurses' }
   const step = (label: RegExp) => STEPS.findIndex(s => label.test(s.label))
 
+  it('PS-17: the Guided editor and its toolbar are not painted or reachable behind Document view', async () => {
+    start({ currentStep: 6 }, [section('1.2', { content: 'Text.', status: 'Draft' })])
+    open('?view=document'); await settle()
+    const guided = document.querySelector('[data-guided-editor]')!
+    expect(guided.className).toMatch(/\binvisible\b/)
+    cleanup(); open(); await settle()
+    expect(document.querySelector('[data-guided-editor]')!.className).not.toMatch(/\binvisible\b/)
+  })
+
   it('PS-18 and PS-27: Full Document shows the location that was saved, the chosen papers and formatted text', async () => {
     server.literature = [{ id: 'l1', title: 'A chosen paper', authors: 'A', year: 2020, source: 'openalex', includedByStudent: true }]
     start(written, [section('1.2', { content: draft, status: 'Draft' })])

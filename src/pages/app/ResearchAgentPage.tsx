@@ -5936,7 +5936,8 @@ export default function ResearchAgentPage() {
           </AnimatePresence>
 
           {/* Chapter writer — stays mounted to preserve TipTap editor state */}
-          <div className={cn('absolute inset-0', stepType !== 'chapter' && 'hidden')}>
+          {/* Invisible, not only covered, in Document view: its sticky toolbar painted over that view and stayed reachable by keyboard (PS-17). */}
+          <div data-guided-editor className={cn('absolute inset-0', stepType !== 'chapter' && 'hidden', view === 'document' && 'invisible')}>
             <ChapterWriterView
               project={project}
               externalCode={requestedSectionCode ?? (stepType === 'chapter' ? STEPS[currentStep].id : undefined)}
