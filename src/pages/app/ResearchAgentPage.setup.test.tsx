@@ -234,6 +234,19 @@ describe('Phase 5: what the page shows', () => {
   const written = { currentStep: 0, studyLocation: 'Kigali', studyPopulation: 'Nurses' }
   const step = (label: RegExp) => STEPS.findIndex(s => label.test(s.label))
 
+  it('PS-18 and PS-27: Full Document shows the location that was saved, the chosen papers and formatted text', async () => {
+    server.literature = [{ id: 'l1', title: 'A chosen paper', authors: 'A', year: 2020, source: 'openalex', includedByStudent: true }]
+    start(written, [section('1.2', { content: draft, status: 'Draft' })])
+    open(`?step=${step(/Full Document/)}`); await settle()
+    const main = within(document.querySelector('[data-full-document]') as HTMLElement)
+    expect(main.getByText(/Study area: Kigali/)).toBeTruthy()
+    expect(main.getByText(/Target population: Nurses/)).toBeTruthy()
+    expect(main.getByText(/A chosen paper/)).toBeTruthy()
+    expect(main.getByRole('heading', { name: 'Themes' })).toBeTruthy()
+    expect(main.getByRole('table')).toBeTruthy()
+    expect(main.queryByText(/\*\*Bold\*\*|###/)).toBeNull()
+  })
+
   it('PS-18: opening an output step does not mark it Done, and Download counts drafted sections without calling them ready', async () => {
     start(written, [section('1.2', { content: draft, status: 'Draft' }), section('2.0')])
     open(`?step=${step(/^Download/)}`); await settle()

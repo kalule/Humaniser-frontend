@@ -61,6 +61,7 @@ import type {
   MethodologyViolation, ProjectHypothesis, UpdateHypothesisPayload, DefencePreparation, ThesisAuditResult, RubricScores,
 } from '../../types/research'
 import toast from 'react-hot-toast'
+import { ProposalMarkdown } from '../../components/research-agent/ProposalMarkdown'
 import { factLabel } from '../../lib/factLabel'
 import { AddSavedSourcesToProject } from '../../components/webLibrary/AddSavedSourcesToProject'
 import { SegmentedControl, type SegmentedOption } from '../../components/ui/SegmentedControl'
@@ -1996,14 +1997,20 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
         </div>
 
         {/* Section list */}
-        <div className="space-y-1">
+        <div className="space-y-1" data-full-document>
           {docSteps.map(step => {
             const content  = getContent(step).trim()
             const isOpen   = expanded[step.id] ?? false
             const PREVIEW  = 4
             const lines    = content.split('\n').filter(Boolean)
-            const preview  = lines.slice(0, PREVIEW).join('\n')
-            const hasMore  = lines.length > PREVIEW
+            // Blank lines are kept: they separate paragraphs, and a table cut from its text would not be one.
+            const all      = content.split('\n')
+            let end = 0
+            for (let left = PREVIEW; end < all.length && left > 0; end++) if (all[end].trim()) left--
+            while (end < all.length && all[end].trim().startsWith('|') && all[end - 1].trim().startsWith('|')) end++
+            const preview  = all.slice(0, end).join('\n')
+            const shown    = all.slice(0, end).filter(l => l.trim()).length
+            const hasMore  = lines.length > shown
 
             return (
               <div key={step.id} className="rounded-xl border border-slate-100 overflow-hidden">
@@ -2034,15 +2041,15 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
                 {/* Content area */}
                 {content && (
                   <div className="px-4 pb-4">
-                    <p className="text-[12.5px] text-slate-600 leading-relaxed whitespace-pre-wrap">
-                      {isOpen ? content : preview}
-                    </p>
+                    <div className="prose prose-sm max-w-none text-[12.5px] text-slate-600 leading-relaxed overflow-x-auto">
+                      <ProposalMarkdown content={isOpen ? content : preview} />
+                    </div>
                     {hasMore && (
                       <button
                         onClick={() => toggleExpand(step.id)}
                         className="mt-2 text-[11px] text-[#7c3aed] hover:underline"
                       >
-                        {isOpen ? 'Show less' : `Show ${lines.length - PREVIEW} more lines…`}
+                        {isOpen ? 'Show less' : `Show ${lines.length - shown} more lines…`}
                       </button>
                     )}
                   </div>
