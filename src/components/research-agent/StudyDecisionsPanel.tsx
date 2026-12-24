@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { chooseStudyDecisions, getStudyDecisions, type StudyDecisionItem, type StudyDecisions } from '../../api/studyDecisions'
+import { chooseStudyDecisions, getStudyDecisions, restoreStudyQuestions, type StudyDecisionItem, type StudyDecisions } from '../../api/studyDecisions'
+import { useResearchStore } from '../../store/researchStore'
+import { DesignCheckCard, FinalCheckCard } from './DesignCheckNotes'
 
 /**
  * Standard §1.2 (P0-2, 2026-12-13): the study decisions the planner made that the student has not confirmed yet, with the
  * rule and any assumption behind each. Confirming keeps the value; changing it saves the student's value, and sections
  * written from the old value are marked for revision by the server. Unconfirmed decisions never stop drafting.
- * Hidden when the project has no planned decisions or everything is confirmed.
+ * Hidden when the project has no planned decisions or everything is confirmed. Above it: what the design check changed, and
+ * the faults that the final check left in the Word file (both only while the server has the design check switched on).
  */
 export function StudyDecisionsPanel({ projectId, refreshKey, onChanged, compact = false }: {
   projectId: string; refreshKey?: unknown; onChanged?: () => void; compact?: boolean
@@ -15,15 +18,29 @@ export function StudyDecisionsPanel({ projectId, refreshKey, onChanged, compact 
   const [view, setView] = useState<StudyDecisions | null>(null)
   const [editing, setEditing] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
+  // A download checks the Word file again, so its result is read again.
+  const exportTick = useResearchStore(s => s.exportTick)
 
   useEffect(() => {
     let live = true
     getStudyDecisions(projectId).then(v => { if (live) setView(v) }, () => { if (live) setView(null) })
     return () => { live = false }
-  }, [projectId, refreshKey])
+  }, [projectId, refreshKey, exportTick])
 
   const open = view?.items.filter(i => i.needsConfirmation) ?? []
-  if (open.length === 0) return null
+
+  const restore = async () => {
+    setSaving('restore')
+    try {
+      setView(await restoreStudyQuestions(projectId))
+      toast.success('Your original questions and objectives are back. Sections written from the changed ones are marked for revision.')
+      onChanged?.()
+    } catch (err) {
+      toast.error((err as { message?: string })?.message ?? 'Your questions were not restored.')
+    } finally {
+      setSaving(null)
+    }
+  }
 
   const save = async (item: StudyDecisionItem, value: string) => {
     const trimmed = value.trim()
@@ -42,7 +59,10 @@ export function StudyDecisionsPanel({ projectId, refreshKey, onChanged, compact 
   }
 
   return (
-    <section aria-label="Decisions to confirm" className={`${compact ? '' : 'mb-6 '}rounded-xl border border-amber-200 bg-amber-50/60 p-4`}>
+    <>
+    {view?.finalCheck && <FinalCheckCard check={view.finalCheck} compact={compact} />}
+    {view?.designCheck && <DesignCheckCard check={view.designCheck} compact={compact} busy={saving !== null} onRestore={() => { void restore() }} />}
+    {open.length > 0 && <section aria-label="Decisions to confirm" className={`${compact ? '' : 'mb-6 '}rounded-xl border border-amber-200 bg-amber-50/60 p-4`}>
       <div className="flex items-start gap-3">
         <ClipboardCheck size={18} className="text-amber-700 mt-0.5 shrink-0" aria-hidden="true" />
         <div className="flex-1">
@@ -91,6 +111,7 @@ export function StudyDecisionsPanel({ projectId, refreshKey, onChanged, compact 
           )
         })}
       </ul>
-    </section>
+    </section>}
+    </>
   )
 }

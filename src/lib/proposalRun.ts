@@ -17,11 +17,18 @@ export const isRunActive = (s: GenerationStatus | null | undefined) =>
   s?.status === 'Starting' || s?.status === 'Generating'
 
 /**
+ * Every section is written, but the final check of the Word file left faults. Nothing is paused, so there is nothing to
+ * resume: the student corrects the points listed in the review panel.
+ */
+export const isWrittenWithFaults = (s: { status?: string; reason?: string | null } | null | undefined) =>
+  s?.status === 'NeedsReview' && !!s.reason?.startsWith('Needs attention:')
+
+/**
  * After the student approves a section: the run stopped only for review, and the server lists nothing
  * still waiting on the student, so the run should carry on. An older server without the list never resumes.
  */
 export const shouldResumeAfterApproval = (s: GenerationStatus | null | undefined) =>
-  s?.status === 'NeedsReview' && Array.isArray(s.sectionsWaiting) && s.sectionsWaiting.length === 0
+  s?.status === 'NeedsReview' && Array.isArray(s.sectionsWaiting) && s.sectionsWaiting.length === 0 && !isWrittenWithFaults(s)
 
 /** Fallback per-section length for a thesis that set none (same default as Guided). */
 const DEFAULT_SECTION_WORDS = 500

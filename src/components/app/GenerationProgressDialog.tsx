@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   AlertTriangle, BookText, Check, Circle, Loader2, Minimize2, Maximize2, X,
 } from 'lucide-react'
+import { isWrittenWithFaults } from '../../lib/proposalRun'
 import { cn } from '../../lib/utils'
 import {
   buildProgressRows, estimateRemainingMs, formatClock, isGenerationActive,
@@ -19,6 +20,8 @@ import { AgentActivity } from '../proposal-agent/AgentActivityList'
 export interface GenerationProgressProps {
   title:            string
   phase:            GenerationPhase
+  /** Why the run is in this state, in the server's words. */
+  reason?:          string | null
   completedCount:   number
   totalCount:       number
   currentSection:   string | null | undefined
@@ -48,7 +51,8 @@ const TERMINAL_MESSAGE: Partial<Record<GenerationPhase, string>> = {
   NeedsReview: 'Generation paused for evidence or consistency review. Review the current section in your workspace, then click Resume generation here.',
 }
 
-function headline(phase: GenerationPhase): string {
+function headline(phase: GenerationPhase, faults: boolean): string {
+  if (faults) return 'Proposal written. Needs attention'
   switch (phase) {
     case 'Starting': return 'Waiting for generation worker?'
     case 'NotStarted': return 'Generation not started'
@@ -191,7 +195,9 @@ export function GenerationProgressDialog(props: GenerationProgressProps) {
     )
   }
 
-  const bannerMessage = TERMINAL_MESSAGE[phase]
+  // Written, but the final check of the Word file left faults: there is nothing to resume.
+  const faults = isWrittenWithFaults({ status: phase, reason: props.reason })
+  const bannerMessage = faults ? props.reason!.replace('Needs attention: t', 'T') : TERMINAL_MESSAGE[phase]
   const hasContent = sections.some(s => s.content)
 
   return createPortal(
@@ -216,7 +222,7 @@ export function GenerationProgressDialog(props: GenerationProgressProps) {
                 : <AlertTriangle size={18} aria-hidden />}
             </span>
             <div className="min-w-0">
-              <h2 id="gen-progress-title" className="text-[15px] font-semibold text-slate-900">{phase === 'Completed' && !fullyComplete ? 'Generation incomplete' : headline(phase)}</h2>
+              <h2 id="gen-progress-title" className="text-[15px] font-semibold text-slate-900">{phase === 'Completed' && !fullyComplete ? 'Generation incomplete' : headline(phase, faults)}</h2>
               <p className="text-[12px] text-slate-500 truncate" aria-live="polite">
                 {completedLabel}
                 {props.title ? <span className="text-slate-400"> · {props.title}</span> : null}
@@ -349,7 +355,7 @@ export function GenerationProgressDialog(props: GenerationProgressProps) {
               )
             ) : (
               <>
-                {(['NeedsReview', 'Error', 'Cancelled'].includes(phase) || (phase === 'Completed' && !fullyComplete)) && props.onResume && (
+                {!faults && (['NeedsReview', 'Error', 'Cancelled'].includes(phase) || (phase === 'Completed' && !fullyComplete)) && props.onResume && (
                   <button onClick={props.onResume} disabled={props.resuming} className="px-4 py-1.5 rounded-lg bg-[#7c3aed] hover:bg-[#4c1d95] text-white text-[12px] font-semibold transition-colors disabled:opacity-50">
                     {props.resuming ? 'Resuming...' : 'Resume generation'}
                   </button>

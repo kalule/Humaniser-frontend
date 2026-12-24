@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const item = (key: string, over: Record<string, unknown> = {}) => ({
   key, label: key === 'sampleSize' ? 'Sample size' : 'Sampling', value: key === 'sampleSize' ? '92' : 'Simple random sampling',
@@ -10,12 +10,15 @@ const item = (key: string, over: Record<string, unknown> = {}) => ({
 
 const getStudyDecisions = vi.fn()
 const chooseStudyDecisions = vi.fn()
+const restoreStudyQuestions = vi.fn()
 vi.mock('../../api/studyDecisions', () => ({
   getStudyDecisions: (...a: unknown[]) => getStudyDecisions(...a),
   chooseStudyDecisions: (...a: unknown[]) => chooseStudyDecisions(...a),
+  restoreStudyQuestions: (...a: unknown[]) => restoreStudyQuestions(...a),
 }))
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 
+import { useResearchStore } from '../../store/researchStore'
 import { StudyDecisionsPanel } from './StudyDecisionsPanel'
 
 const view = (...items: ReturnType<typeof item>[]) => ({
@@ -57,5 +60,64 @@ describe('StudyDecisionsPanel (standard 1.2)', () => {
     render(<StudyDecisionsPanel projectId="p1" />)
     await waitFor(() => expect(getStudyDecisions).toHaveBeenCalled())
     expect(screen.queryByLabelText('Decisions to confirm')).toBeNull()
+  })
+
+  const designCheck = (over: Record<string, unknown> = {}) => ({
+    status: 'changed', checkedAt: '2026-12-24T10:00:00Z', restored: false, canRestore: true, open: ['The number of test queries'],
+    changes: [{ what: 'Research question 4', from: 'Does the effect vary by discipline?', to: 'Does the effect vary by query length?', reason: 'The dataset has no discipline field.' }],
+    variables: [{ name: 'discipline', role: 'grouping', varies: 'between', basis: 'Not recorded in the data', quote: null, source: null, confirmed: false }],
+    originalQuestions: 'RQ4: Does the effect vary by discipline across fields?', originalObjectives: null, ...over,
+  })
+
+  it('shows what the design check changed and puts the student\'s questions back in one click', async () => {
+    getStudyDecisions.mockResolvedValue({ ...view(), designCheck: designCheck() })
+    restoreStudyQuestions.mockResolvedValue({ ...view(), designCheck: designCheck({ restored: true, canRestore: false }) })
+    const onChanged = vi.fn()
+    render(<StudyDecisionsPanel projectId="p1" onChanged={onChanged} />)
+
+    expect(await screen.findByText('Now: Does the effect vary by query length?')).toBeTruthy()
+    expect(screen.getByText('Why: The dataset has no discipline field.')).toBeTruthy()
+    expect(screen.getByText('The number of test queries')).toBeTruthy()
+    expect(screen.getByText('discipline: Not recorded in the data')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show my original questions' }))
+    expect(screen.getByText(/across fields/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore my originals' }))
+    await waitFor(() => expect(restoreStudyQuestions).toHaveBeenCalledWith('p1'))
+    expect(await screen.findByText(/Your own questions and objectives are in use/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Restore my originals' })).toBeNull()
+    expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('says when the design check could not be completed', async () => {
+    getStudyDecisions.mockResolvedValue({ ...view(), designCheck: designCheck({ status: 'failed', changes: [], open: [], variables: [], canRestore: false }) })
+    render(<StudyDecisionsPanel projectId="p1" />)
+    expect(await screen.findByText(/could not be completed/)).toBeTruthy()
+  })
+
+  const fault = (over: Record<string, unknown> = {}) => ({
+    code: 'marker', where: 'Methodology, Study Design', quote: 'Used widely [CITATION NEEDED].', message: 'A marker is left in the text.', attention: true, sectionCode: '5.2', ...over,
+  })
+  const finalCheck = (status: string, ...faults: ReturnType<typeof fault>[]) => ({ status, checkedAt: '2026-12-24T10:00:00Z', rounds: 1, repaired: [], faults })
+
+  it('lists each fault left in the Word file with its place, and reads the result again after a download', async () => {
+    getStudyDecisions.mockResolvedValueOnce({ ...view(), finalCheck: finalCheck('attention', fault(), fault({ code: 'repeated-explanation', message: 'Explain it once.', attention: false })) })
+    render(<StudyDecisionsPanel projectId="p1" />)
+    expect(await screen.findByText('Needs attention (1)')).toBeTruthy()
+    expect(screen.getByText('Methodology, Study Design')).toBeTruthy()
+    expect(screen.getByText('A marker is left in the text.')).toBeTruthy()
+    expect(screen.queryByText('Explain it once.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show advice (1)' }))
+    expect(screen.getByText('Explain it once.')).toBeTruthy()
+
+    getStudyDecisions.mockResolvedValue({ ...view(), finalCheck: finalCheck('passed') })
+    act(() => useResearchStore.setState(s => ({ exportTick: s.exportTick + 1 })))
+    await waitFor(() => expect(screen.queryByLabelText('Final check of the Word file')).toBeNull())
+  })
+
+  it('never shows a check that did not run as a pass', async () => {
+    getStudyDecisions.mockResolvedValue({ ...view(), finalCheck: finalCheck('failed') })
+    render(<StudyDecisionsPanel projectId="p1" />)
+    expect(await screen.findByText('Needs attention: the Word file was not checked')).toBeTruthy()
   })
 })

@@ -19,7 +19,7 @@ import { canDraft, dedupeSections, documentStatus, DRAFT_AHEAD_KEY, hasSectionBo
 import { buildOutline, documentCounts, isCountedSection, sectionFlags, type SectionFlag } from '../../../lib/documentOutline'
 import { isStudentApproved, readStudentApprovals } from '../../../lib/studentApproval'
 import { followDraft, forgetDraft } from '../../../lib/liveDraftStore'
-import { isRunActive, isRunVisible, useProposalRun, wordsForSection } from '../../../lib/proposalRun'
+import { isRunActive, isRunVisible, isWrittenWithFaults, useProposalRun, wordsForSection } from '../../../lib/proposalRun'
 import { DocumentOutlineRail, type OutlineRow } from './DocumentOutlineRail'
 import { DocumentSectionBlock } from './DocumentSectionBlock'
 import { ProposalLayoutSwitch } from './ProposalLayoutSwitch'
@@ -353,6 +353,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     if (previous === null || previous === mark) return
     const where = sectionLabel(runStatus.currentSection)
     if (isRunActive(runStatus)) { if (where) logActivity(`Writing ${where}`, 'active') }
+    else if (isWrittenWithFaults(runStatus)) logActivity('Finished writing. The final check left points to correct', 'error')
     else if (runStatus.status === 'NeedsReview') logActivity(`Paused at ${where ?? 'a section'} for your review`, 'error')
     else if (runStatus.status === 'Completed') logActivity('Finished writing the proposal')
     else if (runStatus.status === 'Error') logActivity('The run stopped with an error', 'error')
@@ -700,7 +701,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     setPausedQueue([])
     if (left.length) setDraftQueue(prev => [...prev, ...left.filter(c => !prev.includes(c))])
     const run = proposalRunStatusRef.current
-    if (run && !isRunActive(run) && (run.status === 'Cancelled' || run.status === 'NeedsReview' || run.status === 'Error')) {
+    if (run && !isRunActive(run) && !isWrittenWithFaults(run) && (run.status === 'Cancelled' || run.status === 'NeedsReview' || run.status === 'Error')) {
       // The run passes this to the next section it drafts, once (server: AgentNextInstruction). Not saved: do not resume
       // without it, or the student's instruction would silently be ignored.
       if (instruction && !(await persistContent({ [AGENT_NEXT_INSTRUCTION_KEY]: instruction }))) return
@@ -975,7 +976,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
   }, [onActionsStateChange, isValidating, isExporting, isThesis])
 
   // Paused: a queue the student paused, or a whole-proposal run that stopped short.
-  const runPaused = !!runStatus && !runActive
+  const runPaused = !!runStatus && !runActive && !isWrittenWithFaults(runStatus)
     && (runStatus.status === 'Cancelled' || runStatus.status === 'NeedsReview' || runStatus.status === 'Error')
   const paused = pausedQueue.length > 0 || runPaused
   // The run has stopped: the pause it was asked for is done.
