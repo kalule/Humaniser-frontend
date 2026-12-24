@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Phase 3 workflow defects (PS-06, PS-07, PS-08, PS-11, PS-21), through the real page and store. Only the HTTP client is
 // replaced, by a small server that keeps one project and applies the server's own setup rules.
@@ -112,6 +112,14 @@ beforeEach(() => {
   server.patches = []; server.confirms = []; server.holdGet = null; server.literature = []; server.suggestions = 0
 })
 afterEach(cleanup)
+
+// The first render loads the whole page. In the full suite that alone can pass the 5 s limit, and a test stopped halfway breaks the ones after it.
+vi.setConfig({ testTimeout: 30_000 })
+beforeAll(async () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  start({}); open(); await settle(200)
+  cleanup()
+}, 60_000)
 
 describe('PS-08: the topic typed when the proposal was created', () => {
   it.each([['the project loads at once', false], ['the first load answers late, without the topic', true]])('is accepted on Confirm without touching the card (%s)', async (_n, slow) => {
