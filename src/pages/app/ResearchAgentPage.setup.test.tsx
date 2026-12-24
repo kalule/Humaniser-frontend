@@ -270,6 +270,17 @@ describe('Phase 5: what the page shows', () => {
     open(); await settle()
     expect(screen.getByText(/0\/2 approved · 1 needs alignment/)).toBeTruthy()
   })
+
+  it('PS-28 and PS-30: every step renders without an update loop, and the methodology suggestion is asked for once', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    start({ ...written, currentStep: 3, confirmedMethodology: null, methodologyType: '' }, [section('1.2', { content: draft, status: 'Draft' })])
+    open(); await settle(120)
+    expect(server.suggestions).toBe(1)
+    for (let i = 0; i < STEPS.length; i++) { cleanup(); open(`?step=${i}`); await settle(20) }
+    cleanup(); open('?view=document'); await settle(120)
+    expect(errors.mock.calls.filter(c => /Maximum update depth/.test(String(c[0])))).toEqual([])
+    errors.mockRestore()
+  }, 60_000)
 })
 
 describe('PS-11: confirming the methodology', () => {

@@ -101,6 +101,7 @@ interface DocumentSurfaceProps {
   sectionWordLimit:  number
   onRegenerate:      () => void
   onApprove:         () => void
+  isApproving?:      boolean
   onCitationInserted?: (text: string) => void
   onRequestBibliography?: () => void
   // Opens the References drawer so the student can pick a source to insert — the drawer's own
@@ -322,6 +323,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
   sectionWordLimit,
   onRegenerate,
   onApprove,
+  isApproving = false,
   onCitationInserted,
   onRequestBibliography,
   onOpenReferences,
@@ -718,7 +720,7 @@ export const DocumentSurface = forwardRef<DocumentSurfaceHandle, DocumentSurface
                     </button>}
                     {/* "Approved" is a status badge: no handler exists anywhere in the app to un-approve a section
                         (it needs a backend endpoint), so there is no menu of actions to offer on it. */}
-                    <ApprovalStatus state={approvalState} hasOpenFlags={hasOpenFlags} onApprove={onApprove} improving={isImprovementActive(improvementState)} />
+                    <ApprovalStatus state={approvalState} hasOpenFlags={hasOpenFlags} onApprove={onApprove} improving={isImprovementActive(improvementState)} approving={isApproving} />
                   </>
                 ) : (
                   <button

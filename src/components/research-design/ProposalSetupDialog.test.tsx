@@ -57,6 +57,27 @@ describe('ProposalSetupDialog', () => {
   })
 })
 
+describe('ProposalSetupDialog cancelled by mistake (PS-28)', () => {
+  it('has the topic, level and finished idea check again when it is reopened, and starts empty after a proposal was created', async () => {
+    checkIdea.mockResolvedValue(needsChanges)
+    let d = renderDialog()
+    type(d.topic(), IDEA); fireEvent.click(screen.getByLabelText('PhD')); fireEvent.click(checkLink())
+    await screen.findByText(HEADLINE)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); cleanup()
+
+    d = renderDialog()
+    expect(d.topic().value).toBe(IDEA)
+    expect((screen.getByLabelText('PhD') as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(checkLink())
+    await screen.findByText(HEADLINE)
+    expect(checkIdea).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(startButton())
+    await waitFor(() => expect(d.onCreate).toHaveBeenCalled()); cleanup()
+    expect(renderDialog().topic().value).toBe('')
+  })
+})
+
 describe('ProposalSetupDialog idea check', () => {
   it('keeps the link disabled for short topics', () => {
     const { topic } = renderDialog()

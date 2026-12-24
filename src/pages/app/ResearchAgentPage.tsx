@@ -3884,6 +3884,7 @@ export function ChapterWriterView({
   // (DocumentSurface's onApprove is a plain () => void), so each overlapping call would
   // otherwise reach the same 409 and stack a duplicate "unresolved citation issue" toast.
   const isApprovingRef = useRef(false)
+  const [approvingCode, setApprovingCode] = useState<string | null>(null)
   const initCalledRef = useRef(false)
   // Guards initSections against concurrent double-fire between the two effects below.
   // A ref (not isInitializingSections state) because both effects can run in the same
@@ -4657,6 +4658,7 @@ export function ChapterWriterView({
     // settled and released the lock in `finally`, so it is never blocked by this guard.
     if (isApprovingRef.current) return
     isApprovingRef.current = true
+    setApprovingCode(selectedCode)
     try {
     if (isDirty) await handleSave()
     try {
@@ -4964,6 +4966,7 @@ export function ChapterWriterView({
     }
     } finally {
       isApprovingRef.current = false
+      setApprovingCode(null)
     }
   }
 
@@ -5398,6 +5401,7 @@ export function ChapterWriterView({
                   sectionWordLimit={defaultTargetWordCount}
                   onRegenerate={handleRegenerate}
                   onApprove={() => { void handleApprove() }}
+                  isApproving={approvingCode === activeSection.code}
                   onRequestBibliography={handleRequestBibliography}
                   onRequestLiteratureRefresh={refetchLiterature}
                   onResolveCitationGap={handleOpenReferences}

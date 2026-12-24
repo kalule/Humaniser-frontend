@@ -5,6 +5,7 @@ import type { AcademicLevel, CitationStyle } from '../../types/research'
 import { researchApi, type ProposalIdeaCheckResult } from '../../api/research'
 import { proposalError } from '../../lib/proposalJourney'
 import { canCheckIdea, CLAIM_LABELS, ideaHeadline, MIN_IDEA_LENGTH, QUALITY_LABELS, scoreWord } from '../../lib/proposalIdeaCheck'
+import { useAuthStore } from '../../store/authStore'
 import { cn } from '../../lib/utils'
 
 export type ProposalStartMode = 'manual' | 'automated'
@@ -33,6 +34,9 @@ export const AUTO_CHECK_DELAY_MS = 1500
 
 const field = 'w-full bg-neutral-100 border-0 rounded-lg px-3.5 py-2.5 text-[#1a1a18] text-sm outline-none focus-visible:!outline-none focus:ring-2 focus:ring-[#7c3aed]/40 disabled:opacity-50'
 
+/** What a cancelled dialog held, until it is opened again or a proposal is started. Kept in memory only, for the same account. */
+let cancelled: { userId: string | undefined; topic: string; level: AcademicLevel; checks: Map<string, ProposalIdeaCheckResult> } | null = null
+
 export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopic = '' }: {
   /** Prefills the topic, e.g. from the homepage research input (?topic=). */
   initialTopic?: string
@@ -40,7 +44,9 @@ export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopi
   onCreate: (setup: ProposalSetup) => Promise<void>
   onAutomate: (setup: { topic: string; academicLevel: AcademicLevel }) => void
 }) {
-  const [topic, setTopic] = useState(initialTopic), [level, setLevel] = useState<AcademicLevel>('MASTERS'), [style, setStyle] = useState<CitationStyle>('harvard')
+  const userId = useAuthStore(s => s.user?.id)
+  const [kept] = useState(() => cancelled && cancelled.userId === userId && (!initialTopic || initialTopic === cancelled.topic) ? cancelled : null)
+  const [topic, setTopic] = useState(kept?.topic ?? initialTopic), [level, setLevel] = useState<AcademicLevel>(kept?.level ?? 'MASTERS'), [style, setStyle] = useState<CitationStyle>('harvard')
   const [mode, setMode] = useState<ProposalStartMode>('manual')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [editingStyle, setEditingStyle] = useState(false)
@@ -56,7 +62,7 @@ export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopi
   const changeTopic = (value: string) => { setTopic(value); resetIdeaCheck() }
   const changeLevel = (value: AcademicLevel) => { setLevel(value); resetIdeaCheck() }
   // Results are kept per level + text, so going back to an earlier wording (or re-typing it) costs nothing.
-  const ideaCache = useRef(new Map<string, ProposalIdeaCheckResult>())
+  const ideaCache = useRef(kept?.checks ?? new Map<string, ProposalIdeaCheckResult>())
   const checkIdea = async () => {
     if (!canCheckIdea(topic)) return
     const key = `${level}|${topic.trim()}`
@@ -91,16 +97,21 @@ export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopi
   const submit = async () => {
     if (locked.current || !topic.trim()) return
     // The automated flow collects the remaining details itself, so hand over without creating anything here.
-    if (mode === 'automated') { onAutomate({ topic: topic.trim(), academicLevel: level }); return }
+    if (mode === 'automated') { cancelled = null; onAutomate({ topic: topic.trim(), academicLevel: level }); return }
     locked.current = true; setBusy(true); setError('')
-    try { await onCreate({ topic: topic.trim(), academicLevel: level, citationStyle: style }) }
+    try { await onCreate({ topic: topic.trim(), academicLevel: level, citationStyle: style }); cancelled = null }
     catch (e) { setError(proposalError(e)) }
     finally { locked.current = false; setBusy(false) }
+  }
+  const cancel = () => {
+    if (busy) return
+    cancelled = topic.trim() ? { userId, topic, level, checks: ideaCache.current } : null
+    onClose()
   }
   const action = START_MODES.find(m => m.value === mode)!.action
   const hasTopic = topic.trim().length > 0
   const styleLabel = STYLES.find(s => s.value === style)?.label ?? style
-  return <Modal isOpen title="Start your proposal" onClose={() => { if (!busy) onClose() }} panelClassName="research-design rounded-xl max-w-xl" bodyClassName="flex flex-col">
+  return <Modal isOpen title="Start your proposal" onClose={cancel} panelClassName="research-design rounded-xl max-w-xl" bodyClassName="flex flex-col">
     <form onSubmit={e => { e.preventDefault(); void submit() }} className="flex flex-col flex-1 min-h-0">
       <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
         <div>
@@ -192,7 +203,7 @@ export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopi
       </div>
 
       <div className="shrink-0 flex justify-end gap-2 border-t border-neutral-100 px-6 py-4">
-        <button type="button" disabled={busy} onClick={onClose} className="!min-h-0 px-4 py-2 rounded-lg bg-neutral-100 text-neutral-700 hover:bg-neutral-200 text-[13px] font-medium transition-colors disabled:opacity-50">Cancel</button>
+        <button type="button" disabled={busy} onClick={cancel} className="!min-h-0 px-4 py-2 rounded-lg bg-neutral-100 text-neutral-700 hover:bg-neutral-200 text-[13px] font-medium transition-colors disabled:opacity-50">Cancel</button>
         {/* Disabled buttons swallow hover in some browsers, so the hint also sits on a wrapper. */}
         <span title={hasTopic ? undefined : 'Enter a research idea to continue'}>
           <button

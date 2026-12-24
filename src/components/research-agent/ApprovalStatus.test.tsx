@@ -5,6 +5,13 @@ import { ApprovalStatus } from './ApprovalStatus'
 
 afterEach(cleanup)
 
+describe('while an approval is being saved (PS-28)', () => {
+  it('says so and cannot be pressed again', () => {
+    render(<ApprovalStatus state="not_approved" onApprove={() => {}} approving />)
+    expect((screen.getByRole('button', { name: /Approving/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
 describe('ApprovalStatus', () => {
   it('shows Approved as a status badge, not a button', () => {
     render(<ApprovalStatus state="approved" onApprove={() => {}} />)
