@@ -4307,6 +4307,23 @@ export function ChapterWriterView({
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
   }, [selectedCode])
 
+  // Leaving the page: the last edit is saved now, not when its timer runs. Opened again before that, the project loaded
+  // the server's older text, so a section just cleared came back (PS-29).
+  const leftRef = useRef(false)
+  useEffect(() => { leftRef.current = false; return () => {
+    leftRef.current = true   // the editor's own save timer still runs after this; what it would send is sent here
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    const edit = latestEditRef.current
+    if (!edit) return
+    latestEditRef.current = null
+    // Only while it is still the section's text: a rewrite or a newer copy loaded since must not be written over.
+    const current = useResearchStore.getState().sections[project.id]?.find(s => s.code === edit.sectionCode)
+    if (!current || current.status === 'Generating' || current.content !== edit.content) return
+    if (isSavingRef.current) { pendingContentRef.current = edit; return }
+    useResearchStore.getState().saveSection(project.id, edit.sectionCode, edit.content)
+      .catch(() => toast.error('Your last edit could not be saved.'))
+  } }, [project.id])
+
   const handleContentChange = (val: string) => {
     setLocalContent(val)
     setIsDirty(true)
@@ -4329,7 +4346,7 @@ export function ChapterWriterView({
   // `fromEdit`: called by a typing timer with the text it is for. That timer belongs to the render before the
   // key was typed, whose `isDirty` is still false for a first or single edit, so it is not consulted.
   const handleSave = async (content = localContent, fromEdit = false) => {
-    if (!activeSection || (!fromEdit && !isDirty)) return
+    if (leftRef.current || !activeSection || (!fromEdit && !isDirty)) return
     const sectionCode = activeSection.code
     // A save is already in flight — don't fire a second, overlapping request.
     // Stash this (newer) content and the in-flight save will pick it up next.
@@ -4360,6 +4377,7 @@ export function ChapterWriterView({
       const latest = latestEditRef.current
       if (!latest || (latest.sectionCode === saved.sectionCode && latest.content === saved.content)) {
         setIsDirty(false)
+        latestEditRef.current = null
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current) // the 4s fallback has nothing left to save
       }
       setSaveFailed(false)

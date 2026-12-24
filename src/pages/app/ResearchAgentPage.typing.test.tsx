@@ -84,6 +84,34 @@ describe('saving what was typed (PS-01)', () => {
     expect(editor().state.doc.textContent).toBe('Start. alpha beta')
   })
 
+  // PS-29: the save waited for its timer after the page had closed, so opening the project again within it showed the old text.
+  it('saves a section cleared just before leaving the page at once, and only once', async () => {
+    const { unmount } = render(view('1.2')); await wait(50)
+    act(() => { editor().commands.clearContent(true) })
+    await wait(20)
+    unmount(); await act(async () => { await Promise.resolve() })
+    expect(saved.calls).toEqual([{ code: '1.2', content: '' }])
+    await wait(6000)
+    expect(saved.calls).toHaveLength(1)
+  })
+
+  it('never writes an unsaved edit over text that replaced it', async () => {
+    const { unmount } = render(view('1.2')); await wait(50)
+    act(() => { editor().commands.clearContent(true) })
+    await wait(20)
+    act(() => { useResearchStore.setState({ sections: { p1: [section('1.2', 'A new draft.'), section('3.1', 'Other.')] } } as never) })
+    unmount(); await act(async () => { await Promise.resolve() })
+    expect(saved.calls).toEqual([])
+  })
+
+  it('sends nothing on leaving when everything is saved', async () => {
+    const { unmount } = render(view('1.2')); await wait(50)
+    act(() => { editor().commands.clearContent(true) })
+    await wait(6000)
+    unmount(); await wait(6000)
+    expect(saved.calls).toHaveLength(1)
+  })
+
   it('saves an edit made just before switching section, to the section it was made in', async () => {
     const { rerender } = render(view('1.2')); await wait(50)
     act(() => { editor().commands.clearContent(true) })
