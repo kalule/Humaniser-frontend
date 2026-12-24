@@ -527,6 +527,18 @@ describe('DocumentModeView', () => {
       expect(generateSection.mock.calls.map(c => c[1])).toEqual(['2.0', '2.2'])
     })
 
+    it('drafting can carry on while written sections wait for review, also after a reload lost the queue', async () => {
+      const ready = { workflow: { state: 'ReadyToGenerate' as const, dependsOn: ['1.2'], awaitingOn: [], approvedEmpty: false, upstreamPending: false, autoApproved: false, alignmentReasons: [], heldReason: null } }
+      seed([section('1.0', 'Approved', 'Intro.'), section('1.2', 'Draft', 'Background.'), section('2.0', 'NotStarted', '', ready), section('2.1', 'NotStarted', '', ready)])
+      renderView()
+      const card = within(screen.getAllByRole('region', { name: 'Next step' })[0])
+      expect(card.getByRole('button', { name: /^Go to 1\.2/ })).toBeTruthy()
+      await act(async () => { fireEvent.click(card.getByRole('button', { name: 'Draft the 2 remaining sections' })) })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Draft · \d+ credits/ })) })
+      expect(generateSection.mock.calls.map(c => c[1])).toEqual(['2.0'])
+      expect(screen.queryByRole('button', { name: /^Draft the \d+ remaining/ })).toBeNull()
+    })
+
     it('a section the server refuses pauses the queue with its reason, and Resume tries it again with the rest', async () => {
       seed([section('1.0', 'Approved', 'Intro.'), section('2.0', 'NotStarted'), section('2.1', 'NotStarted')])
       generateSection.mockRejectedValueOnce({ message: 'Section 2.0 is written from 1.2, which is not written yet.' })

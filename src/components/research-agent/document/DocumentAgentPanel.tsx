@@ -30,7 +30,8 @@ export interface RunInfo {
  */
 export type NextStep =
   | { kind: 'final_review' }
-  | { kind: 'review'; section: ProjectSection; more: number }
+  /** `undrafted`: sections still to write while nothing is drafting or paused; drafting them need not wait for the review. */
+  | { kind: 'review'; section: ProjectSection; more: number; undrafted?: number }
   | { kind: 'draft'; remaining: number }
   /**
    * `before`: the next section to draft ("4.1 Research Questions"), when known. `instructable`: the whole-proposal run is what
@@ -199,6 +200,12 @@ function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, is
           <button type="button" onClick={() => onJump(step.section.code)} className={primary} style={primaryStyle}>
             Go to {step.section.displayCode || step.section.code}
           </button>
+          {!!step.undrafted && (
+            <button type="button" onClick={onDraftAll} title={DRAFT_ALL_POLICY}
+              className="self-start border-0 bg-transparent p-0 text-[12px] underline cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+              {step.undrafted === 1 ? 'Draft the remaining section' : `Draft the ${step.undrafted} remaining sections`}
+            </button>
+          )}
         </NextStepFrame>
       )
     case 'draft':

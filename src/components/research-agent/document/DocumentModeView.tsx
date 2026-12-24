@@ -1032,9 +1032,9 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     // Once everything is drafted, the whole-document review comes first, and stays until its issues are cleared.
     const reviewOpen = reviewIssues === null || reviewOutdated || openIssueCount(reviewIssues) > 0
     if (!undrafted && !busy && reviewOpen) return { kind: 'final_review' }
-    if (toReview.length) return { kind: 'review', section: toReview[0], more: toReview.length - 1 }
-    if (!busy && paused) return { kind: 'resume', before: pausedBefore, instructable: runPaused }
     const remaining = remainingCodes.filter(c => !queueSet.has(c)).length
+    if (toReview.length) return { kind: 'review', section: toReview[0], more: toReview.length - 1, undrafted: busy || paused ? 0 : remaining }
+    if (!busy && paused) return { kind: 'resume', before: pausedBefore, instructable: runPaused }
     if (!busy && remaining > 0) return { kind: 'draft', remaining }
     if (!busy && !undrafted && progress.total > 0 && progress.approved === progress.total) return { kind: 'export' }
     return { kind: 'waiting' }
