@@ -119,10 +119,12 @@ export default function FindPapersPage() {
 
   const handleSubmit = (query?: string, mode: SearchUiMode = uiMode) => {
     let trimmed = (query ?? input).trim()
-    if (!trimmed || isSearching) return
+    if (!trimmed) return
     const doi = extractDoi(trimmed)
     if (mode === 'doi' && !doi) { setDoiHint(true); return }
     if (doi) trimmed = doi
+    // A new search replaces the running one (the store drops the older answer); only the same one is not sent twice.
+    if (isSearching && trimmed === searchQuery) return
     setInput(trimmed)
     saveRecentSearch(trimmed)
     setRecentSearches(loadRecentSearches())

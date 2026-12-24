@@ -89,6 +89,20 @@ describe('search modes', () => {
     expect(screen.getByRole('radio', { name: 'Topic' }).getAttribute('aria-checked')).toBe('true')
   })
 
+  // PS-19: switching mode re-runs the old query, and Enter was ignored until that finished.
+  it('runs a new search submitted while another is still loading, once, and shows its results', async () => {
+    const answers: Record<string, (v: unknown) => void> = {}
+    api.searchPapers.mockImplementation((query: string) => new Promise(r => { answers[query] = r }))
+    renderPage()
+    fireEvent.change(box(), { target: { value: 'old words' } }); fireEvent.submit(box().closest('form')!)
+    fireEvent.change(box(), { target: { value: 'new words' } }); fireEvent.submit(box().closest('form')!); fireEvent.submit(box().closest('form')!)
+    expect(api.searchPapers.mock.calls.map(c => c[0])).toEqual(['old words', 'new words'])
+    answers['new words']({ query: 'new words', results: [], page: 1, pageSize: 20, totalReturned: 0 })
+    answers['old words']({ query: 'old words', results: [], page: 1, pageSize: 20, totalReturned: 0 })
+    await waitFor(() => expect(useWebLibraryStore.getState().isSearching).toBe(false))
+    expect(useWebLibraryStore.getState().searchQuery).toBe('new words')
+  })
+
   it('searches the bare DOI when a DOI link is pasted', async () => {
     const user = renderPage()
     fireEvent.change(box(), { target: { value: `https://doi.org/${DOI}` } })
