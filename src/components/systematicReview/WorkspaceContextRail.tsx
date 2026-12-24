@@ -38,7 +38,7 @@ export function WorkspaceContextRail({ detail, onEditFilters, onLockProtocol }: 
         <div className="mb-1.5 flex items-center justify-between">
           <h2 className="text-[12px] font-semibold uppercase tracking-wide text-slate-700">Sources and filters</h2>
           <button type="button" onClick={onEditFilters} className="rounded text-[13px] font-medium text-purple-deep underline outline-none hover:text-purple-accent focus-visible:ring-2 focus-visible:ring-purple-accent/40">
-            Edit<span className="sr-only"> sources and filters</span>
+            {p.lockedAt ? 'View' : 'Edit'}<span className="sr-only"> sources and filters</span>
           </button>
         </div>
         <dl className="space-y-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-800">

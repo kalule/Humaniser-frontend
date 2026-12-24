@@ -585,13 +585,13 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
                   <caption className="sr-only">AI suggestions: one verdict per criterion for each record</caption>
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[12px] font-bold text-slate-700 uppercase tracking-wider">
-                  <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 font-semibold min-w-[280px]">Source Information</th>
-                  {!hideAbstract && <th className="px-4 py-3 font-semibold border-l border-slate-200 min-w-[280px]">Abstract</th>}
+                  <th className="sticky left-0 z-10 bg-slate-50 px-3 py-3 font-semibold min-w-[200px] max-w-[260px] shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)]">Source Information</th>
+                  {!hideAbstract && <th className="px-3 py-3 font-semibold border-l border-slate-200 min-w-[200px] max-w-[260px]">Abstract</th>}
                   {criteria.map(c => (
                     <th
                       key={c.id}
                       title={c.description}
-                      className="px-4 py-3 font-semibold border-l border-slate-200 min-w-[96px]"
+                      className="px-2.5 py-3 font-semibold border-l border-slate-200 min-w-[76px] whitespace-nowrap"
                     >
                       {criteriaLabels.get(c.id)}
                     </th>
@@ -601,7 +601,7 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
               <tbody className="divide-y divide-slate-100">
                 {records.map(r => (
                   <tr key={r.paperId} className={cn('hover:bg-slate-50/50 transition-colors group border-l-4', OVERALL_BORDER[r.overall])}>
-                    <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50/50 px-4 py-4 align-top">
+                    <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50/50 px-3 py-3.5 align-top max-w-[260px] shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)]">
                       <div className="flex flex-wrap gap-1.5 mb-2">
                         <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded">{r.source}</span>
                         <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded">{r.typeBadge}</span>
@@ -611,16 +611,16 @@ export function AiScreeningMatrix({ reviewId, detail, onSaved, mode }: AiScreeni
                       <p className="text-[12px] text-slate-700">{r.publicationDate} · {r.journal}</p>
                     </td>
                     {!hideAbstract && (
-                      <td className="px-4 py-4 align-top border-l border-slate-100">
+                      <td className="px-3 py-3.5 align-top border-l border-slate-100 max-w-[260px]">
                         <p className="text-[12px] text-slate-600 leading-relaxed line-clamp-3">{r.abstract}</p>
                       </td>
                     )}
                     {criteria.map(c => {
                       const decision = r.decisions.find(d => d.criterionId === c.id)
-                      if (!decision) return <td key={c.id} className="px-4 py-4 align-top border-l border-slate-100" />
+                      if (!decision) return <td key={c.id} className="px-2.5 py-3.5 align-top border-l border-slate-100" />
                       const isEditing = editingDecisionId === decision.id
                       return (
-                        <td key={c.id} className="px-4 py-4 align-top border-l border-slate-100">
+                        <td key={c.id} className="px-2.5 py-3.5 align-top border-l border-slate-100">
                           {isEditing ? (
                             <select
                               autoFocus

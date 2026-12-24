@@ -23,11 +23,13 @@ describe('WorkspaceContextRail protocol lock', () => {
     expect(screen.queryByRole('button', { name: /lock protocol/i })).toBeNull()
   })
 
-  it('shows the lock date, not a button, once locked', () => {
+  it('shows the lock date, not a button, once locked, and labels sources/filters as View instead of Edit', () => {
     const d = makeDetail({ paperCount: 5 })
     d.protocol = { ...d.protocol, lockedAt: '2026-11-20T00:00:00Z' }
     render(<WorkspaceContextRail detail={d} onEditFilters={() => {}} onLockProtocol={vi.fn()} />)
     expect(screen.queryByText(/Locked on/)).not.toBeNull()
     expect(screen.queryByRole('button', { name: /lock protocol/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /view sources and filters/i })).not.toBeNull()
+    expect(screen.queryByRole('button', { name: /edit sources and filters/i })).toBeNull()
   })
 })

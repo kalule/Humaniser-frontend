@@ -49,9 +49,19 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
 
 export interface PicoFields { population: string; intervention: string; comparison: string; outcome: string }
 
+function isPluralSubject(phrase: string): boolean {
+  const head = phrase.split(/\b(?:in|for|of|with|on|to|by|among|during|using)\b/i)[0].trim().toLowerCase()
+  if (!head) return false
+  if (/\band\b/.test(head)) return true
+  const lastWord = head.split(/\s+/).pop() ?? ''
+  if (!lastWord.endsWith('s')) return false
+  return !/(?:ss|us|is|ness|less|ous|sis)$/.test(lastWord)
+}
+
 /** Composes a PICO question; needs population, intervention and outcome (comparison is optional). */
 export function composePicoQuestion(p: PicoFields): string {
   const pop = p.population.trim(), int = p.intervention.trim(), cmp = p.comparison.trim(), out = p.outcome.trim()
   if (!pop || !int || !out) return ''
-  return `In ${pop}, does ${int}${cmp ? ` compared with ${cmp}` : ''} affect ${out}?`
+  const aux = isPluralSubject(int) ? 'do' : 'does'
+  return `In ${pop}, ${aux} ${int}${cmp ? ` compared with ${cmp}` : ''} affect ${out}?`
 }

@@ -157,4 +157,14 @@ describe('PrismaView', () => {
     expect(screen.getByLabelText('Funding and support')).toBeTruthy()
     expect(screen.getAllByText('Not reported').length).toBeGreaterThan(0)
   })
+
+  it('closes the More formats menu when Escape is pressed', async () => {
+    renderView()
+    const trigger = await screen.findByRole('button', { name: /More formats/ })
+    await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(trigger)
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
 })

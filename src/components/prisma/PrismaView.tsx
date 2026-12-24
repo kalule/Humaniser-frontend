@@ -52,6 +52,8 @@ export default function PrismaView({ reviewId, reviewTitle, onClose, backLabel }
   const [scale, setScale] = useState(1)
   const [busy, setBusy] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef<HTMLDivElement>(null)
+  const moreBtnRef = useRef<HTMLButtonElement>(null)
   const [confirmProvisional, setConfirmProvisional] = useState<null | (() => Promise<void>)>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const fittedRef = useRef(false)
@@ -76,10 +78,26 @@ export default function PrismaView({ reviewId, reviewTitle, onClose, backLabel }
   }, [load])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !drawer && !backLabel) onClose() }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (moreOpen) {
+        e.preventDefault()
+        setMoreOpen(false)
+        moreBtnRef.current?.focus()
+        return
+      }
+      if (!drawer && !backLabel) onClose()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [drawer, onClose, backLabel])
+  }, [drawer, moreOpen, onClose, backLabel])
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onDown = (e: MouseEvent) => { if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [moreOpen])
 
   const flow = viewing?.flow ?? live
   const layout = useMemo(() => (flow ? layoutPrisma(buildPrismaBoxes(flow)) : null), [flow])
@@ -177,8 +195,9 @@ export default function PrismaView({ reviewId, reviewTitle, onClose, backLabel }
 
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-2.5 sm:px-5">
         {flow && <PrismaCountsCheck key={viewing?.id ?? 'live'} flow={flow} onShowBox={showBox} />}
-        <div className="relative">
+        <div ref={moreRef} className="relative">
           <button
+            ref={moreBtnRef}
             type="button"
             aria-haspopup="menu"
             aria-expanded={moreOpen}

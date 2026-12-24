@@ -56,6 +56,12 @@ function DeleteModal({
 }) {
   const [loading, setLoading] = useState(false)
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !loading) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [loading, onClose])
+
   return (
     <motion.div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -66,13 +72,16 @@ function DeleteModal({
     >
       <div className="absolute inset-0 bg-black/50" onClick={() => !loading && onClose()} />
       <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sr-delete-review-title"
         initial={{ opacity: 0, y: 10, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 6, scale: 0.98 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
         className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-6 will-change-transform"
       >
-        <button onClick={onClose} disabled={loading} className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 transition-colors disabled:opacity-40">
+        <button type="button" aria-label="Close" onClick={onClose} disabled={loading} className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 transition-colors disabled:opacity-40">
           <X size={16} />
         </button>
 
@@ -80,7 +89,7 @@ function DeleteModal({
           <Trash2 size={20} className="text-red-500" />
         </div>
 
-        <h3 className="text-[17px] font-bold text-slate-900 mb-1">Delete this review?</h3>
+        <h3 id="sr-delete-review-title" className="text-[17px] font-bold text-slate-900 mb-1">Delete this review?</h3>
         <p className="text-[13px] text-slate-500 mb-1">You are about to delete:</p>
         <p className="text-[13px] font-semibold text-slate-800 truncate mb-5">
           "{review.title || review.researchQuestion || 'Untitled systematic review'}"
@@ -91,6 +100,8 @@ function DeleteModal({
 
         <div className="flex gap-2 justify-end">
           <button
+            type="button"
+            autoFocus
             onClick={onClose}
             disabled={loading}
             className="px-4 py-2 text-[13px] text-slate-500 hover:text-slate-800 border border-slate-200 rounded-xl transition-colors disabled:opacity-40"

@@ -27,7 +27,11 @@ describe('systematicReviewList', () => {
   })
   it('composes a PICO question and needs P, I and O', () => {
     expect(composePicoQuestion({ population: 'adults with asthma', intervention: 'biologics', comparison: 'standard care', outcome: 'symptom control' }))
-      .toBe('In adults with asthma, does biologics compared with standard care affect symptom control?')
+      .toBe('In adults with asthma, do biologics compared with standard care affect symptom control?')
+    expect(composePicoQuestion({ population: 'adults with asthma', intervention: 'biologic therapy', comparison: 'standard care', outcome: 'symptom control' }))
+      .toBe('In adults with asthma, does biologic therapy compared with standard care affect symptom control?')
+    expect(composePicoQuestion({ population: 'university students', intervention: 'AI writing assistants', comparison: '', outcome: 'writing quality' }))
+      .toBe('In university students, do AI writing assistants affect writing quality?')
     expect(composePicoQuestion({ population: 'adults', intervention: '', comparison: '', outcome: 'x' })).toBe('')
   })
 })

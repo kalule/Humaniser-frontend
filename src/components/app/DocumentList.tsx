@@ -47,11 +47,18 @@ function RowOverflowMenu({ actions }: { actions: DocumentListAction[] }) {
   if (actions.length === 0) return null
 
   return (
-    <div className="relative" onClick={e => e.stopPropagation()}>
+    <div
+      className="relative"
+      onClick={e => e.stopPropagation()}
+      onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) } }}
+    >
       <Tooltip label="More actions">
         <button
+          type="button"
           onClick={() => setOpen(v => !v)}
           aria-label="More actions"
+          aria-haspopup="menu"
+          aria-expanded={open}
           className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
         >
           <MoreVertical size={14} />
@@ -62,6 +69,8 @@ function RowOverflowMenu({ actions }: { actions: DocumentListAction[] }) {
           <>
             <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
             <motion.div
+              role="menu"
+              aria-label="More actions"
               initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.1 }}
               className="absolute right-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-xl shadow-lg z-20 overflow-hidden py-1"
@@ -69,6 +78,8 @@ function RowOverflowMenu({ actions }: { actions: DocumentListAction[] }) {
               {actions.map(a => (
                 <button
                   key={a.key}
+                  type="button"
+                  role="menuitem"
                   onClick={e => { setOpen(false); a.onClick(e) }}
                   disabled={a.disabled}
                   className={cn(

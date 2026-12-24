@@ -45,11 +45,25 @@ function AddCriterionMenu({ criteria, disabled, onAdd }: {
 }) {
   const id = useId()
   const [open, setOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ openUp: boolean; maxHeight: number }>({ openUp: false, maxHeight: 288 })
   const root = useRef<HTMLDivElement>(null)
   const { standard, presets } = missingCriterionTypes(criteria)
 
   useEffect(() => {
     if (!open) return
+    const rect = root.current?.getBoundingClientRect()
+    if (rect) {
+      const scrollEl = root.current?.closest<HTMLElement>('.overflow-y-auto')
+      const bounds = scrollEl?.getBoundingClientRect()
+      const topBound = bounds ? bounds.top : 0
+      // StepFooter sits inside the scroll container as sticky bottom-0 (~76px tall)
+      const bottomBound = (bounds ? bounds.bottom : window.innerHeight) - 80
+      const spaceBelow = Math.max(0, bottomBound - rect.bottom)
+      const spaceAbove = Math.max(0, rect.top - topBound)
+      const openUp = spaceBelow < 280 && spaceAbove > spaceBelow
+      const available = openUp ? spaceAbove : spaceBelow
+      setMenuPos({ openUp, maxHeight: Math.max(140, Math.min(288, available - 8)) })
+    }
     root.current?.querySelector<HTMLButtonElement>('[data-choice]')?.focus()
     const onDown = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', onDown)
@@ -65,7 +79,11 @@ function AddCriterionMenu({ criteria, disabled, onAdd }: {
         <Plus size={15} aria-hidden /> Add criterion <ChevronDown size={14} aria-hidden />
       </button>
       {open && (
-        <div id={id} className="absolute left-0 z-30 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+        <div
+          id={id}
+          style={{ maxHeight: menuPos.maxHeight }}
+          className={`absolute left-0 z-40 w-64 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${menuPos.openUp ? 'bottom-full mb-1' : 'mt-1'}`}
+        >
           {standard.length > 0 && (
             <div role="group" aria-label="Core criteria">
               <p className="px-3 pb-0.5 pt-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-700">Core</p>
