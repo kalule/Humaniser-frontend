@@ -11,6 +11,8 @@ interface Props {
   onRun:     () => void
   onOpen:    (issue: ReviewIssue) => void
   sectionLabel: (code: string) => string
+  /** "Unlocks after ..." while the Abstract is still locked; null once it is written or can be drafted. */
+  abstractWaits?: string | null
 }
 
 /**
@@ -19,7 +21,7 @@ interface Props {
  * drafted, so it has no frame of its own. Its Run button is primary only while there is no current
  * result; afterwards the issues themselves are the actions.
  */
-function ReviewIssuesCardImpl({ issues, running, outdated, onRun, onOpen, sectionLabel }: Props) {
+function ReviewIssuesCardImpl({ issues, running, outdated, onRun, onOpen, sectionLabel, abstractWaits }: Props) {
   const open = issues?.filter(i => i.blocking) ?? []
   const advisory = issues?.filter(i => !i.blocking) ?? []
   const needsRun = issues === null || outdated
@@ -27,13 +29,18 @@ function ReviewIssuesCardImpl({ issues, running, outdated, onRun, onOpen, sectio
     <div aria-label="Review" role="group" className="flex flex-col gap-2">
       <div className="flex items-start gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
         <ClipboardCheck size={13} className="mt-0.5" aria-hidden="true" style={{ color: 'var(--color-purple-text)' }} />
-        <span>{issues === null ? 'Every section is drafted. Run the review' : open.length === 0 ? 'Review found no open issues' : `Review found ${open.length} open issue${open.length === 1 ? '' : 's'}`}</span>
+        <span>{issues === null ? `Every section ${abstractWaits ? 'except the Abstract ' : ''}is drafted. Run the review` : open.length === 0 ? 'Review found no open issues' : `Review found ${open.length} open issue${open.length === 1 ? '' : 's'}`}</span>
       </div>
       <p className="m-0 text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }} aria-live="polite">
         {issues === null ? 'Checks placeholders, study decisions and variables across the whole proposal'
           : outdated ? 'The text changed since, so run it again'
           : open.length ? 'Open each one to see it in the text' : 'Approve the sections still waiting, then export'}
       </p>
+      {abstractWaits && (
+        <p className="m-0 text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>
+          {`Abstract: ${abstractWaits.charAt(0).toLowerCase()}${abstractWaits.slice(1)}`}
+        </p>
+      )}
       <button type="button" onClick={onRun} disabled={running}
         className="dm-action self-start inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold disabled:opacity-60"
         style={needsRun ? { background: 'var(--color-purple)', color: 'white' } : { border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}>

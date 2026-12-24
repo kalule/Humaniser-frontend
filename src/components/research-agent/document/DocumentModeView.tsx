@@ -14,6 +14,7 @@ import { CREDIT_COSTS } from '../../../config/creditCosts'
 import { researchApi } from '../../../api/research'
 import { proposalJourneyApi } from '../../../api/proposalJourney'
 import { useConfirm } from '../../ui/ConfirmDialog'
+import { abstractLockedReason } from '../../../pages/app/abstractStepStatus'
 import { canDraft, dedupeSections, documentStatus, DRAFT_AHEAD_KEY, hasSectionBody, inDraftOrder, isDraftAheadOn, isThesisDocument, needsAlignment, withApprovalSource, withReviewMarks, withRunMark, workflowNote, type DraftContext } from '../../../lib/sectionWorkflow'
 import { buildOutline, documentCounts, isCountedSection, sectionFlags, type SectionFlag } from '../../../lib/documentOutline'
 import { isStudentApproved, readStudentApprovals } from '../../../lib/studentApproval'
@@ -1011,7 +1012,8 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
   const reviewCard = (
     <div className="flex flex-col gap-3">
       <ReviewIssuesCard issues={reviewIssues} running={reviewing} outdated={reviewOutdated}
-        onRun={() => { void handleReview() }} onOpen={openReviewIssue} sectionLabel={code => sectionLabel(code) ?? code} />
+        onRun={() => { void handleReview() }} onOpen={openReviewIssue} sectionLabel={code => sectionLabel(code) ?? code}
+        abstractWaits={view['0.0']?.status === 'locked' ? abstractLockedReason(sections, project.documentType ?? '') : null} />
       {!isThesis && <StudyDecisionsPanel compact projectId={project.id} refreshKey={reviewedKey} onChanged={() => { void useResearchStore.getState().loadSections(project.id) }} />}
       {showQuality && !isThesis && reviewIssues !== null && <QualityReportCard compact projectId={project.id} refreshKey={reviewedKey} />}
     </div>
