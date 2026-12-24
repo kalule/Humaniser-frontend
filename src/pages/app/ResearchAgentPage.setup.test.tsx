@@ -14,6 +14,8 @@ const server = vi.hoisted(() => ({
   confirms: [] as Record<string, unknown>[],
   /** Holds the first GET of the project until released, as a slow network does. */
   holdGet: null as Promise<void> | null,
+  literature: [] as Record<string, unknown>[],
+  suggestions: 0,
 }))
 
 vi.mock('../../api/client', () => {
@@ -26,6 +28,9 @@ vi.mock('../../api/client', () => {
         return ok(snapshot)
       }
       if (/\/sections$/.test(url)) return ok(server.sections)
+      if (/\/literature$/.test(url)) return ok(server.literature)
+      if (/\/study-decisions$/.test(url)) return ok({ items: [], assumptions: [] })
+      if (/\/bibliography$/.test(url)) return ok({ entries: [], total: 0 })
       return ok([])
     },
     post: async (url: string, body: Json) => {
@@ -36,6 +41,7 @@ vi.mock('../../api/client', () => {
         return ok(server.project)
       }
       if (/\/sections/.test(url)) return ok(server.sections)
+      if (url.includes('methodology-recommendation')) server.suggestions++
       return ok(url.includes('methodology-recommendation') ? { approach: 'Quantitative', design: 'Experimental', dataCollection: [], analysis: [],
         timeFrame: 'Unspecified', rationale: 'r', signals: [], assumptions: [], missingInformation: [], confidence: 'High', confidenceReason: '', clarificationOptions: [] } : [])
     },
@@ -70,6 +76,7 @@ vi.mock('react-hot-toast', () => {
 const toast = (await import('react-hot-toast')).default
 const { default: ResearchAgentPage } = await import('./ResearchAgentPage')
 const { useResearchStore } = await import('../../store/researchStore')
+const { STEPS } = await import('../../data/proposalOutline')
 
 const topic = { id: 't', title: 'Query expansion', description: '', tags: [], gapSummary: '' }
 const base = {
@@ -102,7 +109,7 @@ const start = (project: Json, sections = [waitingIntro(), section('1.2'), sectio
 beforeEach(() => {
   localStorage.clear(); vi.clearAllMocks()
   Element.prototype.scrollIntoView = vi.fn()
-  server.patches = []; server.confirms = []; server.holdGet = null
+  server.patches = []; server.confirms = []; server.holdGet = null; server.literature = []; server.suggestions = 0
 })
 afterEach(cleanup)
 
@@ -219,6 +226,27 @@ describe('PS-06: the Introduction is written last', () => {
     cleanup()
     open('?step=5'); await settle()
     expect(next().getAttribute('aria-label')).toMatch(/References/)
+  })
+})
+
+describe('Phase 5: what the page shows', () => {
+  const draft = '### Themes\n\n**Bold** claim.\n\n| Phase | M1 |\n|---|---|\n| Review | X |'
+  const written = { currentStep: 0, studyLocation: 'Kigali', studyPopulation: 'Nurses' }
+  const step = (label: RegExp) => STEPS.findIndex(s => label.test(s.label))
+
+  it('PS-18: opening an output step does not mark it Done, and Download counts drafted sections without calling them ready', async () => {
+    start(written, [section('1.2', { content: draft, status: 'Draft' }), section('2.0')])
+    open(`?step=${step(/^Download/)}`); await settle()
+    expect(within(railRow(/References/)).queryByText('Done')).toBeNull()
+    expect(screen.getByText('1 section drafted.')).toBeTruthy()
+    expect(screen.queryByText(/ready\./)).toBeNull()
+  })
+
+  it('PS-18: an approved section that needs an alignment review is not counted as approved in the Guided list either', async () => {
+    const aligned = { workflow: { state: 'NeedsAlignmentReview', dependsOn: [], awaitingOn: [] } }
+    start({ currentStep: 6 }, [section('1.0'), section('1.2', { content: 'T.', status: 'Approved', ...aligned })])
+    open(); await settle()
+    expect(screen.getByText(/0\/2 approved · 1 needs alignment/)).toBeTruthy()
   })
 })
 

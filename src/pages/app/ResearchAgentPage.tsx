@@ -84,7 +84,7 @@ import { hasUnlimitedCredits } from '../../lib/usageMeter'
 import { STEPS, SECTION_PROMPTS, getStepLabel } from '../../data/proposalOutline'
 import { sectionWordLimit, PROPOSAL_SECTION_WORD_LIMITS } from '../../data/proposalLengthBudget'
 import { abstractLockedReason as abstractLockedReasonFor, isAbstractStepLocked } from './abstractStepStatus'
-import { canDraft, dedupeSections, DEFERRABLE_SECTIONS, isDraftAheadOn, type DraftDecision } from '../../lib/sectionWorkflow'
+import { canDraft, dedupeSections, DEFERRABLE_SECTIONS, isDraftAheadOn, needsAlignment, type DraftDecision } from '../../lib/sectionWorkflow'
 import { adjacentStep, introductionWaits } from '../../lib/stepNavigation'
 import { guidedParamsFor } from '../../lib/documentOutline'
 import { parseView, readStoredView, storeView, type ResearchAgentView } from '../../lib/researchAgentView'
@@ -1904,6 +1904,18 @@ function ReferencesStep({ project }: { project: ResearchProject }) {
   )
 }
 
+/** The project's literature as text: pasted references and documents, then the papers the student chose. */
+function useLiteratureText(project: ResearchProject): string {
+  const [fetched, setFetched] = useState<FetchedLiterature[]>([])
+  useEffect(() => {
+    let live = true
+    researchApi.getLiterature(project.id).then(l => { if (live) setFetched(l) }, () => {})
+    return () => { live = false }
+  }, [project.id])
+  const typed = project.sectionContent['literature'] ?? ''
+  return [typed, ...chosenPapers(typed, fetched).map(l => `- ${l.title}${l.year ? ` (${l.year})` : ''}`)].filter(l => l.trim()).join('\n')
+}
+
 // ── Full Document Step ────────────────────────────────────────────────────────
 
 function FullDocumentStep({ project }: { project: ResearchProject }) {
@@ -1915,6 +1927,7 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
 
   // Build a lookup: sectionCode → content from the AI-generated sections store
   const dbContentMap = Object.fromEntries(dbSections.map(s => [s.code, s.content]))
+  const literatureText = useLiteratureText(project)
 
   const getContent = (step: typeof STEPS[0]): string => {
     if (step.sectionKey) return dbContentMap[step.sectionKey] ?? ''
@@ -1928,14 +1941,15 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
       case 'research-title':
         return project.title ?? ''
       case 'location': {
-        const area = project.sectionContent['location'] ?? ''
-        const pop  = project.sectionContent['location-population'] ?? ''
-        return [area && `Study area: ${area}`, pop && `Target population: ${pop}`].filter(Boolean).join('\n')
+        // Where setup stores them; older projects kept both with the section text.
+        const area = project.studyLocation?.trim() || project.sectionContent['location'] || ''
+        const pop  = project.studyPopulation?.trim() || project.sectionContent['location-population'] || ''
+        return [area && `Study area: ${area}`, pop && `Target population: ${pop}`].filter(Boolean).join('\n\n')
       }
       case 'methodology-type':
         return [project.methodologyType, project.methodologySubType].filter(Boolean).join(' — ')
       case 'literature':
-        return project.sectionContent['literature'] ?? ''
+        return literatureText
       default:
         return project.sectionContent[step.id] ?? ''
     }
@@ -2120,6 +2134,7 @@ function DownloadStep({ project }: { project: ResearchProject }) {
   }
 
   const dbContentMap = Object.fromEntries(dbSections.map(s => [s.code, s.content]))
+  const literatureText = useLiteratureText(project)
   const getContent = (step: typeof STEPS[0]): string => {
     if (step.sectionKey) return dbContentMap[step.sectionKey] ?? ''
     switch (step.id) {
@@ -2130,19 +2145,23 @@ function DownloadStep({ project }: { project: ResearchProject }) {
       }
       case 'research-title': return project.title ?? ''
       case 'location': {
-        const area = project.sectionContent['location'] ?? ''
-        const pop  = project.sectionContent['location-population'] ?? ''
-        return [area && `Study area: ${area}`, pop && `Target population: ${pop}`].filter(Boolean).join('\n')
+        // Where setup stores them; older projects kept both with the section text.
+        const area = project.studyLocation?.trim() || project.sectionContent['location'] || ''
+        const pop  = project.studyPopulation?.trim() || project.sectionContent['location-population'] || ''
+        return [area && `Study area: ${area}`, pop && `Target population: ${pop}`].filter(Boolean).join('\n\n')
       }
       case 'methodology-type':
         return [project.methodologyType, project.methodologySubType].filter(Boolean).join(' — ')
-      case 'literature': return project.sectionContent['literature'] ?? ''
+      case 'literature': return literatureText
       default:           return project.sectionContent[step.id] ?? ''
     }
   }
 
   const docSteps    = STEPS.filter(s => s.group !== 'output')
   const filledCount = docSteps.filter(s => getContent(s).trim()).length
+
+  // "Drafted", not "ready": the checks below may still list issues in them.
+  const draftedCount = dbSections.filter(s => s.content?.trim()).length
 
   const scanBlockedSections = async () => {
     const chapterSteps = STEPS.filter(s => s.type === 'chapter')
@@ -2349,8 +2368,8 @@ function DownloadStep({ project }: { project: ResearchProject }) {
             <h2 className="text-[16px] font-bold text-slate-800 mb-1">Download Your Document</h2>
             <p className="text-[13px] text-slate-500">
               Export your completed research proposal.
-              {filledCount > 0 && (
-                <span className="ml-2 text-emerald-600 font-medium">{filledCount} section{filledCount !== 1 ? 's' : ''} ready.</span>
+              {draftedCount > 0 && (
+                <span className="ml-2 font-medium text-slate-700">{draftedCount} section{draftedCount !== 1 ? 's' : ''} drafted.</span>
               )}
             </p>
           </div>
@@ -3422,16 +3441,8 @@ function StepRail({
       if (sec?.status === 'Draft' || sec?.status === 'Edited') return 'draft'
       return isOpenStep(idx) ? 'active' : 'todo'
     }
-    // 'output' steps (References / Full Document / Download) are review-and-export checkpoints,
-    // not generated content with its own unfinished state — unlike a chapter's 'active' (which
-    // can genuinely mean "not yet approved"), simply having reached one means it's satisfied.
-    // Previously fell through to the generic 'active'/'todo' branch, which meant these 3 steps
-    // could never count toward doneCount below — capping progress below 100% even with every
-    // chapter approved and the student standing on the very last step. Current-position row
-    // highlighting is handled separately by isActive, not this status, so this is safe to change.
-    if (step.type === 'output') {
-      return idx <= currentStepIdx ? 'done' : 'todo'
-    }
+    // 'output' steps (References / Full Document / Download) are views, not work: opening one does not finish it (PS-18).
+    // Progress counts sections (deriveProposalProgress), not these.
     return idx === currentStepIdx ? 'active' : 'todo'
   }
 
@@ -3664,7 +3675,10 @@ function StepRail({
 
                 {chapterNodes.map(node => {
                   const isExpanded = expandedChapters.has(node.chapterNum)
-                  const approvedCount = node.indices.filter(idx => getStepStatus(idx) === 'approved').length
+                  // Counted as Document view does: an approval that something it was written from has since changed is waiting for a review.
+                  const approvedSections = node.indices.filter(idx => getStepStatus(idx) === 'approved').map(idx => sections.find(s => s.code === STEPS[idx].id))
+                  const alignCount = approvedSections.filter(s => s && needsAlignment(s)).length
+                  const approvedCount = approvedSections.length - alignCount
 
                   return (
                     <div key={node.chapterNum}>
@@ -3683,7 +3697,7 @@ function StepRail({
                           {node.label}
                         </span>
                         <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
-                          {approvedCount}/{node.indices.length} approved
+                          {`${approvedCount}/${node.indices.length} approved${alignCount > 0 ? ` · ${alignCount} ${alignCount === 1 ? 'needs' : 'need'} alignment` : ''}`}
                         </span>
                       </button>
 

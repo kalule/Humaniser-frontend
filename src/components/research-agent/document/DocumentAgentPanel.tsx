@@ -179,16 +179,12 @@ function ResumeControls({ step, onResume, resuming }: {
   )
 }
 
-/** What a whole-proposal run does with each draft, in the approval mode chosen (Addendum R3, R23). */
-const DRAFT_POLICY: Record<ApprovalMode, string> = {
-  Auto: 'The agent drafts them in order and approves each draft that passes its checks; anything it cannot approve waits for you',
-  Manual: 'The agent drafts them in order. Each stops at Ready for review; nothing is approved for you',
-  HighRiskOnly: 'The agent drafts them in order and approves drafts that pass its checks, except the high-risk sections, which wait for you',
-}
+/** "Draft all remaining" drafts section by section. Unlike a whole-proposal run, it never approves, whatever the run's approval mode (PS-18). */
+const DRAFT_ALL_POLICY = 'The agent drafts them in order. Each stops at Ready for review; nothing is approved for you'
 
-function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, isExporting, resuming, mode, unreachable }: {
+function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, isExporting, resuming, unreachable }: {
   step: NextStep; review: ReactNode; onJump: (code: string) => void; onDraftAll: () => void; onResume: (instruction?: string) => void
-  onExport: () => void; isExporting: boolean; resuming: boolean; mode: ApprovalMode; unreachable?: boolean
+  onExport: () => void; isExporting: boolean; resuming: boolean; unreachable?: boolean
 }) {
   switch (step.kind) {
     case 'final_review':
@@ -212,7 +208,7 @@ function NextStepCard({ step, review, onJump, onDraftAll, onResume, onExport, is
             {step.remaining} section{step.remaining === 1 ? '' : 's'} still to draft
           </div>
           <p className="m-0 text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>
-            {DRAFT_POLICY[mode]}
+            {DRAFT_ALL_POLICY}
           </p>
           <button type="button" onClick={onDraftAll} className={primary} style={primaryStyle}>Draft all remaining</button>
         </NextStepFrame>
@@ -446,7 +442,7 @@ function DocumentAgentPanelImpl({
       <h2 className="m-0 text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>Agent</h2>
 
       <NextStepCard step={nextStep} review={review} onJump={onJump} onDraftAll={onDraftAll} onResume={onResume}
-        onExport={onExport} isExporting={isExporting} resuming={run?.resuming ?? false} mode={mode} unreachable={run?.unreachable} />
+        onExport={onExport} isExporting={isExporting} resuming={run?.resuming ?? false} unreachable={run?.unreachable} />
 
       <DraftingCard projectId={projectId} writing={writing} queued={queued} run={run} counts={counts} wordsFor={wordsFor}
         onJump={onJump} onPause={onPause} pausing={pausing} paused={paused} pausingAfter={pausingAfter}

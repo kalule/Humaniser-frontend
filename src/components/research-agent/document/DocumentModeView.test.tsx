@@ -368,6 +368,9 @@ describe('DocumentModeView', () => {
     renderView()
     const next = within(screen.getAllByRole('region', { name: 'Next step' })[0])
     expect(next.getByText('2 sections still to draft')).toBeTruthy()
+    // PS-18: the panel said these drafts are approved when they pass, the dialog that nothing is approved. The dialog is right.
+    expect(next.getByText(/nothing is approved for you/)).toBeTruthy()
+    expect(next.queryByText(/approves/)).toBeNull()
     await act(async () => { fireEvent.click(next.getByRole('button', { name: 'Draft all remaining' })) })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Draft · \d+ credits/ })) })
     expect(generateSection.mock.calls.map(c => c[1])).toEqual(['2.0'])
