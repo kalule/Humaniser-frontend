@@ -56,7 +56,7 @@ export function CurrentLiterature({ counts, documentTitles, webEntries, savedTit
   const split = [
     counts.documents > 0 && `${counts.documents} document${counts.documents === 1 ? '' : 's'}`,
     counts.web > 0 && `${counts.web} web`,
-    counts.saved > 0 && `${counts.saved} saved`,
+    counts.saved > 0 && `${counts.saved} chosen paper${counts.saved === 1 ? '' : 's'}`,
   ].filter(Boolean).join(' · ')
 
   return (
@@ -78,7 +78,7 @@ export function CurrentLiterature({ counts, documentTitles, webEntries, savedTit
         <div id={listId} className="mt-3 space-y-3 max-h-64 overflow-y-auto pr-1">
           <Group title="Documents" items={documentTitles} />
           <Group title="Web" items={webEntries} onRemove={onRemoveWeb} />
-          <Group title="Saved" items={savedTitles} />
+          <Group title="Chosen papers" items={savedTitles} />
         </div>
       )}
     </div>

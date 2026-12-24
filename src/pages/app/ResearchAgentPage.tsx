@@ -72,7 +72,7 @@ import { methodologyChangeWarning, methodologyDependentSections, nextButtonLabel
 import { CurrentLiterature } from '../../components/research-agent/CurrentLiterature'
 import { PastedReferencesInput } from '../../components/research-agent/PastedReferencesInput'
 import { APPROVE_IMPROVING_LABEL, IMPROVING_DETAIL, isImprovementActive } from '../../lib/sectionImprovement'
-import { countLiterature, hasApprovedSections, isSavedSource, tabCounts, webLines } from '../../lib/literatureSummary'
+import { countLiterature, chosenPapers, hasApprovedSections, tabCounts, webLines } from '../../lib/literatureSummary'
 import { StudyDecisionsPanel } from '../../components/research-agent/StudyDecisionsPanel'
 import { QualityReportCard } from '../../components/research-agent/QualityReportCard'
 import { FixIssuesPanel } from '../../components/research-agent/FixIssuesPanel'
@@ -1593,7 +1593,7 @@ function LiteratureStep({
     hybrid:    'Both: use your documents and pasted web references together.',
   }
   const documentTitles = documents.filter(d => selectedDocIds.has(d.id)).map(d => d.title)
-  const savedTitles = fetched.filter(l => l.includedByStudent && isSavedSource(l)).map(l => l.title)
+  const savedTitles = chosenPapers(webVal, fetched).map(l => l.title)
 
   const DocsBrowser = () => (
     <div>

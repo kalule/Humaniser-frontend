@@ -7,18 +7,27 @@ export function webLines(literatureText: string): string[] {
   return literatureText.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('[Library] '))
 }
 
-export function isSavedSource(l: Pick<FetchedLiterature, 'source'>): boolean {
-  return /saved/i.test(l.source ?? '')
+type ChosenPaper = Pick<FetchedLiterature, 'title' | 'source' | 'includedByStudent' | 'doi'>
+
+/**
+ * The papers the student chose, wherever they came from. A paper the app had already found keeps its first source, so the
+ * source does not say whether it was chosen (PS-16). One that came from a pasted reference or a chosen document is already
+ * listed as that.
+ */
+export function chosenPapers<T extends ChosenPaper>(literatureText: string, fetched: T[]): T[] {
+  const text = literatureText.toLowerCase()
+  const listed = (value?: string) => !!value && value.trim().length > 6 && text.includes(value.trim().toLowerCase())
+  return fetched.filter(l => l.includedByStudent && !listed(l.doi?.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')) && !listed(l.title))
 }
 
 export function countLiterature(
   selectedDocumentCount: number,
   literatureText: string,
-  fetched: Pick<FetchedLiterature, 'source' | 'includedByStudent'>[],
+  fetched: ChosenPaper[],
 ): LiteratureCounts {
   const documents = selectedDocumentCount
   const web = webLines(literatureText).length
-  const saved = fetched.filter(l => l.includedByStudent && isSavedSource(l)).length
+  const saved = chosenPapers(literatureText, fetched).length
   return { documents, web, saved, total: documents + web + saved }
 }
 
