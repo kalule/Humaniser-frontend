@@ -258,8 +258,9 @@ function identifyCitedPaper(
   }))
   let byCoAuthors = named.length === 1 ? named[0] : undefined
   // "Bigdeli, Rad et al." gives the first authors in order: papers by one team share their names, so the order decides.
-  if (!byList && !byCoAuthors && etAl && cited.length > 1) {
-    const leading = extractSurnamesFromAuthors(authorPart).map(nameKey)
+  // "Wang, Wang, et al." has two names though they are the same one.
+  const leading = extractSurnamesFromAuthors(authorPart).map(nameKey)
+  if (!byList && !byCoAuthors && etAl && leading.length > 1) {
     const led = (listed.length > 0 && entries.every(e => e.row) ? listed : papers).filter(p => p.some(row => {
       const authors = extractSurnamesFromAuthors(row.authors).map(nameKey)
       return leading.every((name, i) => authors[i] === name)

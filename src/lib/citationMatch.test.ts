@@ -226,6 +226,15 @@ describe('resolveHitAgainstLiterature — the section settles a same-author, sam
     expect(resolve('Kumar and Patel, 2025', [goel, patel], list(entry(goel, 'Kumar, R., Goel, S.'))).candidates).toHaveLength(2)
   })
 
+  // Paid run 2026-12-24: same case as the backend's Leading_authors_who_share_one_surname_... test.
+  it('tells two papers apart when the leading authors share one surname', () => {
+    const aspects = lit({ id: 'aspects', title: 'Aspect queries', authors: 'Jianyou Wang, Kaicheng Wang, Xiaoyue Wang, Prudhviraj Naidu', year: 2023, doi: '10.1000/aspects' })
+    const expansion = lit({ id: 'expansion', title: 'Query expansion', authors: 'Liang Wang, Nan Yang, Furu Wei', year: 2023, doi: '10.1000/expansion' })
+    const both = list(entry(aspects, 'Wang, J., Wang, K.'), entry(expansion, 'Wang, L., Yang, N., Wei, F.'))
+    for (const rows of [[aspects, expansion], [expansion, aspects]])
+      expect(resolve('Wang, Wang, et al., 2023', rows, both)).toMatchObject({ doi: aspects.doi, candidates: undefined })
+  })
+
   // Third retest 2026-12-24: same cases as the backend's Two_et_al_papers_cited_in_one_section_... test.
   it('reads the leading names of an et al. citation in order, among the papers the section lists', () => {
     const paper = (id: string, authors: string) => lit({ id, title: `Title ${id}`, authors, year: 2026, doi: `10.1000/${id}` })
