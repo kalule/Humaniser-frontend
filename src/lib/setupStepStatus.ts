@@ -35,7 +35,7 @@ function hasValue(id: SetupStepId, p: ProjectLike): boolean {
     case 'location':         return (p.sectionContent?.['location-enabled'] ?? 'true') === 'false' || !!p.studyLocation?.trim()
     case 'methodology-type': return !!p.methodologyType
     // A chosen mode with no sources is not "Pre-filled". Saved-source imports are not visible here (they live
-    // server-side), so a confirmation also counts: the server records it only when there is a source.
+    // server-side), so hasChosenPapers or a confirmation also counts: the server records one only when there is a source.
     case 'literature':       return !!p.gatherMode && hasLiterature(p)
   }
 }
@@ -49,12 +49,14 @@ export function deriveStepStatuses(
   project: ProjectLike,
   sections: Pick<ProjectSection, 'isMethodologyStale'>[],
   confirmedSteps: ReadonlySet<string>,
+  /** The project holds papers the student chose (Saved Sources, CSV). They live on the server, so the project itself does not show them. */
+  hasChosenPapers = false,
 ): Record<SetupStepId, StepStatus> {
   const methodologyStale = sections.some(s => s.isMethodologyStale)
   const out = {} as Record<SetupStepId, StepStatus>
   for (const id of SETUP_STEP_IDS) {
-    const confirmedLiteratureOnly = id === 'literature' && confirmedSteps.has(id) && !!project.gatherMode
-    if (!hasValue(id, project) && !confirmedLiteratureOnly) { out[id] = 'needs-attention'; continue }
+    const literatureOnServer = id === 'literature' && (confirmedSteps.has(id) || hasChosenPapers) && !!project.gatherMode
+    if (!hasValue(id, project) && !literatureOnServer) { out[id] = 'needs-attention'; continue }
     if (id === 'methodology-type' && methodologyStale) { out[id] = 'out-of-date'; continue }
     const confirmed = confirmedSteps.has(id) || (id === 'methodology-type' && !!project.confirmedMethodology)
     out[id] = confirmed ? 'confirmed' : 'prefilled-review'

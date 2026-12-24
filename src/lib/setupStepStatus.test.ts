@@ -51,6 +51,10 @@ describe('deriveStepStatuses', () => {
     expect(deriveStepStatuses(empty, [], new Set()).literature).toBe('needs-attention')
     expect(deriveStepStatuses(empty, [], new Set(['literature'])).literature).toBe('confirmed')
   })
+  it('counts papers chosen from Saved Sources as literature, before the step is confirmed', () => {
+    const empty = { ...base, sectionContent: {} } as never
+    expect(deriveStepStatuses(empty, [], new Set(), true).literature).toBe('prefilled-review')
+  })
   it('counts picked library documents as literature', () => {
     const docs = { ...base, sectionContent: {}, selectedLibraryDocumentIds: ['d1'] } as never
     expect(deriveStepStatuses(docs, [], new Set()).literature).toBe('prefilled-review')

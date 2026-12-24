@@ -1478,9 +1478,11 @@ type LitMode = 'documents' | 'web' | 'hybrid'
 function LiteratureStep({
   project,
   onStartWriting,
+  onLiterature,
 }: {
   project: ResearchProject
   onStartWriting?: () => void
+  onLiterature?: (literature: FetchedLiterature[]) => void
 }) {
   const { setContent, updateProject, syncProject } = useResearchStore()
   const { documents, folders } = useLibraryStore()
@@ -1509,8 +1511,8 @@ function LiteratureStep({
   const sections = dedupeSections(useResearchStore(s => s.sections[project.id] ?? EMPTY_SECTIONS))
   const [fetched, setFetched] = useState<FetchedLiterature[]>([])
   const refetchFetched = useCallback(() => {
-    researchApi.getLiterature(project.id).then(setFetched).catch(() => setFetched([]))
-  }, [project.id])
+    researchApi.getLiterature(project.id).then(l => { setFetched(l); onLiterature?.(l) }).catch(() => setFetched([]))
+  }, [project.id, onLiterature])
   useEffect(() => { refetchFetched() }, [refetchFetched])
 
   const handleModeChange = (m: LitMode) => {
@@ -1956,7 +1958,9 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
     }
   }
 
-  const docSteps    = STEPS.filter(s => s.group !== 'output')
+  // A location the student switched off is not a section waiting to be completed. Text already in it still shows.
+  const docSteps    = STEPS.filter(s => s.group !== 'output'
+    && !(s.id === 'location' && project.sectionContent['location-enabled'] === 'false' && !getContent(s).trim()))
   const filledCount = docSteps.filter(s => getContent(s).trim()).length
 
   const toggleExpand = (id: string) =>
@@ -2514,12 +2518,13 @@ function DownloadStep({ project }: { project: ResearchProject }) {
 
 // ── Step router ───────────────────────────────────────────────────────────────
 
-function StepContent({ project, isLoaded, stepIdx, onNext, onStartWriting }: {
+function StepContent({ project, isLoaded, stepIdx, onNext, onStartWriting, onLiterature }: {
   project:        ResearchProject
   isLoaded:       boolean
   stepIdx:        number
   onNext:         () => void
   onStartWriting?: () => void
+  onLiterature?:  (literature: FetchedLiterature[]) => void
 }) {
   const step = STEPS[stepIdx]
   if (!step) return null
@@ -2529,7 +2534,7 @@ function StepContent({ project, isLoaded, stepIdx, onNext, onStartWriting }: {
     case 'research-title': return <ResearchTitleStep project={project} />
     case 'location':       return <LocationStep project={project} />
     case 'methodology-type': return <MethodologyTypeStep project={project} />
-    case 'literature':     return <LiteratureStep project={project} onStartWriting={onStartWriting} />
+    case 'literature':     return <LiteratureStep project={project} onStartWriting={onStartWriting} onLiterature={onLiterature} />
     case 'references':     return <ReferencesStep project={project} />
     case 'full-document':  return <FullDocumentStep project={project} />
     case 'download':       return <DownloadStep project={project} />
@@ -3378,6 +3383,7 @@ function StepRail({
   activeSectionCode,
   project,
   confirmedSteps,
+  hasChosenPapers,
   isOpen,
   onClose,
 }: {
@@ -3387,6 +3393,7 @@ function StepRail({
   activeSectionCode?: string | null
   project:        ResearchProject
   confirmedSteps: ReadonlySet<string>
+  hasChosenPapers: boolean
   // Mobile drawer state — ignored by the desktop static-column rendering.
   isOpen?:        boolean
   onClose?:       () => void
@@ -3453,7 +3460,7 @@ function StepRail({
     return idx === currentStepIdx ? 'active' : 'todo'
   }
 
-  const setupStatuses = deriveStepStatuses(project, sections, confirmedSteps)
+  const setupStatuses = deriveStepStatuses(project, sections, confirmedSteps, hasChosenPapers)
   const proposalProgress = deriveProposalProgress(sections)
 
   const stepsByGroup = STEP_GROUPS.reduce<Record<string, number[]>>((acc, g) => {
@@ -3767,12 +3774,14 @@ export function ChapterWriterView({
   actionsRef,
   onActionsStateChange,
   onActiveSectionChange,
+  onLiterature,
 }: {
   project:                ResearchProject
   externalCode?:          string
   actionsRef?:            React.MutableRefObject<ChapterActions | null>
   onActionsStateChange?:  (state: ChapterActionsState) => void
   onActiveSectionChange?: (section: ProjectSection | null) => void
+  onLiterature?: (literature: FetchedLiterature[]) => void
 }) {
   const navigateToWorkflow = useNavigate()
   const [stepParams, setStepParams] = useSearchParams()
@@ -4024,7 +4033,7 @@ export function ChapterWriterView({
   // CitationPopover until the page reloaded, even though the server had already resolved it.
   const refetchLiterature = () => {
     researchApi.getLiterature(project.id)
-      .then(setLiterature)
+      .then(l => { setLiterature(l); onLiterature?.(l) })
       .catch(() => setLiterature([]))
   }
 
@@ -5637,6 +5646,10 @@ export default function ResearchAgentPage() {
   // Steps the student has confirmed and the server has accepted (PS-07, PS-21).
   const confirmedList = project?.sectionContent?.[CONFIRMED_STEPS_KEY]
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  // The project whose fetched literature holds papers the student chose, for the sidebar's literature step.
+  const [chosenPapersIn, setChosenPapersIn] = useState<string | null>(null)
+  const noteLiterature = useCallback((literature: FetchedLiterature[]) =>
+    setChosenPapersIn(literature.some(l => l.includedByStudent) ? projectId ?? null : null), [projectId])
   const confirmedSteps: ReadonlySet<string> = useMemo(() => confirmedStepsOf(project?.sectionContent), [confirmedList])
 
   const goNext = () => {
@@ -5772,6 +5785,7 @@ export default function ResearchAgentPage() {
         }}
         project={project}
         confirmedSteps={confirmedSteps}
+        hasChosenPapers={chosenPapersIn === project.id}
         isOpen={railOpen}
         onClose={() => setRailOpen(false)}
       />}
@@ -5950,7 +5964,7 @@ export default function ResearchAgentPage() {
                       subtitle={STEPS[currentStep].description}
                     />
                   )}
-                  <StepContent project={project} isLoaded={loadedId === project.id} stepIdx={currentStep} onNext={goNext} />
+                  <StepContent project={project} isLoaded={loadedId === project.id} stepIdx={currentStep} onNext={goNext} onLiterature={noteLiterature} />
                   <div className="h-20" />
                 </>
               </motion.div>
@@ -5966,6 +5980,7 @@ export default function ResearchAgentPage() {
               actionsRef={chapterActionsRef}
               onActionsStateChange={setChapterActionsState}
               onActiveSectionChange={setActiveChapterSection}
+              onLiterature={noteLiterature}
             />
           </div>
 

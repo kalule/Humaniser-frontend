@@ -287,6 +287,22 @@ describe('Phase 5: what the page shows', () => {
     expect(link.getAttribute('target')).toBe('_blank')
   })
 
+  it('PS-18: the sidebar stops asking for a source once papers were chosen', async () => {
+    start({ currentStep: 4 })
+    open(); await settle()
+    expect(railRow(/Literature Gathering/).textContent).toMatch(/Add at least 1 source/)
+    cleanup()
+    server.literature = [{ id: 'l1', title: 'A chosen paper', authors: 'A', year: 2020, source: 'openalex', includedByStudent: true }]
+    open(); await settle()
+    expect(railRow(/Literature Gathering/).textContent).not.toMatch(/Add at least 1 source|Needs attention/)
+  })
+
+  it('PS-18: a location the student switched off is not listed as unfinished in Full Document', async () => {
+    start({ ...written, studyLocation: '', studyPopulation: '', sectionContent: { 'location-enabled': 'false' } }, [section('1.2', { content: draft, status: 'Draft' })])
+    open(`?step=${step(/Full Document/)}`); await settle()
+    expect(within(document.querySelector('[data-full-document]') as HTMLElement).queryByText('Location')).toBeNull()
+  })
+
   it('PS-28 and PS-30: every step renders without an update loop, and the methodology suggestion is asked for once', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     start({ ...written, currentStep: 3, confirmedMethodology: null, methodologyType: '' }, [section('1.2', { content: draft, status: 'Draft' })])
