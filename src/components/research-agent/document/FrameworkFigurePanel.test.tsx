@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { AbstractFormatToggle, FrameworkFigurePanel, anchor, edgePoints, wrapLabel } from './FrameworkFigurePanel'
+import { AbstractFormatToggle, FrameworkFigurePanel, anchor, edgePoints, labelPoint, wrapLabel } from './FrameworkFigurePanel'
 import type { FrameworkFigureSpec } from '../../../types/frameworkFigure'
 
 vi.mock('../../../api/frameworkFigure', () => ({ getFrameworkFigure: vi.fn() }))
@@ -25,6 +25,14 @@ describe('framework figure geometry', () => {
     const pts = edgePoints(spec.edges[0], new Map(spec.nodes.map(n => [n.id, n])))!
     expect(pts.from.x).toBe(340)
     expect(pts.to.x).toBe(660)
+  })
+
+  it('keeps the label of a moderated arrow clear of the moderators that end on it', () => {
+    const w = { from: 'w1', to: 'o1', kind: 'moderation', label: 'H3', targetEdge: 'p1->o1' }
+    const m = { x: 500, y: 148 }
+    expect(labelPoint(spec.edges[0], [spec.edges[0], w], m).y).toBeGreaterThan(m.y + 20)
+    expect(labelPoint(w, [spec.edges[0], w], m)).toEqual(m)
+    expect(labelPoint(spec.edges[0], spec.edges, m)).toEqual(m)
   })
 
   it('drops an arrow whose box was removed and wraps long labels', () => {

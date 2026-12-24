@@ -64,6 +64,11 @@ export const edgePoints = (e: FigureEdge, byId: Map<string, FigureNode>): { from
   return { from: anchor(a, center(b)), to: anchor(b, center(a)) }
 }
 
+/** The middle of the arrow, or just below it when a moderator's arrow ends there and would cover the label. */
+export const labelPoint = (e: FigureEdge, edges: FigureEdge[], m: Pt, font = 22): Pt =>
+  e.kind !== 'moderation' && edges.some(x => x.kind === 'moderation' && x.targetEdge === `${e.from}->${e.to}`)
+    ? { x: m.x, y: m.y + font * 1.4 } : m
+
 /** Splits a label into lines of at most `max` characters (whole words). */
 export const wrapLabel = (text: string, max = 22): string[] => {
   const lines: string[] = []
@@ -98,7 +103,7 @@ export const FigureSvg = memo(function FigureSvg({ spec }: { spec: FrameworkFigu
       {spec.edges.map((e, i) => {
         const p = edgePoints(e, byId)
         if (!p) return null
-        const m = mid(p.from, p.to)
+        const m = labelPoint(e, spec.edges, mid(p.from, p.to))
         return (
           <g key={`e${i}`}>
             <line x1={p.from.x} y1={p.from.y} x2={p.to.x} y2={p.to.y} stroke="#111" strokeWidth={2.2}
