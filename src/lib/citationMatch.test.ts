@@ -226,6 +226,21 @@ describe('resolveHitAgainstLiterature — the section settles a same-author, sam
     expect(resolve('Kumar and Patel, 2025', [goel, patel], list(entry(goel, 'Kumar, R., Goel, S.'))).candidates).toHaveLength(2)
   })
 
+  // Third retest 2026-12-24: same cases as the backend's Two_et_al_papers_cited_in_one_section_... test.
+  it('reads the leading names of an et al. citation in order, among the papers the section lists', () => {
+    const paper = (id: string, authors: string) => lit({ id, title: `Title ${id}`, authors, year: 2026, doi: `10.1000/${id}` })
+    const adore = paper('adore', 'Amin Bigdeli, Negar Arabzadeh, Radin Hamidi Rad, Sajad Ebrahimi, Ebrahim Bagheri')
+    const repro = paper('repro', 'Amin Bigdeli, Radin Hamidi Rad, Hai-Son Le, Mert Incesu, Negar Arabzadeh, Ebrahim Bagheri')
+    const gym = paper('gym', 'Amin Bigdeli, Radin Hamidi Rad, Mert Incesu, Negar Arabzadeh, Ebrahim Bagheri')
+    const both = list(entry(adore, 'Bigdeli, A., Arabzadeh, N.'), entry(repro, 'Bigdeli, A., Rad, R. H.'))
+    for (const rows of [[gym, repro, adore], [adore, repro, gym]]) {
+      expect(resolve('Bigdeli, Arabzadeh et al., 2026', rows, both)).toMatchObject({ doi: adore.doi, candidates: undefined })
+      expect(resolve('Bigdeli, Rad, et al., 2026', rows, both)).toMatchObject({ doi: repro.doi, candidates: undefined })
+    }
+    const alike = list(entry(repro, 'Bigdeli, A., Rad, R. H.'), entry(gym, 'Bigdeli, A., Rad, R. H.'))
+    expect(resolve('Bigdeli, Rad et al., 2026', [repro, gym, adore], alike).candidates).toHaveLength(3)
+  })
+
   it('treats a preprint and its published version as one paper and shows the listed version', () => {
     const preprint = { ...expansion, id: 'pre', doi: '10.48550/arxiv.2501.1' }
     const r = resolve('Yang et al., 2025', [preprint, expansion], list(entry(expansion, 'Yang, L., Chen, B., Li, H.')))

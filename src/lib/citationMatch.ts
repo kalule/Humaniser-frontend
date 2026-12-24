@@ -234,7 +234,7 @@ function parseReferenceList(referenceList: string): ReferenceEntry[] {
  * disagreement settles nothing.
  */
 function identifyCitedPaper(
-  sameKey: FetchedLiterature[], referenceList: string, surname: string, year: string, authorPart: string,
+  sameKey: FetchedLiterature[], referenceList: string, surname: string, year: string, authorPart: string, etAl: boolean,
 ): FetchedLiterature | undefined {
   if (sameKey.length < 2) return sameKey[0]
   const papers: FetchedLiterature[][] = []
@@ -256,7 +256,16 @@ function identifyCitedPaper(
     const authors = new Set(extractSurnamesFromAuthors(row.authors).map(nameKey))
     return cited.every(c => authors.has(c))
   }))
-  const byCoAuthors = named.length === 1 ? named[0] : undefined
+  let byCoAuthors = named.length === 1 ? named[0] : undefined
+  // "Bigdeli, Rad et al." gives the first authors in order: papers by one team share their names, so the order decides.
+  if (!byList && !byCoAuthors && etAl && cited.length > 1) {
+    const leading = extractSurnamesFromAuthors(authorPart).map(nameKey)
+    const led = (listed.length > 0 && entries.every(e => e.row) ? listed : papers).filter(p => p.some(row => {
+      const authors = extractSurnamesFromAuthors(row.authors).map(nameKey)
+      return leading.every((name, i) => authors[i] === name)
+    }))
+    byCoAuthors = led.length === 1 ? led[0] : undefined
+  }
   if (byList && byCoAuthors && byList !== byCoAuthors) return undefined
   const paper = byList ?? byCoAuthors
   return paper && rowOf(paper)
@@ -275,7 +284,7 @@ function resolveOne(
     const parsed = parseYearStyleInner(clauseText)
     if (!parsed) return null
     sameKey = index.bySurnameYear.get(`${parsed.surname}|${parsed.year}`) ?? []
-    const identified = identifyCitedPaper(sameKey, referenceList, parsed.surname, parsed.year, parsed.authorPart)
+    const identified = identifyCitedPaper(sameKey, referenceList, parsed.surname, parsed.year, parsed.authorPart, /\bet\s+al\b/i.test(clauseText))
     match = identified ?? sameKey[0]
     if (identified) sameKey = [identified]
   }
