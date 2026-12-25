@@ -218,6 +218,14 @@ describe('resolveHitAgainstLiterature — the section settles a same-author, sam
     expect(resolve('Yang et al., 2025', [noDoi, expansion], mixed).candidates).toHaveLength(2)
   })
 
+  // Paid runs, 25 December 2026. Same case as the backend's A_listed_paper_without_a_doi_is_known_by_its_title.
+  it('knows a listed paper without a DOI by its title', () => {
+    const trial = lit({ id: 'trial', title: 'Wage subsidies and youth employment: Evidence from a trial', authors: 'James Levinsohn, Neil Rankin, Gareth Roberts', year: 2014, doi: undefined })
+    const chapter = lit({ id: 'chapter', title: 'Youth unemployment policy', authors: 'James Levinsohn', year: 2014, doi: '10.1000/chapter' })
+    const r = resolve('Levinsohn et al., 2014', [chapter, trial], list(entry(trial, 'Levinsohn, J., Rankin, N., Roberts, G.')))
+    expect(r).toMatchObject({ displayTitle: trial.title, candidates: undefined })
+  })
+
   const goel = lit({ id: 'goel', title: 'Sparse', authors: 'Ravi Kumar, Sunil Goel', year: 2025, doi: '10.1000/goel' })
   const patel = lit({ id: 'patel', title: 'Dense', authors: 'Vijay Kumar, Dev Patel', year: 2025, doi: '10.1000/patel' })
 

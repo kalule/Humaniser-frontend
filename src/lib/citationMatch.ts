@@ -215,7 +215,7 @@ function isSamePaper(a: FetchedLiterature, b: FetchedLiterature): boolean {
     && firstSurname(a.authors) === firstSurname(b.authors)
 }
 
-interface ReferenceEntry { doi: string; surname: string | null; year: string | null }
+interface ReferenceEntry { doi: string; surname: string | null; year: string | null; text: string }
 
 /** The numbered entries of a section's own reference list. Mirrors the server's ParseIeeeReferenceEntries. */
 function parseReferenceList(referenceList: string): ReferenceEntry[] {
@@ -223,7 +223,7 @@ function parseReferenceList(referenceList: string): ReferenceEntry[] {
     const text = line.replace(/^\d+\.\s*/, '')
     const doi = (text.match(/https?:\/\/doi\.org\/\S+/) ?? text.match(/doi:\S+/))?.[0].replace(/[.)\]]+$/, '')
     const year = text.match(/\((?:(\d{4})[a-z]?|n\.\s?d\.?)\)/)
-    return { doi: bareDoi(doi), surname: year ? firstSurname(text.slice(0, year.index).trim()) : null, year: year ? (year[1] ?? '0') : null }
+    return { doi: bareDoi(doi), surname: year ? firstSurname(text.slice(0, year.index).trim()) : null, year: year ? (year[1] ?? '0') : null, text }
   })
 }
 
@@ -242,8 +242,12 @@ function identifyCitedPaper(
     const known = papers.find(p => p.some(row => isSamePaper(row, l)))
     if (known) known.push(l); else papers.push([l])
   }
+  // An entry without a DOI names its paper by the title.
+  const byTitle = (e: ReferenceEntry) => e.surname !== surname || e.year !== year ? undefined : sameKey
+    .filter(l => titleKey(l.title).split(' ').length >= 3 && ` ${titleKey(e.text)} `.includes(` ${titleKey(l.title)} `))
+    .sort((a, b) => titleKey(b.title).length - titleKey(a.title).length)[0]
   const entries = parseReferenceList(referenceList)
-    .map(e => ({ row: e.doi ? sameKey.find(l => bareDoi(l.doi) === e.doi) : undefined, sameName: e.surname === surname && e.year === year }))
+    .map(e => ({ row: e.doi ? sameKey.find(l => bareDoi(l.doi) === e.doi) : byTitle(e), sameName: e.surname === surname && e.year === year }))
     .filter(e => e.row || e.sameName)
   // The version the section lists, so the answer does not depend on row order.
   const rowOf = (paper: FetchedLiterature[]) => entries.find(e => e.row && paper.includes(e.row))?.row ?? paper[0]
