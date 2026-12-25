@@ -13,7 +13,7 @@ import { useResearchStore } from '../../store/researchStore'
 import { useAuthStore } from '../../store/authStore'
 import { useUiStore } from '../../store/uiStore'
 import { CREDIT_COSTS } from '../../config/creditCosts'
-import { startAutonomousProposal } from '../../lib/startAutonomousProposal'
+import { confirmedMethodology, startAutonomousProposal } from '../../lib/startAutonomousProposal'
 import { generationSignature, recoverProposalGeneration } from '../../lib/proposalGenerationRecovery'
 import { findSimilarPapers, MIN_QUERY_LENGTH, type LiteratureCitation } from '../../api/semanticScholar'
 import { CHAPTER_STEPS } from '../../data/proposalOutline'
@@ -1000,7 +1000,7 @@ export function useAutonomousProposalFlow() {
       // citationStyle/sectionContent set here once syncProject actually
       // pushes them, so this must happen before starting the job.
       await researchStore.syncProject(project.id)
-      await startAutonomousProposal(project.id, { methodologyType: config.methodologyType, dataCollectionApproach: config.dataCollectionApproach }, perSectionWords)
+      await startAutonomousProposal(project.id, confirmedMethodology(config), perSectionWords)
       setShowCreateModal(false)
       // Enqueues ProposalGenerationJob server-side (Hangfire) and returns immediately. The student
       // watches it in the document itself: the workspace's Document view streams each section in

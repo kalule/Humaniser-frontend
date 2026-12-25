@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { researchApi } from '../api/research'
-import { startAutonomousProposal } from './startAutonomousProposal'
+import { confirmedMethodology, startAutonomousProposal } from './startAutonomousProposal'
 
 vi.mock('../api/research', () => ({ researchApi: {
   confirmMethodology: vi.fn(), generateAutonomous: vi.fn(),
@@ -29,5 +29,11 @@ describe('autonomous proposal prerequisites', () => {
     vi.mocked(researchApi.confirmMethodology).mockRejectedValue(error)
     await expect(startAutonomousProposal('project-1', { methodologyType: 'Quantitative' }, 350)).rejects.toBe(error)
     expect(researchApi.generateAutonomous).not.toHaveBeenCalled()
+  })
+
+  it('confirms the chosen design with the approach, so that it is not blanked', () => {
+    const config = { methodologyType: 'Quantitative', methodologySubType: 'Quasi-Experimental', dataCollectionApproach: 'Existing Records' }
+    expect(confirmedMethodology(config)).toEqual(config)
+    expect(confirmedMethodology({ ...config, methodologySubType: '' })).not.toHaveProperty('methodologySubType')
   })
 })
