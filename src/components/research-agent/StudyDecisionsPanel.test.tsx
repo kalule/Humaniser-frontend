@@ -89,6 +89,21 @@ describe('StudyDecisionsPanel (standard 1.2)', () => {
     expect(onChanged).toHaveBeenCalled()
   })
 
+  it('lists what was found about an accepted design and offers no change to it', async () => {
+    getStudyDecisions.mockResolvedValue({
+      ...view(), designCheck: {
+        status: 'open', checkedAt: '2026-12-25T10:00:00Z', changes: [], open: ['The design uses existing data but does not name the dataset.'],
+        variables: [{ name: 'Income', role: 'exposure', varies: 'between', basis: 'no evidence says that the data holds it', quote: null, source: null, confirmed: false }],
+        originalQuestions: null, originalObjectives: null, canRestore: false, restored: false, accepted: true,
+      },
+    })
+    render(<StudyDecisionsPanel projectId="p1" />)
+    expect(await screen.findByText(/You accepted this research design, so nothing was changed/)).toBeTruthy()
+    expect(screen.getByText('The design uses existing data but does not name the dataset.')).toBeTruthy()
+    expect(screen.getByText('Income: no evidence says that the data holds it')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('says when the design check could not be completed', async () => {
     getStudyDecisions.mockResolvedValue({ ...view(), designCheck: designCheck({ status: 'failed', changes: [], open: [], variables: [], canRestore: false }) })
     render(<StudyDecisionsPanel projectId="p1" />)

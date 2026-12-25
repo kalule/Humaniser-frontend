@@ -25,6 +25,8 @@ export interface DesignCheck {
   originalObjectives: string | null
   canRestore: boolean
   restored: boolean
+  /** The student accepted this design formally: the check lists what it found and changes nothing. */
+  accepted?: boolean
 }
 
 /** One fault of the exported Word file. `attention` false is advice only. */

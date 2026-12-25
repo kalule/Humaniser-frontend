@@ -22,6 +22,7 @@ export function DesignCheckCard({ check, busy, onRestore, compact }: { check: De
           <p className="m-0 text-[11.5px] leading-relaxed text-slate-600">
             {failed ? 'The check could not be completed, so nothing here confirms that the data can answer your questions.'
               : check.restored ? 'Your own questions and objectives are in use. They will not be rewritten.'
+              : check.accepted ? 'You accepted this research design, so nothing was changed. Look at the points below; you can change the design in Research Design.'
               : check.changes.length > 0 ? 'These parts were changed so that the available data can answer the questions.'
               : 'Nothing was changed. The points below are not confirmed by any source.'}
           </p>
