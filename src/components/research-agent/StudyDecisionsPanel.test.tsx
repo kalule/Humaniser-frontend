@@ -130,6 +130,17 @@ describe('StudyDecisionsPanel (standard 1.2)', () => {
     await waitFor(() => expect(screen.queryByLabelText('Final check of the Word file')).toBeNull())
   })
 
+  it('shows what each rule said, and a rule that does not apply as not applicable', async () => {
+    getStudyDecisions.mockResolvedValue({ ...view(), finalCheck: { ...finalCheck('attention', fault()), rules: [
+      { rule: 'X2', name: 'Leaked text', result: 'found', found: 1, reason: null }, { rule: 'X3', name: 'Broken text', result: 'none', found: 0, reason: null },
+      { rule: 'D6', name: 'Interview detail', result: 'not applicable', found: 0, reason: 'The study holds no interviews or focus groups.' }] } })
+    render(<StudyDecisionsPanel projectId="p1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show what was checked' }))
+    expect(screen.getByText(/1 to correct/)).toBeTruthy()
+    expect(screen.getByText(/nothing found/)).toBeTruthy()
+    expect(screen.getByText(/not applicable\. The study holds no interviews/)).toBeTruthy()
+  })
+
   it('never shows a check that did not run as a pass', async () => {
     getStudyDecisions.mockResolvedValue({ ...view(), finalCheck: finalCheck('failed') })
     render(<StudyDecisionsPanel projectId="p1" />)

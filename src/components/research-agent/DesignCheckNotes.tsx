@@ -79,6 +79,8 @@ function Fault({ fault }: { fault: FinalCheckFault }) {
 /** The faults of the Word file as it was last written. They describe that file: a section changed since is checked at the next download. */
 export function FinalCheckCard({ check, compact }: { check: FinalCheck; compact: boolean }) {
   const [showAdvice, setShowAdvice] = useState(false)
+  const [showRules, setShowRules] = useState(false)
+  const rules = check.rules ?? []
   const faults = check.faults.filter(f => f.attention)
   const advice = check.faults.filter(f => !f.attention)
   if (check.status === 'passed' && advice.length === 0) return null
@@ -97,7 +99,7 @@ export function FinalCheckCard({ check, compact }: { check: FinalCheck; compact:
           <p className="m-0 text-[11.5px] leading-relaxed text-slate-600">
             {failed ? 'The final check could not be run. Download the document again to repeat it.'
               : passed ? 'No faults were found. There is some advice below.'
-              : 'These points are still wrong in the Word file. Correct them in their sections, then download the document again.'}
+              : 'These points are still wrong in the Word file. Correct them in their sections, then download the document again. Until then the file has “draft” in its name.'}
             {!Number.isNaN(checked.getTime()) && ` Last checked ${checked.toLocaleString()}.`}
           </p>
         </div>
@@ -113,6 +115,23 @@ export function FinalCheckCard({ check, compact }: { check: FinalCheck; compact:
             {showAdvice ? 'Hide advice' : `Show advice (${advice.length})`}
           </button>
           {showAdvice && <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">{advice.map((f, i) => <Fault key={`${f.code}-${i}`} fault={f} />)}</ul>}
+        </div>
+      )}
+      {!failed && rules.length > 0 && (
+        <div className="mt-3">
+          <button type="button" className={link} aria-expanded={showRules} onClick={() => setShowRules(s => !s)}>
+            {showRules ? 'Hide what was checked' : 'Show what was checked'}
+          </button>
+          {showRules && (
+            <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
+              {rules.map(r => (
+                <li key={r.rule}>
+                  <span className="font-semibold text-slate-800">{r.name}:</span>{' '}
+                  {r.result === 'found' ? `${r.found} to correct` : r.result === 'none' ? 'nothing found' : r.result === 'could not run' ? 'could not be checked' : `not applicable. ${r.reason ?? ''}`}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </section>

@@ -31,7 +31,8 @@ export interface DesignCheck {
 
 /** One fault of the exported Word file. `attention` false is advice only. */
 export interface FinalCheckFault { code: string; where: string; quote: string; message: string; attention: boolean; sectionCode: string | null }
-export interface FinalCheck { status: 'passed' | 'attention' | 'failed'; checkedAt: string; rounds: number; repaired: string[]; faults: FinalCheckFault[] }
+export interface FinalCheck { status: 'passed' | 'attention' | 'failed'; checkedAt: string; rounds: number; repaired: string[]; faults: FinalCheckFault[]; rules?: FinalRuleResult[] }
+export interface FinalRuleResult { rule: string; name: string; result: 'found' | 'none' | 'not applicable' | 'could not run'; found: number; reason: string | null }
 
 export interface StudyDecisions {
   items: StudyDecisionItem[]

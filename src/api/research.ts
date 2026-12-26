@@ -483,12 +483,14 @@ export const researchApi = {
 
   // PR 9: the export has no DRAFT banner unless asDraft ("Export as draft") is set.
   // PR 10: includeCitationAudit adds the "Citation audit" appendix after the References.
-  exportDocx: async (projectId: string, acknowledgeCitationIssues = false, asDraft = false, includeCitationAudit = false): Promise<Blob> => {
+  exportDocx: async (projectId: string, acknowledgeCitationIssues = false, asDraft = false, includeCitationAudit = false): Promise<{ blob: Blob; name: string | null }> => {
     const res = await client.get<Blob>(
       `/api/v1/research/projects/${projectId}/export-docx`,
       { responseType: 'blob', params: { acknowledgeCitationIssues, ...(asDraft ? { asDraft } : {}), ...(includeCitationAudit ? { includeCitationAudit } : {}) } },
     )
-    return res.data
+    // The server names a file that still has open points a draft.
+    const name = /filename="?([^";]+\.docx)"?/i.exec(String(res.headers?.['content-disposition'] ?? ''))?.[1] ?? null
+    return { blob: res.data, name }
   },
 
   // Server display switches (appsettings Research:ProposalIssues:ShowInDownload).

@@ -511,12 +511,12 @@ export const useResearchStore = create<ResearchStore>()(
       exportTick: 0,
 
       exportDocx: async (projectId, acknowledgeCitationIssues = false, asDraft = false, includeCitationAudit = false) => {
-        const blob = await researchApi.exportDocx(projectId, acknowledgeCitationIssues, asDraft, includeCitationAudit)
+        const { blob, name } = await researchApi.exportDocx(projectId, acknowledgeCitationIssues, asDraft, includeCitationAudit)
         set(s => ({ exportTick: s.exportTick + 1 }))
         const url  = URL.createObjectURL(blob)
         const a    = document.createElement('a')
         a.href     = url
-        a.download = `research-proposal-${new Date().toISOString().slice(0, 10)}.docx`
+        a.download = name ?? `research-proposal-${new Date().toISOString().slice(0, 10)}.docx`
         a.click()
         URL.revokeObjectURL(url)
       },
