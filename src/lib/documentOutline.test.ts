@@ -126,6 +126,19 @@ describe('sectionFlags', () => {
     expect(flags.some(f => f.message.includes('needs checking'))).toBe(false)
   })
 
+  it('names each flagged claim, its source and why, under the one message', () => {
+    const [grouped] = sectionFlags(section('2.0', 'Draft'), [
+      flag('2.0', { id: 'a', claimSentence: 'Prices rose.', sourceAuthors: 'Braun, V.', sourceYear: 2006, sourceTitle: 'On prices', llmReasoning: 'The paper is about wages.', coverage: 'RelevantFullText' }),
+      flag('2.0', { id: 'b', claimSentence: 'Demand fell.', coverage: 'Abstract' }),
+      flag('2.0', { id: 'c', claimSentence: '  ' }),
+    ], [])
+    expect(grouped.claims).toEqual([
+      { flagId: 'a', claim: 'Prices rose.', source: 'Braun (2006) · On prices', reason: 'The paper is about wages.', keepReason: null },
+      { flagId: 'b', claim: 'Demand fell.', source: null, reason: 'The source may not support the claim.', keepReason: expect.stringMatching(/abstract only/) },
+    ])
+    expect(sectionFlags(section('2.0', 'Draft', { requiresReReview: true, reReviewReason: 'Changed' }), [], [])[0].claims).toBeUndefined()
+  })
+
   it('shows a run hold as it is worded, not as an interrupted generation', () => {
     const held = 'Held for review: claim support has not been verified for the current draft'
     const flags = sectionFlags(section('3.2', 'Edited', { content: 'Text.', generationError: held }), [], [])

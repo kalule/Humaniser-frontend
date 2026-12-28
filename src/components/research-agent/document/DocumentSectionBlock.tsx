@@ -1,11 +1,11 @@
-import { memo, useEffect, useRef, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import { AlertTriangle, ExternalLink, GitCompare, History, Info, Loader2, Lock, SearchCheck, Square } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { sectionCheckLink } from '../../../lib/citationCheckView'
 import type { ProjectSection } from '../../../types/research'
 import { hasSectionBody, isSectionHeld, type DocumentSectionStatus, type DraftDecision } from '../../../lib/sectionWorkflow'
 import type { SectionCheckState } from '../../../lib/sectionCitationCheck'
-import type { SectionFlag } from '../../../lib/documentOutline'
+import type { FlaggedClaim, SectionFlag } from '../../../lib/documentOutline'
 import { SECTION_PROMPTS } from '../../../data/proposalOutline'
 import { useNearViewport } from '../../../hooks/useNearViewport'
 import { SectionStatusChip } from './SectionStatusMark'
@@ -55,6 +55,10 @@ export interface DocumentSectionBlockProps {
   onOpenRewriteReview?: (code: string) => void
   /** The server still has this section approved (edited-after-approval needs no new approval). */
   serverApproved?: boolean
+  /** Shows a flagged claim in the text. */
+  onShowClaim?: (code: string, claim: string) => void
+  /** Dismisses one citation flag; settles false when the server refused it. */
+  onDismissFlag?: (flagId: string) => Promise<boolean>
 }
 
 const FLAG_LABEL: Record<SectionFlag['kind'], string> = {
@@ -73,7 +77,7 @@ function DocumentSectionBlockImpl({
   projectId, section, status, flags, draft, lockedReason, isApproving, scrollRoot, registerAnchor,
   onApprove, onRewrite, onOpenGuided, onDemoted, registerFlush, onDraft, onStop, isStopping, onDraftNow,
   hideHeading = false, unnumbered = false, staleFields, onMarkReviewed, onEditedApproved, onEdited, registerReveal, onCheckCitations, checkState,
-  rewriteReviewPending = false, onOpenRewriteReview, serverApproved = false,
+  rewriteReviewPending = false, onOpenRewriteReview, serverApproved = false, onShowClaim, onDismissFlag,
 }: DocumentSectionBlockProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const measured = useRef<number | null>(null)
@@ -207,7 +211,13 @@ function DocumentSectionBlockImpl({
             <li key={flag.id} className="flex items-start gap-2 text-[13px] leading-[1.45] rounded-lg px-3 py-2 bg-white"
               style={{ border: '1px solid var(--color-amber)', color: 'var(--color-amber-text)' }}>
               <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <span><b className="font-semibold">{FLAG_LABEL[flag.kind]}:</b> {flag.message}</span>
+              <div className="min-w-0 flex-1">
+                <span><b className="font-semibold">{FLAG_LABEL[flag.kind]}:</b> {flag.message}</span>
+                {flag.claims && (
+                  <FlaggedClaims claims={flag.claims} onShow={onShowClaim && (claim => onShowClaim(section.code, claim))}
+                    onFix={() => onOpenGuided(section.code)} onDismiss={onDismissFlag} />
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -311,7 +321,42 @@ function DocumentSectionBlockImpl({
   )
 }
 
-const flagsKey = (flags: SectionFlag[]) => flags.map(f => `${f.id}:${f.message}`).join('|')
+/** Which claims a citation flag means: the sentence, the source it cites, why it was flagged, and what can be done. */
+function FlaggedClaims({ claims, onShow, onFix, onDismiss }: {
+  claims:     FlaggedClaim[]
+  onShow?:    (claim: string) => void
+  onFix:      () => void
+  onDismiss?: (flagId: string) => Promise<boolean>
+}) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const dismiss = async (flagId: string) => {
+    if (busy || !onDismiss) return
+    setBusy(flagId)
+    try { await onDismiss(flagId) } finally { setBusy(null) }
+  }
+  const link = 'dm-action font-semibold underline underline-offset-2 disabled:opacity-50 disabled:no-underline'
+  return (
+    <ul className="list-none m-0 mt-1.5 p-0 flex flex-col gap-2" aria-label="Flagged claims">
+      {claims.map(c => (
+        <li key={c.flagId} className="pl-2.5 text-[12.5px]" style={{ borderLeft: '2px solid var(--color-amber)', color: 'var(--text-primary)' }}>
+          <p className="m-0">“{c.claim}”</p>
+          <p className="m-0" style={{ color: 'var(--text-secondary)' }}><b className="font-semibold">Source:</b> {c.source ?? 'none found in your literature'}</p>
+          <p className="m-0" style={{ color: 'var(--text-secondary)' }}><b className="font-semibold">Why:</b> {c.reason}</p>
+          <div className="mt-1 flex flex-wrap gap-3 text-[12px]" style={{ color: 'var(--color-purple-text)' }}>
+            {onShow && <button type="button" className={link} onClick={() => onShow(c.claim)}>Show in text</button>}
+            <button type="button" className={link} onClick={onFix}>Fix in Guided</button>
+            {onDismiss && (
+              <button type="button" className={link} disabled={busy !== null || c.keepReason !== null} title={c.keepReason ?? undefined}
+                onClick={() => void dismiss(c.flagId)}>{busy === c.flagId ? 'Dismissing…' : 'Dismiss'}</button>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const flagsKey = (flags: SectionFlag[]) => flags.map(f => `${f.id}:${f.message}:${(f.claims ?? []).map(c => `${c.flagId}${c.claim}${c.source}${c.reason}${c.keepReason}`).join(',')}`).join('|')
 
 /**
  * Re-renders only when something this section shows has changed, so a poll that replaces every
@@ -342,5 +387,6 @@ export const DocumentSectionBlock = memo(DocumentSectionBlockImpl, (a, b) =>
   && a.onMarkReviewed === b.onMarkReviewed && a.onEditedApproved === b.onEditedApproved && a.onEdited === b.onEdited
   && a.registerReveal === b.registerReveal
   && a.onCheckCitations === b.onCheckCitations && a.onOpenRewriteReview === b.onOpenRewriteReview
+  && a.onShowClaim === b.onShowClaim && a.onDismissFlag === b.onDismissFlag
   && a.onApprove === b.onApprove && a.onRewrite === b.onRewrite && a.onOpenGuided === b.onOpenGuided
   && a.registerAnchor === b.registerAnchor && a.scrollRoot === b.scrollRoot)

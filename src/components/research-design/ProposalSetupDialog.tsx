@@ -42,7 +42,7 @@ export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopi
   initialTopic?: string
   onClose: () => void
   onCreate: (setup: ProposalSetup) => Promise<void>
-  onAutomate: (setup: { topic: string; academicLevel: AcademicLevel }) => void
+  onAutomate: (setup: ProposalSetup) => void
 }) {
   const userId = useAuthStore(s => s.user?.id)
   const [kept] = useState(() => cancelled && cancelled.userId === userId && (!initialTopic || initialTopic === cancelled.topic) ? cancelled : null)
@@ -97,7 +97,7 @@ export function ProposalSetupDialog({ onClose, onCreate, onAutomate, initialTopi
   const submit = async () => {
     if (locked.current || !topic.trim()) return
     // The automated flow collects the remaining details itself, so hand over without creating anything here.
-    if (mode === 'automated') { cancelled = null; onAutomate({ topic: topic.trim(), academicLevel: level }); return }
+    if (mode === 'automated') { cancelled = null; onAutomate({ topic: topic.trim(), academicLevel: level, citationStyle: style }); return }
     locked.current = true; setBusy(true); setError('')
     try { await onCreate({ topic: topic.trim(), academicLevel: level, citationStyle: style }); cancelled = null }
     catch (e) { setError(proposalError(e)) }

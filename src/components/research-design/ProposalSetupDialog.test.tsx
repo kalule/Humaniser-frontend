@@ -57,6 +57,18 @@ describe('ProposalSetupDialog', () => {
   })
 })
 
+describe('ProposalSetupDialog handing over to Automated', () => {
+  it('passes on the citation style that it showed', () => {
+    const { onAutomate, topic } = renderDialog()
+    type(topic(), IDEA)
+    fireEvent.click(screen.getByRole('button', { name: /Change citation style/ }))
+    fireEvent.change(screen.getByLabelText('Citation style'), { target: { value: 'ieee' } })
+    fireEvent.click(screen.getByRole('radio', { name: /Automated/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate proposal' }))
+    expect(onAutomate).toHaveBeenCalledWith({ topic: IDEA, academicLevel: 'MASTERS', citationStyle: 'ieee' })
+  })
+})
+
 describe('ProposalSetupDialog cancelled by mistake (PS-28)', () => {
   it('has the topic, level and finished idea check again when it is reopened, and starts empty after a proposal was created', async () => {
     checkIdea.mockResolvedValue(needsChanges)

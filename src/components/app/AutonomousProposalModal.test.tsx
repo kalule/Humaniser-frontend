@@ -36,6 +36,17 @@ describe('AutonomousProposalModal', () => {
     expect(screen.getByPlaceholderText(/Impact of AI on Healthcare/)).toBeTruthy()
   })
 
+  it.each([['harvard' as const, 'harvard'], [undefined, 'apa7']])('starts with the citation style of the first dialog (%s)', (style, shown) => {
+    render(<AutonomousProposalModal initialTitle={TOPIC} initialCitationStyle={style} onClose={() => {}} onCreate={vi.fn()} />)
+    for (const name of ['Sources', 'Options', 'Location', 'Basic']) {
+      const tab = screen.queryAllByRole('button').find(b => b.textContent?.startsWith(name))
+      if (tab) fireEvent.click(tab)
+      const select = screen.queryAllByRole('combobox').find(s => s.querySelector('option[value="ieee"]')) as HTMLSelectElement | undefined
+      if (select) { expect(select.value).toBe(shown); return }
+    }
+    throw new Error('The dialog has no citation style field.')
+  })
+
   it('searches online sources unless the student picks another source type', () => {
     render(<AutonomousProposalModal initialTitle={TOPIC} onClose={() => {}} onCreate={vi.fn()} />)
 

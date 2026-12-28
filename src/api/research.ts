@@ -494,8 +494,8 @@ export const researchApi = {
   },
 
   // Server display switches (appsettings Research:ProposalIssues:ShowInDownload).
-  getClientSettings: async (): Promise<{ showProposalIssues: boolean }> =>
-    unwrap(await client.get<Wrap<{ showProposalIssues: boolean }>>('/api/v1/research/client-settings')),
+  getClientSettings: async (): Promise<{ showProposalIssues: boolean; designFirst?: boolean }> =>
+    unwrap(await client.get<Wrap<{ showProposalIssues: boolean; designFirst?: boolean }>>('/api/v1/research/client-settings')),
 
   // "Fix issues and download": one issue list for the Download step, a repair run, and undo of a single repair.
   getProposalIssues: async (projectId: string): Promise<ProposalIssues> =>

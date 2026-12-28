@@ -88,6 +88,7 @@ import { abstractLockedReason as abstractLockedReasonFor, isAbstractStepLocked }
 import { canDraft, dedupeSections, DEFERRABLE_SECTIONS, isDraftAheadOn, needsAlignment, type DraftDecision } from '../../lib/sectionWorkflow'
 import { adjacentStep, introductionWaits } from '../../lib/stepNavigation'
 import { guidedParamsFor } from '../../lib/documentOutline'
+import { useDesignFirst } from '../../hooks/useDesignFirst'
 import { parseView, readStoredView, storeView, type ResearchAgentView } from '../../lib/researchAgentView'
 import { DocumentModeView, type DocumentModeActions, type DocumentModeActionsState } from '../../components/research-agent/document/DocumentModeView'
 import { apiErrorMessage } from '../../lib/deepResearch'
@@ -5659,8 +5660,21 @@ export default function ResearchAgentPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   // The project whose fetched literature holds papers the student chose, for the sidebar's literature step.
   const [chosenPapersIn, setChosenPapersIn] = useState<string | null>(null)
-  const noteLiterature = useCallback((literature: FetchedLiterature[]) =>
-    setChosenPapersIn(literature.some(l => l.includedByStudent) ? projectId ?? null : null), [projectId])
+  // With design-first, papers that the agent gathered count as well (the server reads the step the same way).
+  const [gatheredPapersIn, setGatheredPapersIn] = useState<string | null>(null)
+  const designFirst = useDesignFirst()
+  const noteLiterature = useCallback((literature: FetchedLiterature[]) => {
+    setChosenPapersIn(literature.some(l => l.includedByStudent) ? projectId ?? null : null)
+    setGatheredPapersIn(literature.length > 0 ? projectId ?? null : null)
+  }, [projectId])
+  // The sidebar shows the step on every page, also on one that does not load the papers itself.
+  const needsPaperCount = designFirst && loadedId === projectId && project?.gatherMode === 'documents'
+  useEffect(() => {
+    if (!needsPaperCount || !projectId) return
+    let live = true
+    researchApi.getLiterature(projectId).then(l => { if (live) noteLiterature(l) }, () => { /* the step then reads as before */ })
+    return () => { live = false }
+  }, [needsPaperCount, projectId, noteLiterature])
   const confirmedSteps: ReadonlySet<string> = useMemo(() => confirmedStepsOf(project?.sectionContent), [confirmedList])
 
   const goNext = () => {
@@ -5673,11 +5687,10 @@ export default function ResearchAgentPage() {
   const openGuidedAt = useCallback((code: string) => {
     storeView(userId, 'guided')
     setStoredView('guided')
-    const target = guidedParamsFor(code)
-    if (target.step !== undefined) goToStep(Number(target.step))
-    else setSearchParams({ ...target, view: 'guided' }, { replace: false })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, project?.id])
+    // Only the view changes. Asking the server to move the setup step as well was refused for a proposal the agent wrote
+    // (its step is still 0), and the refusal put the page back on setup step 1.
+    setSearchParams({ ...guidedParamsFor(code), view: 'guided' }, { replace: false })
+  }, [userId, setSearchParams])
 
   // On the last step (Download) goNext's target index is out of bounds, so goToStep's own
   // bounds check silently no-ops — "Finish" looked clickable but genuinely did nothing. The
@@ -5797,7 +5810,7 @@ export default function ResearchAgentPage() {
         }}
         project={project}
         confirmedSteps={confirmedSteps}
-        hasChosenPapers={chosenPapersIn === project.id}
+        hasChosenPapers={chosenPapersIn === project.id || (designFirst && gatheredPapersIn === project.id)}
         isOpen={railOpen}
         onClose={() => setRailOpen(false)}
       />}

@@ -54,6 +54,7 @@ vi.mock('../../../api/proposalJourney', () => ({
 
 const { useResearchStore } = await import('../../../store/researchStore')
 const { DocumentModeView } = await import('./DocumentModeView')
+const { researchApi } = await import('../../../api/research')
 
 let order = 0
 function section(code: string, status: SectionStatus, content = '', extra: Partial<ProjectSection> = {}): ProjectSection {
@@ -346,6 +347,28 @@ describe('DocumentModeView', () => {
     renderView()
     expect(sectionRegion('3.1').queryByRole('button', { name: 'Approve' })).toBeNull()
     expect(sectionRegion('3.1').queryByRole('button', { name: 'Rewrite' })).toBeNull()
+  })
+
+  it('lists the flagged claims of a section, and dismisses one', async () => {
+    const claim = { sectionCode: '1.2', doi: '', citationRawText: '(Braun, 2006)', mismatchTypes: ['ClaimContentMismatch' as const], confidence: 1, status: 'Open' as const, createdAt: '',
+      sourceAuthors: 'Braun, V.', sourceYear: 2006, sourceTitle: 'On prices' }
+    vi.mocked(researchApi.getSectionCitationFlags).mockResolvedValue([
+      { ...claim, id: 'f1', claimSentence: 'Prices rose.', llmReasoning: 'The paper is about wages.' }, { ...claim, id: 'f2', claimSentence: 'Demand fell.', coverage: 'Abstract' }])
+    const dismiss = vi.spyOn(researchApi, 'dismissCitationFlag').mockResolvedValue(undefined)
+    try {
+      const { onOpenGuided } = renderView()
+      const row = (text: string) => within(sectionRegion('1.2').getByText(new RegExp(text)).closest('li')!)
+      await waitFor(() => row('Prices rose'))
+      expect(row('Prices rose').getByText(/On prices/)).toBeTruthy()
+      expect(row('Prices rose').getByText(/about wages/)).toBeTruthy()
+      expect((row('Demand fell').getByRole('button', { name: 'Dismiss' }) as HTMLButtonElement).disabled).toBe(true)
+      fireEvent.click(row('Demand fell').getByRole('button', { name: 'Fix in Guided' }))
+      expect(onOpenGuided).toHaveBeenCalledWith('1.2')
+      fireEvent.click(row('Prices rose').getByRole('button', { name: 'Dismiss' }))
+      await waitFor(() => expect(sectionRegion('1.2').queryByText(/Prices rose/)).toBeNull())
+      expect(dismiss).toHaveBeenCalledWith('p1', 'f1')
+      expect(row('Demand fell')).toBeTruthy()
+    } finally { vi.mocked(researchApi.getSectionCitationFlags).mockResolvedValue([]); dismiss.mockRestore() }
   })
 
   it('opens a section in Guided', () => {

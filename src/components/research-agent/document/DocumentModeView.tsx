@@ -902,14 +902,26 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     logActivity(open ? `Review found ${open} open issue${open === 1 ? '' : 's'}` : 'Review found no open issues', open ? 'error' : 'done')
   }, [runReview, logActivity])
 
-  const openReviewIssue = useCallback((issue: ReviewIssue) => {
-    scrollToAnchor(issue.sectionCode)
+  const showInText = useCallback((code: string, text: string | null) => {
+    scrollToAnchor(code)
     // The editor mounts once the section is near the viewport; give the scroll a moment.
     window.setTimeout(() => {
-      const reveal = revealers.current.get(issue.sectionCode)
-      if (reveal && !reveal(issue.evidence) && issue.evidence) toast(`Could not find “${issue.evidence.slice(0, 60)}” in ${issue.sectionCode}; it may have been fixed already.`)
+      const reveal = revealers.current.get(code)
+      if (reveal && !reveal(text) && text) toast(`Could not find “${text.slice(0, 60)}” in ${code}; it may have been fixed already.`)
     }, 450)
   }, [scrollToAnchor])
+  const openReviewIssue = useCallback((issue: ReviewIssue) => showInText(issue.sectionCode, issue.evidence), [showInText])
+
+  const dismissFlag = useCallback(async (flagId: string): Promise<boolean> => {
+    try {
+      await researchApi.dismissCitationFlag(project.id, flagId)
+      setCitationFlags(flags => flags.filter(f => f.id !== flagId))
+      return true
+    } catch (err) {
+      toast.error((err as { message?: string } | undefined)?.message || 'That flag could not be dismissed.')
+      return false
+    }
+  }, [project.id])
 
   const handleExport = useCallback(async () => {
     const p = latest.current.project
@@ -1123,7 +1135,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
                     staleFields={staleMarks[s.code]} onMarkReviewed={handleMarkReviewed} onEditedApproved={handleEditedApproved} onEdited={handleSectionEdited}
                     registerReveal={registerReveal} onCheckCitations={handleCheckCitationsCb} checkState={sectionChecks.state[s.code]}
                     rewriteReviewPending={!!rewriteReviews[s.code]?.after} onOpenRewriteReview={setReviewingRewrite}
-                    serverApproved={s.status === 'Approved'} />
+                    serverApproved={s.status === 'Approved'} onShowClaim={showInText} onDismissFlag={dismissFlag} />
                   {s.code === '0.0' && (
                     <AbstractFormatToggle value={project.sectionContent?.[ABSTRACT_FORMAT_KEY]} onChange={saveAbstractFormat} />
                   )}

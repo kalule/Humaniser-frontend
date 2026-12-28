@@ -97,19 +97,21 @@ const CITATION_SELECT_OPTIONS: { value: CitationStyle; label: string }[] = [
   { value: 'ieee',    label: 'IEEE — Institute of Electrical and Electronics Engineers' },
 ]
 
-export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', initialLevel = 'MASTERS' }: {
+export function AutonomousProposalModal({ onClose, onCreate, initialTitle = '', initialLevel = 'MASTERS', initialCitationStyle = 'apa7' }: {
   onClose:  () => void
   onCreate: (config: ProposalConfig) => Promise<void>
   /** Carried over from the "Start your proposal" dialog so the student does not type the topic twice. */
   initialTitle?: string
   initialLevel?: AcademicLevel
+  /** The style shown in that dialog, so that choosing Automated does not change it. */
+  initialCitationStyle?: CitationStyle
 }) {
   const [tab,              setTab]              = useState<ModalTab>('basic')
   const [title,            setTitle]            = useState(initialTitle)
   const [fieldInterest,    setFieldInterest]    = useState('')
   const [academicLevel,    setAcademicLevel]    = useState<AcademicLevel>(initialLevel)
   const [sourceType,       setSourceType]       = useState<SourceType>('web')
-  const [citationStyle,    setCitationStyle]    = useState<CitationStyle>('apa7')
+  const [citationStyle,    setCitationStyle]    = useState<CitationStyle>(initialCitationStyle)
   const [locationEnabled,  setLocationEnabled]  = useState(true)
   const [geographicalArea, setGeographicalArea] = useState('')
   const [studyPopulation,  setStudyPopulation]  = useState('')

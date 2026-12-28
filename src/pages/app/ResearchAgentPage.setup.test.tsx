@@ -16,6 +16,7 @@ const server = vi.hoisted(() => ({
   holdGet: null as Promise<void> | null,
   literature: [] as Record<string, unknown>[],
   suggestions: 0,
+  designFirst: false,
 }))
 
 vi.mock('../../api/client', () => {
@@ -29,6 +30,7 @@ vi.mock('../../api/client', () => {
       }
       if (/\/sections$/.test(url)) return ok(server.sections)
       if (/\/literature$/.test(url)) return ok(server.literature)
+      if (/\/client-settings$/.test(url)) return ok({ showProposalIssues: false, designFirst: server.designFirst })
       if (/\/study-decisions$/.test(url)) return ok({ items: [], assumptions: [] })
       if (/\/bibliography$/.test(url)) return ok({ entries: [], total: 0 })
       return ok([])
@@ -109,7 +111,7 @@ const start = (project: Json, sections = [waitingIntro(), section('1.2'), sectio
 beforeEach(() => {
   localStorage.clear(); vi.clearAllMocks()
   Element.prototype.scrollIntoView = vi.fn()
-  server.patches = []; server.confirms = []; server.holdGet = null; server.literature = []; server.suggestions = 0
+  server.patches = []; server.confirms = []; server.holdGet = null; server.literature = []; server.suggestions = 0; server.designFirst = false
 })
 afterEach(cleanup)
 
@@ -306,6 +308,26 @@ describe('Phase 5: what the page shows', () => {
     server.literature = [{ id: 'l1', title: 'A chosen paper', authors: 'A', year: 2020, source: 'openalex', includedByStudent: true }]
     open(); await settle()
     expect(railRow(/Literature Gathering/).textContent).not.toMatch(/Add at least 1 source|Needs attention/)
+  })
+
+  it.each([[true, null], [false, 'Add at least 1 source']])('counts the papers the agent gathered only with design-first (%s)', async (designFirst, asks) => {
+    server.designFirst = designFirst
+    server.literature = [{ id: 'l1', title: 'A gathered paper', authors: 'A', year: 2020, source: 'openalex', includedByStudent: false }]
+    // On a chapter-less step, which does not load the papers itself.
+    start({ currentStep: 2, gatherMode: 'documents' })
+    open(); await settle()
+    const text = railRow(/Literature Gathering/).textContent ?? ''
+    if (asks) expect(text).toContain(asks); else expect(text).not.toMatch(/Add at least 1 source|Needs attention/)
+  })
+
+  it('opens the section itself from Document view when the project is still on setup step 1', async () => {
+    // As the agent leaves it: the step is 0 and nothing was confirmed, so the server would refuse a move past setup.
+    start({ currentStep: 0, selectedTopic: null, gatherMode: 'documents' }, [section('1.2', { content: 'Text.', status: 'Draft' }), section('2.0', { content: 'More.', status: 'Draft' })])
+    open('?view=document'); await settle()
+    fireEvent.click(screen.getByRole('button', { name: /Open 2\.0.* in Guided/ })); await settle()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(railRow(/Literature Review/).getAttribute('aria-current')).toBe('step')
+    expect(document.querySelector('[data-guided-editor]')!.className).not.toMatch(/\binvisible\b/)
   })
 
   it('PS-18: a location the student switched off is not listed as unfinished in Full Document', async () => {

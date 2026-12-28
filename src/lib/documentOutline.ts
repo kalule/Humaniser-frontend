@@ -143,6 +143,20 @@ export interface SectionFlag {
   sectionCode: string
   kind:        SectionFlagKind
   message:     string
+  /** Citation flags only: each claim behind the message, so the student sees which sentences are meant. */
+  claims?:     FlaggedClaim[]
+}
+
+export interface FlaggedClaim {
+  /** The stored citation flag, for the actions. */
+  flagId:  string
+  claim:   string
+  /** The source as the project holds it; null when the citation matches none. */
+  source:  string | null
+  /** What the check said about this claim; the group's message when it gave no words of its own. */
+  reason:  string
+  /** Why the flag cannot be dismissed; null when it can. The server refuses it on the same ground. */
+  keepReason: string | null
 }
 
 // Every name the server sends (CitationMismatchType); a missing entry falls back to a vague
@@ -196,6 +210,18 @@ function sourceName(flag: CitationFlag): string | null {
   return flag.sourceYear ? `${surname} (${flag.sourceYear})` : surname
 }
 
+/** One claim per sentence and source, in the order the server lists them. */
+function claimOf(flag: CitationFlag, what: string): FlaggedClaim | null {
+  const claim = flag.claimSentence?.trim()
+  if (!claim) return null
+  const source = [sourceName(flag), flag.sourceTitle?.trim() || flag.doi?.trim()].filter(Boolean).join(' · ')
+  const abstractOnly = flag.coverage === 'MetadataOnly' || flag.coverage === 'Abstract'
+  return {
+    flagId: flag.id, claim, source: source || null, reason: flag.llmReasoning?.trim() || `${what[0].toUpperCase()}${what.slice(1)}.`,
+    keepReason: abstractOnly ? 'Checked against the abstract only. Check the full text before you dismiss it.' : null,
+  }
+}
+
 function citationMessage(raw: string, what: string, sources: string[]): string {
   const base = raw ? `${raw}: ${what}.` : `${what[0].toUpperCase()}${what.slice(1)}.`
   return sources.length ? `${base} Sources concerned: ${sources.join(', ')}.` : base
@@ -207,17 +233,20 @@ function citationMessage(raw: string, what: string, sources: string[]): string {
  * the sources concerned when the citation groups several.
  */
 function groupCitationFlags(sectionCode: string, flags: readonly CitationFlag[]): SectionFlag[] {
-  const groups = new Map<string, { id: string; raw: string; what: string; sources: string[] }>()
+  const groups = new Map<string, { id: string; raw: string; what: string; sources: string[]; claims: FlaggedClaim[] }>()
   for (const flag of flags) {
     const what = reasonsOf(flag)
     const key = `${flag.citationRawText}\u0000${what}`
     let group = groups.get(key)
-    if (!group) { group = { id: flag.id, raw: flag.citationRawText, what, sources: [] }; groups.set(key, group) }
+    if (!group) { group = { id: flag.id, raw: flag.citationRawText, what, sources: [], claims: [] }; groups.set(key, group) }
     const name = flag.citationRawText.includes(';') ? sourceName(flag) : null
     if (name && !group.sources.includes(name)) group.sources.push(name)
+    const claim = claimOf(flag, what)
+    if (claim) group.claims.push(claim)
   }
   return [...groups.values()].map(g => ({
     id: g.id, sectionCode, kind: 'citation', message: citationMessage(g.raw, g.what, g.sources),
+    ...(g.claims.length ? { claims: g.claims } : {}),
   }))
 }
 

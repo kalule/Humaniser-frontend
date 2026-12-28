@@ -8,8 +8,9 @@ import { btn } from '../../components/literatureReview/styles'
 import { DocumentList, type DocumentListEntry } from '../../components/app/DocumentList'
 import { ProposalSetupDialog, type ProposalSetup } from '../../components/research-design/ProposalSetupDialog'
 import { useTopicPrefill } from '../../hooks/useTopicPrefill'
+import { useDesignFirst } from '../../hooks/useDesignFirst'
 import { AutonomousProposalModal, GenerationBanner, useAutonomousProposalFlow } from '../../components/app/AutonomousProposalTools'
-import type { AcademicLevel } from '../../types/research'
+import type { AcademicLevel, CitationStyle } from '../../types/research'
 import { researchApi } from '../../api/research'
 import { proposalJourneyApi } from '../../api/proposalJourney'
 import { useAuthStore } from '../../store/authStore'
@@ -30,7 +31,8 @@ export default function ProposalStudioPage() {
   const research = useResearchStore(), studio = useStudioStore(), library = useLibraryStore()
   // The automated writing flow: its own details form, then a live progress panel while sections are written.
   const auto = useAutonomousProposalFlow()
-  const [quick, setQuick] = useState<{ topic: string; level: AcademicLevel } | null>(null)
+  const [quick, setQuick] = useState<{ topic: string; level: AcademicLevel; citationStyle: CitationStyle } | null>(null)
+  const designFirst = useDesignFirst()
   // A topic handed over from the homepage opens the New proposal dialog with it filled in; nothing starts until the student does.
   const handoffTopic = useTopicPrefill()
   const [prefill, setPrefill] = useState(handoffTopic)
@@ -110,8 +112,8 @@ export default function ProposalStudioPage() {
       headerRight={<select aria-label="Sort proposals" className="rounded-lg border border-border bg-card p-2 text-sm" value={sort} onChange={e => setSort(e.target.value)}><option value="updated">Last modified</option><option value="title">Title</option><option value="created">Created</option></select>}
       emptyIcon={<FileText size={22} />} emptyTitle="No proposals here yet" emptySubtitle="Start a proposal or change the filter to find your saved work." />
     {entries.length > limit && <div className="flex justify-center mt-5"><Button variant="secondary" onClick={() => setLimit(v => v + 25)}>Load more ({entries.length - limit} remaining)</Button></div>}
-    {creating && <ProposalSetupDialog initialTopic={prefill ?? ''} onClose={() => { setCreating(false); setPrefill(null) }} onCreate={create} onAutomate={s => { setCreating(false); setPrefill(null); setQuick({ topic: s.topic, level: s.academicLevel }) }} />}
-    {quick && <AutonomousProposalModal initialTitle={quick.topic} initialLevel={quick.level} onClose={() => setQuick(null)}
+    {creating && <ProposalSetupDialog initialTopic={prefill ?? ''} onClose={() => { setCreating(false); setPrefill(null) }} onCreate={create} onAutomate={s => { setCreating(false); setPrefill(null); setQuick({ topic: s.topic, level: s.academicLevel, citationStyle: s.citationStyle }) }} />}
+    {quick && <AutonomousProposalModal initialTitle={quick.topic} initialLevel={quick.level} initialCitationStyle={designFirst ? quick.citationStyle : undefined} onClose={() => setQuick(null)}
       onCreate={async config => { await auto.handleCreate(config); setQuick(null); void projects.refetch(); void journeys.refetch() }} />}
     {deleting && <Modal panelClassName="research-design" isOpen title={deletingBlock ? 'Stop writing before deleting' : 'Delete proposal?'} onClose={() => { if (!deleteBusy && !stopBusy) setDeleting(null) }}>
       {deletingBlock
