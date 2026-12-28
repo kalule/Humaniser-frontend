@@ -1,5 +1,5 @@
 import { resumeOnOpen } from '../../lib/proposalResume'
-import { isWrittenWithFaults } from '../../lib/proposalRun'
+import { hasPointsToReview, isWrittenWithFaults } from '../../lib/proposalRun'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -665,21 +665,24 @@ export function GenerationBanner({ gen, onOpenDocument, onResume, onCancel, onCl
 }) {
   const active = gen.phase === 'Starting' || gen.phase === 'Generating'
   const faults = isWrittenWithFaults({ status: gen.phase, reason: gen.reason })
+  const points = hasPointsToReview({ status: gen.phase, reason: gen.reason })
   const [confirmStop, setConfirmStop] = useState(false)
   const total = gen.totalCount ?? PROPOSAL_SECTION_COUNT
   const pct = Math.min(100, Math.round((gen.index / Math.max(1, total)) * 100))
   const headline = active ? (gen.stalled ? 'Waiting for the writing worker' : `Writing ${gen.currentLabel || 'your proposal'}`)
     : faults ? 'Proposal written. Needs attention'
     : gen.phase === 'NeedsReview' ? `Paused at ${gen.currentLabel || 'a section'} for your review`
+    : points ? 'Completed, with points to review'
     : gen.phase === 'Completed' ? 'Proposal written'
     : gen.phase === 'Cancelled' ? 'Run stopped' : 'Run stopped by an error'
   return (
     <div role="status" aria-live="polite" className="rounded-2xl border border-slate-200 bg-white shadow-sm px-5 py-3.5 flex flex-wrap items-center gap-x-4 gap-y-2">
       {active ? <Loader2 size={16} className="animate-spin text-[#7c3aed] shrink-0" aria-hidden />
-        : <span aria-hidden className={cn('w-2 h-2 rounded-full shrink-0', gen.phase === 'Completed' ? 'bg-emerald-500' : 'bg-amber-500')} />}
+        : <span aria-hidden className={cn('w-2 h-2 rounded-full shrink-0', gen.phase === 'Completed' && !points ? 'bg-emerald-500' : 'bg-amber-500')} />}
       <div className="min-w-0 flex-1 basis-60">
         <p className="text-[13px] font-semibold text-slate-800 truncate">{headline}</p>
         <p className="text-[12px] text-slate-500 truncate">{gen.title} · {gen.index} of {total} sections · {gen.words.toLocaleString()} words</p>
+        {points && <p className="text-[12px] text-amber-800">{gen.reason}</p>}
         {faults && <p className="text-[12px] text-amber-800">{gen.reason!.replace('Needs attention: t', 'T')}</p>}
         <div className="mt-1.5 h-1.5 rounded-full bg-slate-100 overflow-hidden">
           <div className="h-full bg-[#7c3aed] transition-all duration-500" style={{ width: `${pct}%` }} />

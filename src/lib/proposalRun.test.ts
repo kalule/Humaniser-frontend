@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationStatus } from '../types/research'
-import { isWrittenWithFaults, shouldResumeAfterApproval } from './proposalRun'
+import { autonomousStatusBadge, resumeOnOpen } from './proposalResume'
+import { hasPointsToReview, isWrittenWithFaults, shouldResumeAfterApproval } from './proposalRun'
 
 const status = (over: Partial<GenerationStatus>): GenerationStatus => ({
   status: 'NeedsReview', completedCount: 25, totalCount: 25, currentSection: null, wordsWritten: 9000, failedCount: 0, sectionsWaiting: [], ...over,
@@ -19,5 +20,24 @@ describe('a proposal that is written but still has faults', () => {
     expect(isWrittenWithFaults(paused)).toBe(false)
     expect(shouldResumeAfterApproval(paused)).toBe(true)
     expect(shouldResumeAfterApproval(status({ sectionsWaiting: [{ code: '3.3', state: 'Held', reason: 'x' } as never] }))).toBe(false)
+  })
+})
+
+describe('a proposal that is complete, with points to review', () => {
+  const points = status({ status: 'Completed', completedCount: 24, reason: 'Points to review: sections 3.3, 5.4. Research & Submission Review lists what each one needs.' })
+
+  it('is never restarted by opening the project, also when a section was not written', async () => {
+    let paid = 0
+    const api = { getGenerationStatus: async () => points, generateAutonomous: async () => { paid++; return points } }
+    expect(await resumeOnOpen('p', 500, api)).toBe(points)
+    expect(paid).toBe(0)
+    expect(shouldResumeAfterApproval(points)).toBe(false)
+  })
+
+  it('says so in the list, and a completed run without points stays as it was', () => {
+    expect(autonomousStatusBadge(points).label).toBe('Completed, with points to review')
+    const plain = status({ status: 'Completed' })
+    expect(hasPointsToReview(plain)).toBe(false)
+    expect(autonomousStatusBadge(plain).label).toBe('Complete')
   })
 })

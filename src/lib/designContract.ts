@@ -71,7 +71,7 @@ export const CONTRACT_FIELDS: readonly ContractFieldDef[] = [
   { key: 'sampleSizeBasis', group: 'Sample', label: 'Sample size basis', placeholder: 'e.g. Power analysis inputs; precision formula; saturation',
     sections: ['5.5'] },
   { key: 'analysisApproach', group: 'Delivery', label: 'Analysis approach', placeholder: 'e.g. Multiple regression; reflexive thematic analysis',
-    sections: ['0.0', '5.7a', '5.10', '5.12'] },
+    sections: ['5.10', '5.12'] },
   { key: 'software', group: 'Delivery', label: 'Analysis software', placeholder: 'e.g. SPSS for the survey, NVivo for interviews',
     sections: ['5.9', '5.10', '6.2'] },
   { key: 'dataCollector', group: 'Delivery', label: 'Who collects the data', placeholder: 'e.g. The researcher, personally',

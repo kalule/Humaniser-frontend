@@ -57,6 +57,13 @@ describe('GenerationProgressDialog', () => {
     expect(html).toContain('1 pending')
   })
 
+  it('shows a finished run with its points to review, and no pause', () => {
+    const html = render({ phase: 'Completed', completedCount: 3, currentSection: null, reason: 'Points to review: sections 1.2. Research & Submission Review lists what each one needs.' })
+    expect(html).toContain('Completed, with points to review')
+    expect(html).toContain('Points to review: sections 1.2.')
+    expect(html).not.toContain('Resume generation')
+  })
+
   it('shows a sections-based percentage on an accessible progress bar', () => {
     const html = render()
     // One saved section out of three = 33%; long sections cannot inflate progress.

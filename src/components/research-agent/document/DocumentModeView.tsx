@@ -19,7 +19,7 @@ import { canDraft, dedupeSections, documentStatus, DRAFT_AHEAD_KEY, hasSectionBo
 import { buildOutline, documentCounts, isCountedSection, sectionFlags, type SectionFlag } from '../../../lib/documentOutline'
 import { isStudentApproved, readStudentApprovals } from '../../../lib/studentApproval'
 import { followDraft, forgetDraft } from '../../../lib/liveDraftStore'
-import { isRunActive, isRunVisible, isWrittenWithFaults, useProposalRun, wordsForSection } from '../../../lib/proposalRun'
+import { hasPointsToReview, isRunActive, isRunVisible, isWrittenWithFaults, useProposalRun, wordsForSection } from '../../../lib/proposalRun'
 import { DocumentOutlineRail, type OutlineRow } from './DocumentOutlineRail'
 import { DocumentSectionBlock } from './DocumentSectionBlock'
 import { ProposalLayoutSwitch } from './ProposalLayoutSwitch'
@@ -355,6 +355,7 @@ export function DocumentModeView({ project, actionsRef, onActionsStateChange, on
     if (isRunActive(runStatus)) { if (where) logActivity(`Writing ${where}`, 'active') }
     else if (isWrittenWithFaults(runStatus)) logActivity('Finished writing. The final check left points to correct', 'error')
     else if (runStatus.status === 'NeedsReview') logActivity(`Paused at ${where ?? 'a section'} for your review`, 'error')
+    else if (hasPointsToReview(runStatus)) logActivity(`Finished writing the proposal. ${runStatus.reason}`)
     else if (runStatus.status === 'Completed') logActivity('Finished writing the proposal')
     else if (runStatus.status === 'Error') logActivity('The run stopped with an error', 'error')
   }, [runStatus, sectionLabel, logActivity])

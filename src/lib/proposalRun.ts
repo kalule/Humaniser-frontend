@@ -24,6 +24,13 @@ export const isWrittenWithFaults = (s: { status?: string; reason?: string | null
   s?.status === 'NeedsReview' && !!s.reason?.startsWith('Needs attention:')
 
 /**
+ * The run finished and left points for the student (Research:DesignFirst: a quality point never pauses a run). Nothing is
+ * restarted for them, so opening the project does not start a new paid run.
+ */
+export const hasPointsToReview = (s: { status?: string; reason?: string | null } | null | undefined) =>
+  s?.status === 'Completed' && !!s.reason?.startsWith('Points to review:')
+
+/**
  * After the student approves a section: the run stopped only for review, and the server lists nothing
  * still waiting on the student, so the run should carry on. An older server without the list never resumes.
  */

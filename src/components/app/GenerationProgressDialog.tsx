@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   AlertTriangle, BookText, Check, Circle, Loader2, Minimize2, Maximize2, X,
 } from 'lucide-react'
-import { isWrittenWithFaults } from '../../lib/proposalRun'
+import { hasPointsToReview, isWrittenWithFaults } from '../../lib/proposalRun'
 import { cn } from '../../lib/utils'
 import {
   buildProgressRows, estimateRemainingMs, formatClock, isGenerationActive,
@@ -51,7 +51,8 @@ const TERMINAL_MESSAGE: Partial<Record<GenerationPhase, string>> = {
   NeedsReview: 'Generation paused for evidence or consistency review. Review the current section in your workspace, then click Resume generation here.',
 }
 
-function headline(phase: GenerationPhase, faults: boolean): string {
+function headline(phase: GenerationPhase, faults: boolean, points: boolean): string {
+  if (points) return 'Completed, with points to review'
   if (faults) return 'Proposal written. Needs attention'
   switch (phase) {
     case 'Starting': return 'Waiting for generation worker?'
@@ -197,7 +198,8 @@ export function GenerationProgressDialog(props: GenerationProgressProps) {
 
   // Written, but the final check of the Word file left faults: there is nothing to resume.
   const faults = isWrittenWithFaults({ status: phase, reason: props.reason })
-  const bannerMessage = faults ? props.reason!.replace('Needs attention: t', 'T') : TERMINAL_MESSAGE[phase]
+  const points = hasPointsToReview({ status: phase, reason: props.reason })
+  const bannerMessage = points ? props.reason! : faults ? props.reason!.replace('Needs attention: t', 'T') : TERMINAL_MESSAGE[phase]
   const hasContent = sections.some(s => s.content)
 
   return createPortal(
@@ -222,7 +224,7 @@ export function GenerationProgressDialog(props: GenerationProgressProps) {
                 : <AlertTriangle size={18} aria-hidden />}
             </span>
             <div className="min-w-0">
-              <h2 id="gen-progress-title" className="text-[15px] font-semibold text-slate-900">{phase === 'Completed' && !fullyComplete ? 'Generation incomplete' : headline(phase, faults)}</h2>
+              <h2 id="gen-progress-title" className="text-[15px] font-semibold text-slate-900">{phase === 'Completed' && !fullyComplete && !points ? 'Generation incomplete' : headline(phase, faults, points)}</h2>
               <p className="text-[12px] text-slate-500 truncate" aria-live="polite">
                 {completedLabel}
                 {props.title ? <span className="text-slate-400"> · {props.title}</span> : null}
