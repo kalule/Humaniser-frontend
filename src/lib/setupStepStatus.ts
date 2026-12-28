@@ -34,9 +34,9 @@ function hasValue(id: SetupStepId, p: ProjectLike): boolean {
     // Location can be switched off; an intentionally skipped step has nothing left to fill in.
     case 'location':         return (p.sectionContent?.['location-enabled'] ?? 'true') === 'false' || !!p.studyLocation?.trim()
     case 'methodology-type': return !!p.methodologyType
-    // A chosen mode with no sources is not "Pre-filled". Saved-source imports are not visible here (they live
-    // server-side), so hasChosenPapers or a confirmation also counts: the server records one only when there is a source.
-    case 'literature':       return !!p.gatherMode && hasLiterature(p)
+    // Web (alone or with documents) needs no source from the student: the app searches for papers itself. "My Documents"
+    // does. Saved-source imports are not visible here (they live server-side), so hasChosenPapers or a confirmation also counts.
+    case 'literature':       return p.gatherMode === 'web' || p.gatherMode === 'hybrid' || (!!p.gatherMode && hasLiterature(p))
   }
 }
 

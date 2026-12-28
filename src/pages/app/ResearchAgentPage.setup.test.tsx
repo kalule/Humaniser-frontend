@@ -52,7 +52,7 @@ vi.mock('../../api/client', () => {
       const from = server.project.currentStep as number
       const to = body.currentStep as number
       const content = body.sectionContent as Record<string, string>
-      const hasSources = !!content.literature?.trim()
+      const hasSources = body.gatherMode === 'web' || body.gatherMode === 'hybrid' || !!content.literature?.trim()
       const missing: string[] = []
       const leaves = (step: number) => to > from && step >= from && step < to
       if (leaves(0) && !body.selectedTopic) missing.push('Choose or confirm a research topic.')
@@ -163,9 +163,19 @@ describe('PS-08: the topic typed when the proposal was created', () => {
 })
 
 describe('PS-07 and PS-21: a step is confirmed when the server accepts it', () => {
+  it.each(['web', 'documents'])('moves on from Literature Gathering with only Web showing (stored mode: %s)', async gatherMode => {
+    start({ currentStep: 4, gatherMode })
+    open(); await settle()
+    fireEvent.click(next()); await settle()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(server.project.gatherMode).toBe('web')
+    expect(confirmedOnServer()).toEqual(['literature'])
+  })
+
   it('stays "Needs attention" after the server refuses it', async () => {
     start({ currentStep: 4 })
     open(); await settle()
+    fireEvent.click(screen.getByRole('radio', { name: /My Documents/ })); await settle()
     fireEvent.click(next()); await settle()
     expect(toast.error).toHaveBeenCalledWith('Add at least one source.')
     expect(within(railRow(/Literature Gathering/)).getByText('Needs attention')).toBeTruthy()
@@ -193,7 +203,7 @@ describe('PS-07 and PS-21: a step is confirmed when the server accepts it', () =
 
   it('moves what an older version kept in the browser to the server, except a step with nothing in it', async () => {
     localStorage.setItem('ra-confirmed-steps:p1', JSON.stringify(['location', 'literature']))
-    start({ currentStep: 6 })
+    start({ currentStep: 6, gatherMode: 'documents' })
     open(); await settle()
     expect(confirmedOnServer()).toEqual(['location'])
     expect(within(railRow(/Literature Gathering/)).getByText('Needs attention')).toBeTruthy()
@@ -290,6 +300,7 @@ describe('Phase 5: what the page shows', () => {
   it('PS-18: the sidebar stops asking for a source once papers were chosen', async () => {
     start({ currentStep: 4 })
     open(); await settle()
+    fireEvent.click(screen.getByRole('radio', { name: /My Documents/ })); await settle()
     expect(railRow(/Literature Gathering/).textContent).toMatch(/Add at least 1 source/)
     cleanup()
     server.literature = [{ id: 'l1', title: 'A chosen paper', authors: 'A', year: 2020, source: 'openalex', includedByStudent: true }]

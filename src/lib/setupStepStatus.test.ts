@@ -46,17 +46,21 @@ describe('deriveStepStatuses', () => {
     const s = deriveStepStatuses({ ...base, confirmedMethodology: {} } as never, [{ isMethodologyStale: true }], new Set())
     expect(s['methodology-type']).toBe('out-of-date')
   })
-  it('does not call a literature step with no sources "pre-filled"', () => {
-    const empty = { ...base, sectionContent: {} } as never
+  it('needs no source from the student once Web is chosen', () => {
+    for (const gatherMode of ['web', 'hybrid'])
+      expect(deriveStepStatuses({ ...base, gatherMode, sectionContent: {} } as never, [], new Set()).literature).toBe('prefilled-review')
+  })
+  it('does not call a documents-only literature step with no sources "pre-filled"', () => {
+    const empty = { ...base, gatherMode: 'documents', sectionContent: {} } as never
     expect(deriveStepStatuses(empty, [], new Set()).literature).toBe('needs-attention')
     expect(deriveStepStatuses(empty, [], new Set(['literature'])).literature).toBe('confirmed')
   })
   it('counts papers chosen from Saved Sources as literature, before the step is confirmed', () => {
-    const empty = { ...base, sectionContent: {} } as never
+    const empty = { ...base, gatherMode: 'documents', sectionContent: {} } as never
     expect(deriveStepStatuses(empty, [], new Set(), true).literature).toBe('prefilled-review')
   })
   it('counts picked library documents as literature', () => {
-    const docs = { ...base, sectionContent: {}, selectedLibraryDocumentIds: ['d1'] } as never
+    const docs = { ...base, gatherMode: 'documents', sectionContent: {}, selectedLibraryDocumentIds: ['d1'] } as never
     expect(deriveStepStatuses(docs, [], new Set()).literature).toBe('prefilled-review')
   })
   it('counts a server-confirmed methodology as confirmed', () => {
@@ -84,7 +88,7 @@ describe('setupStatusReason', () => {
       const reason = setupStatusReason(id, 'needs-attention', { gatherMode: null })
       expect(reason, id).toBeTruthy()
     }
-    expect(setupStatusReason('literature', 'needs-attention', { gatherMode: 'web' })).toBe('Add at least 1 source')
+    expect(setupStatusReason('literature', 'needs-attention', { gatherMode: 'documents' })).toBe('Add at least 1 source')
     expect(setupStatusReason('literature', 'needs-attention', { gatherMode: null })).toBe('Choose how to gather literature')
   })
   it('explains an out-of-date step and says nothing for finished ones', () => {

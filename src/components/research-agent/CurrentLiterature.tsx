@@ -8,6 +8,8 @@ interface Props {
   webEntries: string[]
   savedTitles: string[]
   onRemoveWeb?: (entry: string) => void
+  /** The app searches for papers itself, so the student can continue without adding any. */
+  searchesWeb?: boolean
 }
 
 const plural = (n: number) => `${n} source${n === 1 ? '' : 's'}`
@@ -37,7 +39,7 @@ function Group({ title, items, onRemove }: { title: string; items: string[]; onR
 }
 
 /** What this project already holds, so a "Pre-filled · review" step can actually be reviewed. */
-export function CurrentLiterature({ counts, documentTitles, webEntries, savedTitles, onRemoveWeb }: Props) {
+export function CurrentLiterature({ counts, documentTitles, webEntries, savedTitles, onRemoveWeb, searchesWeb = false }: Props) {
   const [open, setOpen] = useState(false)
   const listId = useId()
 
@@ -46,8 +48,12 @@ export function CurrentLiterature({ counts, documentTitles, webEntries, savedTit
       <div className="rounded-xl border border-dashed border-slate-300 p-4 flex items-center gap-3">
         <BookOpen size={16} className="shrink-0 text-slate-600" aria-hidden="true" />
         <div>
-          <p className="text-[13px] font-semibold text-slate-800">No sources yet</p>
-          <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>Add documents, paste references, or choose saved sources below.</p>
+          <p className="text-[13px] font-semibold text-slate-800">{searchesWeb ? 'Papers will be found for you' : 'No sources yet'}</p>
+          <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            {searchesWeb
+              ? 'You can continue now. The app searches for papers on your topic. Adding your own is optional.'
+              : 'Add documents, paste references, or choose saved sources below.'}
+          </p>
         </div>
       </div>
     )

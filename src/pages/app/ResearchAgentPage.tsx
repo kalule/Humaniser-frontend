@@ -1500,6 +1500,11 @@ function LiteratureStep({
     : storedMode === 'documents' && hasPickedDocs ? 'documents'
     : 'web'
   const [mode,           setMode]          = useState<LitMode>(initialMode)
+  // The page shows Web for an old "documents" default with nothing picked; keep the value that is sent the same as the one shown.
+  const showsWebForOldDefault = mode === 'web' && project.gatherMode === 'documents'
+  useEffect(() => {
+    if (showsWebForOldDefault) updateProject(project.id, { gatherMode: 'web' })
+  }, [showsWebForOldDefault, project.id, updateProject])
   const [selectedFolder, setSelectedFolder] = useState<string>('all')
   // Hydrated from the real persisted field — previously this always started
   // empty on mount even when documents had already been picked, so reloading
@@ -1593,8 +1598,8 @@ function LiteratureStep({
   ]
   const MODE_HELP: Record<LitMode, string> = {
     documents: 'My Documents: pick files you uploaded to your library.',
-    web:       'Web: paste DOIs, URLs or references. Saved sources are papers you kept from earlier searches.',
-    hybrid:    'Both: use your documents and pasted web references together.',
+    web:       'Web: the app finds papers on your topic. You can also paste DOIs, URLs or references, or add papers you saved earlier.',
+    hybrid:    'Both: use your documents together with papers found on the web and references you paste.',
   }
   const documentTitles = documents.filter(d => selectedDocIds.has(d.id)).map(d => d.title)
   const savedTitles = chosenPapers(webVal, fetched).map(l => l.title)
@@ -1709,6 +1714,7 @@ function LiteratureStep({
             webEntries={webLines(webVal)}
             savedTitles={savedTitles}
             onRemoveWeb={handleRemoveWeb}
+            searchesWeb={mode !== 'documents'}
           />
         </div>
 

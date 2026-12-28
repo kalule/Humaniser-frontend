@@ -12,6 +12,12 @@ describe('CurrentLiterature', () => {
     expect(screen.queryByText('View list')).toBeNull()
   })
 
+  it('says the student can continue without sources when the app searches the web', () => {
+    render(<CurrentLiterature counts={{ documents: 0, web: 0, saved: 0, total: 0 }} documentTitles={[]} webEntries={[]} savedTitles={[]} searchesWeb />)
+    expect(screen.getByText(/You can continue now/)).toBeTruthy()
+    expect(screen.queryByText('No sources yet')).toBeNull()
+  })
+
   it('summarises the split, omitting zero types, and expands the list', () => {
     const onRemoveWeb = vi.fn()
     render(
