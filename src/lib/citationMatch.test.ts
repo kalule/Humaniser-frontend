@@ -218,12 +218,29 @@ describe('resolveHitAgainstLiterature — the section settles a same-author, sam
     expect(resolve('Yang et al., 2025', [noDoi, expansion], mixed).candidates).toHaveLength(2)
   })
 
+  // Paid runs, 25 December 2026. Same case as the backend's A_listed_paper_without_a_doi_is_known_by_its_title.
+  it('knows a listed paper without a DOI by its title', () => {
+    const trial = lit({ id: 'trial', title: 'Wage subsidies and youth employment: Evidence from a trial', authors: 'James Levinsohn, Neil Rankin, Gareth Roberts', year: 2014, doi: undefined })
+    const chapter = lit({ id: 'chapter', title: 'Youth unemployment policy', authors: 'James Levinsohn', year: 2014, doi: '10.1000/chapter' })
+    const r = resolve('Levinsohn et al., 2014', [chapter, trial], list(entry(trial, 'Levinsohn, J., Rankin, N., Roberts, G.')))
+    expect(r).toMatchObject({ displayTitle: trial.title, candidates: undefined })
+  })
+
   const goel = lit({ id: 'goel', title: 'Sparse', authors: 'Ravi Kumar, Sunil Goel', year: 2025, doi: '10.1000/goel' })
   const patel = lit({ id: 'patel', title: 'Dense', authors: 'Vijay Kumar, Dev Patel', year: 2025, doi: '10.1000/patel' })
 
   it('uses co-authors that name one paper, and trusts neither when they contradict the list', () => {
     expect(resolve('Kumar and Patel, 2025', [goel, patel])).toMatchObject({ doi: '10.1000/patel', candidates: undefined })
     expect(resolve('Kumar and Patel, 2025', [goel, patel], list(entry(goel, 'Kumar, R., Goel, S.'))).candidates).toHaveLength(2)
+  })
+
+  // Paid run 2026-12-24: same case as the backend's Leading_authors_who_share_one_surname_... test.
+  it('tells two papers apart when the leading authors share one surname', () => {
+    const aspects = lit({ id: 'aspects', title: 'Aspect queries', authors: 'Jianyou Wang, Kaicheng Wang, Xiaoyue Wang, Prudhviraj Naidu', year: 2023, doi: '10.1000/aspects' })
+    const expansion = lit({ id: 'expansion', title: 'Query expansion', authors: 'Liang Wang, Nan Yang, Furu Wei', year: 2023, doi: '10.1000/expansion' })
+    const both = list(entry(aspects, 'Wang, J., Wang, K.'), entry(expansion, 'Wang, L., Yang, N., Wei, F.'))
+    for (const rows of [[aspects, expansion], [expansion, aspects]])
+      expect(resolve('Wang, Wang, et al., 2023', rows, both)).toMatchObject({ doi: aspects.doi, candidates: undefined })
   })
 
   // Third retest 2026-12-24: same cases as the backend's Two_et_al_papers_cited_in_one_section_... test.

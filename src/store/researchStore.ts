@@ -81,6 +81,8 @@ interface ResearchStore {
   validateAlignment:   (projectId: string) => Promise<AlignmentValidationResult>
   validateQuality:     (projectId: string) => Promise<AlignmentValidationResult>
   exportDocx:          (projectId: string, acknowledgeCitationIssues?: boolean, asDraft?: boolean, includeCitationAudit?: boolean) => Promise<void>
+  /** Goes up with every proposal download, so that the review panel reads the new final check. Not persisted. */
+  exportTick:          number
   patchSection:        (projectId: string, section: ProjectSection) => void
 
   // ── Ethics checklist cache — keyed by projectId, not persisted (see partialize below).
@@ -506,12 +508,15 @@ export const useResearchStore = create<ResearchStore>()(
       validateQuality: async (projectId) =>
         researchApi.validateQuality(projectId),
 
+      exportTick: 0,
+
       exportDocx: async (projectId, acknowledgeCitationIssues = false, asDraft = false, includeCitationAudit = false) => {
-        const blob = await researchApi.exportDocx(projectId, acknowledgeCitationIssues, asDraft, includeCitationAudit)
+        const { blob, name } = await researchApi.exportDocx(projectId, acknowledgeCitationIssues, asDraft, includeCitationAudit)
+        set(s => ({ exportTick: s.exportTick + 1 }))
         const url  = URL.createObjectURL(blob)
         const a    = document.createElement('a')
         a.href     = url
-        a.download = `research-proposal-${new Date().toISOString().slice(0, 10)}.docx`
+        a.download = name ?? `research-proposal-${new Date().toISOString().slice(0, 10)}.docx`
         a.click()
         URL.revokeObjectURL(url)
       },

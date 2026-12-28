@@ -66,6 +66,15 @@ describe('GenerationProgressDialog', () => {
     expect(html).toMatch(/600 \/ 1\D?500 words/)
   })
 
+  it('says a written proposal with faults needs attention, and offers nothing to resume', () => {
+    const html = render({ phase: 'NeedsReview', completedCount: 3, onResume: () => {},
+      reason: 'Needs attention: the final check of the Word file found 2 point(s) to correct. The review panel lists them.' })
+    expect(html).toContain('Proposal written. Needs attention')
+    expect(html).toContain('The final check of the Word file found 2 point(s) to correct')
+    expect(html).not.toContain('Resume generation')
+    expect(render({ phase: 'NeedsReview', reason: 'Needs review: 2.0', onResume: () => {} })).toContain('Resume generation')
+  })
+
   it('offers Stop (not Done) while running, and hides the clock when the start time is unknown', () => {
     const html = render()
     expect(html).toContain('>Stop<')

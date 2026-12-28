@@ -1,4 +1,5 @@
 import { resumeOnOpen } from '../../lib/proposalResume'
+import { isWrittenWithFaults } from '../../lib/proposalRun'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -12,7 +13,7 @@ import { useResearchStore } from '../../store/researchStore'
 import { useAuthStore } from '../../store/authStore'
 import { useUiStore } from '../../store/uiStore'
 import { CREDIT_COSTS } from '../../config/creditCosts'
-import { startAutonomousProposal } from '../../lib/startAutonomousProposal'
+import { confirmedMethodology, startAutonomousProposal } from '../../lib/startAutonomousProposal'
 import { generationSignature, recoverProposalGeneration } from '../../lib/proposalGenerationRecovery'
 import { findSimilarPapers, MIN_QUERY_LENGTH, type LiteratureCitation } from '../../api/semanticScholar'
 import { CHAPTER_STEPS } from '../../data/proposalOutline'
@@ -635,6 +636,8 @@ export interface GenerationState {
   totalCount?: number
   words:        number
   failedCount:  number
+  /** Why the run is in this state, in the server's words. */
+  reason?:      string | null
   articleView:  boolean
   lastActivity?: string | null
   stalled:      boolean
@@ -661,10 +664,12 @@ export function GenerationBanner({ gen, onOpenDocument, onResume, onCancel, onCl
   resuming:       boolean
 }) {
   const active = gen.phase === 'Starting' || gen.phase === 'Generating'
+  const faults = isWrittenWithFaults({ status: gen.phase, reason: gen.reason })
   const [confirmStop, setConfirmStop] = useState(false)
   const total = gen.totalCount ?? PROPOSAL_SECTION_COUNT
   const pct = Math.min(100, Math.round((gen.index / Math.max(1, total)) * 100))
   const headline = active ? (gen.stalled ? 'Waiting for the writing worker' : `Writing ${gen.currentLabel || 'your proposal'}`)
+    : faults ? 'Proposal written. Needs attention'
     : gen.phase === 'NeedsReview' ? `Paused at ${gen.currentLabel || 'a section'} for your review`
     : gen.phase === 'Completed' ? 'Proposal written'
     : gen.phase === 'Cancelled' ? 'Run stopped' : 'Run stopped by an error'
@@ -675,6 +680,7 @@ export function GenerationBanner({ gen, onOpenDocument, onResume, onCancel, onCl
       <div className="min-w-0 flex-1 basis-60">
         <p className="text-[13px] font-semibold text-slate-800 truncate">{headline}</p>
         <p className="text-[12px] text-slate-500 truncate">{gen.title} · {gen.index} of {total} sections · {gen.words.toLocaleString()} words</p>
+        {faults && <p className="text-[12px] text-amber-800">{gen.reason!.replace('Needs attention: t', 'T')}</p>}
         <div className="mt-1.5 h-1.5 rounded-full bg-slate-100 overflow-hidden">
           <div className="h-full bg-[#7c3aed] transition-all duration-500" style={{ width: `${pct}%` }} />
         </div>
@@ -683,7 +689,7 @@ export function GenerationBanner({ gen, onOpenDocument, onResume, onCancel, onCl
         <button type="button" onClick={onOpenDocument} className="rounded-full bg-[#7c3aed] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#6d28d9]">
           {active ? 'Watch it write' : 'Open document'}
         </button>
-        {!active && gen.phase !== 'Completed' && (
+        {!active && gen.phase !== 'Completed' && !faults && (
           <button type="button" onClick={onResume} disabled={resuming} className="rounded-full border border-slate-300 px-4 py-1.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
             {resuming ? 'Resuming…' : 'Resume'}
           </button>
@@ -731,6 +737,7 @@ export function GenerationPanel({ gen, onToggleArticleView, onCancel, onClose, o
     <GenerationProgressDialog
       title={gen.title}
       phase={gen.phase}
+      reason={gen.reason}
       completedCount={gen.index}
       totalCount={gen.totalCount ?? PROPOSAL_SECTION_COUNT}
       currentSection={gen.currentSection}
@@ -845,6 +852,7 @@ export function useAutonomousProposalFlow() {
             totalCount: status.totalCount,
             words:        status.wordsWritten,
             failedCount:  status.failedCount,
+            reason:       status.reason,
             articleView:  false,
             stalled:      false,
           }))
@@ -901,6 +909,7 @@ export function useAutonomousProposalFlow() {
           totalCount: status.totalCount,
           words:        status.wordsWritten,
           failedCount:  status.failedCount,
+          reason:       status.reason,
           stalled,
         } : g)
 
@@ -991,7 +1000,7 @@ export function useAutonomousProposalFlow() {
       // citationStyle/sectionContent set here once syncProject actually
       // pushes them, so this must happen before starting the job.
       await researchStore.syncProject(project.id)
-      await startAutonomousProposal(project.id, { methodologyType: config.methodologyType, dataCollectionApproach: config.dataCollectionApproach }, perSectionWords)
+      await startAutonomousProposal(project.id, confirmedMethodology(config), perSectionWords)
       setShowCreateModal(false)
       // Enqueues ProposalGenerationJob server-side (Hangfire) and returns immediately. The student
       // watches it in the document itself: the workspace's Document view streams each section in
@@ -1026,7 +1035,7 @@ export function useAutonomousProposalFlow() {
       const target = gen.perSectionWords ?? (Number.isFinite(parsed) && parsed > 0 ? parsed : 500)
       const status = await researchStore.generateAutonomous(projectId, target)
       progressRef.current = { projectId, key: `${status.completedCount}|${status.currentSection}|${status.wordsWritten}`, since: Date.now() }
-      setGen(g => g?.projectId === projectId ? { ...g, phase: status.status, index: status.completedCount, currentSection: status.currentSection, currentLabel: labelForSectionCode(status.currentSection), totalCount: status.totalCount, words: status.wordsWritten, failedCount: status.failedCount, stalled: false, articleView: false, startedAt: Date.now(), perSectionWords: target } : g)
+      setGen(g => g?.projectId === projectId ? { ...g, phase: status.status, index: status.completedCount, currentSection: status.currentSection, currentLabel: labelForSectionCode(status.currentSection), totalCount: status.totalCount, words: status.wordsWritten, failedCount: status.failedCount, reason: status.reason, stalled: false, articleView: false, startedAt: Date.now(), perSectionWords: target } : g)
       setPollRevision(v => v + 1)
       // Watch the resumed run where it writes: in the document.
       navigate(documentViewUrl(projectId))
