@@ -1,4 +1,5 @@
 import type { GenerationPhase, ProjectSection } from '../types/research'
+import { getStepLabel } from '../data/proposalOutline'
 
 // Pure view-model for the proposal generation progress dialog. Everything here is derived from
 // data the app already polls (generation-status + the project's sections); nothing is invented —
@@ -32,7 +33,7 @@ export function isGenerationActive(phase: GenerationPhase): boolean {
 
 export function buildProgressRows(args: {
   steps:          ProgressStep[]
-  sections:       Pick<ProjectSection, 'code' | 'status' | 'wordCount' | 'generationError'>[]
+  sections:       Pick<ProjectSection, 'code' | 'status' | 'wordCount' | 'generationError' | 'profileTitle' | 'isHidden'>[]
   currentSection: string | null | undefined
   phase:          GenerationPhase
   targetWords:    number
@@ -41,7 +42,7 @@ export function buildProgressRows(args: {
   const active = isGenerationActive(phase)
 
   return steps
-    .filter(s => s.sectionKey)
+    .filter(s => s.sectionKey && !sections.find(x => x.code === s.sectionKey)?.isHidden)
     .map(step => {
       const code = step.sectionKey!
       const section = sections.find(s => s.code === code)
@@ -53,7 +54,7 @@ export function buildProgressRows(args: {
       else if (section?.generationError) state = 'failed'
       else state = 'queued'
 
-      return { code, label: step.label, state, words: state === 'complete' ? section!.wordCount : 0, target: targetWords }
+      return { code, label: getStepLabel(step, undefined, section), state, words: state === 'complete' ? section!.wordCount : 0, target: targetWords }
     })
 }
 

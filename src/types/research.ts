@@ -418,6 +418,10 @@ export interface ProjectSection {
   // the METHODOLOGY_NOT_CONFIRMED generation/approval gate.
   isApplicableForMethodology: boolean
   notApplicableReason: string | null
+  /** The heading this study's design gives the section ("Data and Study Period"). Null: the standard heading. */
+  profileTitle?: string | null
+  /** True when the design has no such section at all (never true of a section with text): it is left out of every list. */
+  isHidden?: boolean
   // True when this section's approved/drafted content was generated against a methodology version
   // the project has since moved past (a genuine Confirm-Methodology change) and needs re-review.
   isMethodologyStale: boolean

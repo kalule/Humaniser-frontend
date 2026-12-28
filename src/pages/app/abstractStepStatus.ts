@@ -1,6 +1,8 @@
 export type AbstractPrerequisiteSection = {
   code: string
   status: string
+  /** The heading the study's design gives the section, when it has its own. */
+  profileTitle?: string | null
   /** The Abstract's derived workflow (proposals): dependsOn is the required set for the confirmed design. */
   workflow?: { dependsOn: string[] } | null
 }
@@ -28,7 +30,8 @@ export function abstractRequiredCodes(sections: readonly AbstractPrerequisiteSec
 export function abstractLockedReason(sections: readonly AbstractPrerequisiteSection[], documentType: string): string {
   if (documentType === 'Thesis' || documentType === 'Dissertation')
     return 'Unlocks after Conclusion (8.0) and Recommendations (8.1) are approved'
-  const names = abstractRequiredCodes(sections).map(code => PREREQUISITE_NAMES[code] ?? code)
+  const names = abstractRequiredCodes(sections).map(code =>
+    sections.find(section => section.code === code)?.profileTitle || PREREQUISITE_NAMES[code] || code)
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
   return `Unlocks after ${list} are approved`
 }

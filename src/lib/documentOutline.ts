@@ -51,7 +51,7 @@ const NON_DOCUMENT_CODES = new Set(['defence'])
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 export function buildOutline(sections: readonly ProjectSection[], documentType?: string, layout?: string | null): OutlineChapter[] {
-  const ordered = sections.filter(s => !NON_DOCUMENT_CODES.has(s.code)).sort((a, b) => a.order - b.order)
+  const ordered = sections.filter(s => !NON_DOCUMENT_CODES.has(s.code) && !s.isHidden).sort((a, b) => a.order - b.order)
   if (!isThesisDocument(documentType) && parseProposalLayout(layout) === 'Compact') return compactOutline(ordered)
   const abstract = ordered.filter(s => s.code === '0.0')
   const byChapter = new Map<number, ProjectSection[]>()

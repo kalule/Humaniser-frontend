@@ -57,7 +57,11 @@ export const STEPS: {
 // frontend-only relabel, not a rename of the canonical stored SectionTitle — changing the stored
 // title would desync already-generated section headers and the bibliography/full-document
 // compilation, which read SectionTitle verbatim.
-export function getStepLabel(step: { id: string; label: string }, methodologyType?: string): string {
+// A heading the server gives the section for the study's design (profileTitle) comes before both.
+export function getStepLabel(
+  step: { id: string; label: string }, methodologyType?: string, section?: { profileTitle?: string | null } | null,
+): string {
+  if (section?.profileTitle) return `${step.id} ${section.profileTitle}`
   if (methodologyType === 'Qualitative') {
     if (step.id === '5.7') return '5.7 Key Research Constructs'
     if (step.id === '5.9') return '5.9 Trustworthiness'

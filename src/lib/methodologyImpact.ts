@@ -1,11 +1,14 @@
 import type { ProjectSection } from '../types/research'
-import { STEPS } from '../data/proposalOutline'
+import { STEPS, getStepLabel } from '../data/proposalOutline'
 import { METHODOLOGY_SENSITIVE_SECTIONS } from './sectionWorkflow'
 import type { NoticeSection } from '../components/research-agent/FinishedProposalNotice'
 
-type SectionLike = Pick<ProjectSection, 'code' | 'status' | 'isApplicableForMethodology'>
+type SectionLike = Pick<ProjectSection, 'code' | 'status' | 'isApplicableForMethodology' | 'profileTitle'>
 
-const labelFor = (code: string) => STEPS.find(s => s.id === code)?.label ?? code
+const labelFor = (s: SectionLike) => {
+  const step = STEPS.find(x => x.id === s.code)
+  return step ? getStepLabel(step, undefined, s) : s.code
+}
 
 /**
  * Methodology-dependent sections (same list as the server's MethodologySensitiveSectionCodes) that apply
@@ -14,7 +17,7 @@ const labelFor = (code: string) => STEPS.find(s => s.id === code)?.label ?? code
 export function methodologyDependentSections(sections: readonly SectionLike[]): NoticeSection[] {
   return sections
     .filter(s => METHODOLOGY_SENSITIVE_SECTIONS.has(s.code) && s.isApplicableForMethodology !== false)
-    .map(s => ({ code: s.code, label: labelFor(s.code), status: s.status }))
+    .map(s => ({ code: s.code, label: labelFor(s), status: s.status }))
 }
 
 /** Dependent sections that are Approved: the ones a methodology change would flag as Review needed. */

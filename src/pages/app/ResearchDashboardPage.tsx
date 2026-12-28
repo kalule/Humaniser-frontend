@@ -2280,6 +2280,7 @@ export default function ResearchDashboardPage() {
   const hypothesesNotApplicable = project?.methodologyType?.trim().toLowerCase() === 'qualitative'
   const hasRemainingSections = !sections || CHAPTER_STEPS.some(
     step => !(hypothesesNotApplicable && step.sectionKey === '4.4') &&
+      !sections.find(s => s.code === step.sectionKey)?.isHidden &&
       (sections.find(s => s.code === step.sectionKey)?.status ?? 'NotStarted') !== 'Approved',
   )
 

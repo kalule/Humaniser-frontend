@@ -1380,7 +1380,9 @@ function SectionStep({ project, stepId }: {
 }) {
   const { setContent } = useResearchStore()
   const [generating, setGenerating] = useState(false)
-  const meta    = SECTION_PROMPTS[stepId]
+  const profileTitle = useResearchStore(s => s.sections[project.id]?.find(x => x.code === stepId)?.profileTitle)
+  const standard = SECTION_PROMPTS[stepId]
+  const meta    = standard && profileTitle ? { ...standard, heading: profileTitle } : standard
   const content = project.sectionContent[stepId] ?? ''
 
   // Wizard generation is a single blocking request (no Hangfire job / poll behind it), so unlike
@@ -1964,8 +1966,9 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
     }
   }
 
+  const labelOf = (step: typeof STEPS[0]) => getStepLabel(step, undefined, dbSections.find(s => s.code === step.id))
   // A location the student switched off is not a section waiting to be completed. Text already in it still shows.
-  const docSteps    = STEPS.filter(s => s.group !== 'output'
+  const docSteps    = STEPS.filter(s => s.group !== 'output' && !dbSections.find(x => x.code === s.id)?.isHidden
     && !(s.id === 'location' && project.sectionContent['location-enabled'] === 'false' && !getContent(s).trim()))
   const filledCount = docSteps.filter(s => getContent(s).trim()).length
 
@@ -1977,7 +1980,7 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
     for (const step of docSteps) {
       const content = getContent(step).trim()
       if (content) {
-        lines.push(`## ${step.label}`, '', content, '')
+        lines.push(`## ${labelOf(step)}`, '', content, '')
       }
     }
     await navigator.clipboard.writeText(lines.join('\n'))
@@ -2039,7 +2042,7 @@ function FullDocumentStep({ project }: { project: ResearchProject }) {
                     'flex-1 text-[13px] font-semibold',
                     content ? 'text-slate-800' : 'text-slate-400',
                   )}>
-                    {step.label}
+                    {labelOf(step)}
                   </span>
                   {content && (
                     <span className="text-[11px] text-slate-400 shrink-0">
@@ -2174,7 +2177,8 @@ function DownloadStep({ project }: { project: ResearchProject }) {
     }
   }
 
-  const docSteps    = STEPS.filter(s => s.group !== 'output')
+  const labelOf = (step: typeof STEPS[0]) => getStepLabel(step, undefined, dbSections.find(s => s.code === step.id))
+  const docSteps    = STEPS.filter(s => s.group !== 'output' && !dbSections.find(x => x.code === s.id)?.isHidden)
   const filledCount = docSteps.filter(s => getContent(s).trim()).length
 
   // "Drafted", not "ready": the checks below may still list issues in them.
@@ -2191,7 +2195,7 @@ function DownloadStep({ project }: { project: ResearchProject }) {
         const stepIdx = STEPS.findIndex(s => s.id === step.id)
         issues.push({
           code: step.id,
-          label: step.label,
+          label: labelOf(step),
           stepIdx,
           reason: 'Contains an unresolved "[CITATION NEEDED]" gap',
         })
@@ -2213,7 +2217,7 @@ function DownloadStep({ project }: { project: ResearchProject }) {
           const stepIdx = STEPS.findIndex(s => s.id === step.id)
           return {
             code: step.id,
-            label: step.label,
+            label: labelOf(step),
             stepIdx,
             reason: `${openFlags.length} flagged citation issue${openFlags.length > 1 ? 's' : ''} (unsupported claim or year)`,
           }
@@ -2354,7 +2358,7 @@ function DownloadStep({ project }: { project: ResearchProject }) {
       for (const step of docSteps) {
         const content = getContent(step)
         if (content?.trim()) {
-          lines.push(step.label.toUpperCase())
+          lines.push(labelOf(step).toUpperCase())
           lines.push('-'.repeat(40))
           lines.push(content.trim())
           lines.push('')
@@ -3479,7 +3483,7 @@ function StepRail({
   const chapterNodes: ChapterNode[] = (() => {
     const byNum = new Map<string, number[]>()
     STEPS.forEach((s, i) => {
-      if (s.group !== 'chapters') return
+      if (s.group !== 'chapters' || sections.find(x => x.code === s.id)?.isHidden) return
       const num = getChapterNumber(s.id) ?? s.id
       if (!byNum.has(num)) byNum.set(num, [])
       byNum.get(num)!.push(i)
@@ -3534,7 +3538,8 @@ function StepRail({
     const showEdited = statusText === 'Edited since approval'
     // Why a setup step needs attention, derived from the same data as its status.
     const reason = setupStatus ? setupStatusReason(step.id as SetupStepId, setupStatus, project) : null
-    const rowTitle = reason ? `${getStepLabel(step, project.methodologyType)} — ${reason}` : getStepLabel(step, project.methodologyType)
+    const label = getStepLabel(step, project.methodologyType, sec)
+    const rowTitle = reason ? `${label} — ${reason}` : label
     const basePad = 14 + indent
 
     return (
@@ -3582,7 +3587,7 @@ function StepRail({
             fontWeight: isActive || isNextUp ? 500 : 400,
           }}
         >
-          {getStepLabel(step, project.methodologyType)}
+          {label}
           {/* docs/OPEN_ITEMS.md #81 — not a substitute for the backend gate, just a visible signal
               a student can act on before hitting it. */}
           {sec?.isApplicableForMethodology === false && (
@@ -5758,9 +5763,10 @@ export default function ResearchAgentPage() {
     chaptersApproved: deriveProposalProgress(pageSections).approved,
     chaptersTotal:    deriveProposalProgress(pageSections).total,
   })
+  const currentStepLabel = getStepLabel(STEPS[currentStep], project.methodologyType, pageSections.find(s => s.code === STEPS[currentStep]?.id))
   const breadcrumbLabel = view === 'document' ? 'Whole document' : requestedSectionCode
     ? activeChapterSection ? readableStepLabel(`${activeChapterSection.code} ${activeChapterSection.title}`) : requestedSectionCode
-    : getStepLabel(STEPS[currentStep], project.methodologyType)
+    : currentStepLabel
 
   return (
     <div className="fixed inset-0 z-50 flex" style={{ background: 'var(--surface-page)' }}>
@@ -5828,7 +5834,7 @@ export default function ResearchAgentPage() {
                 : requestedSectionCode === '7.0' ? '7.0 Discussion'
                 : requestedSectionCode === '8.0' ? '8.0 Conclusion'
                 : requestedSectionCode
-              : getStepLabel(STEPS[currentStep], project.methodologyType)}
+              : currentStepLabel}
           </span>
 
           {/* Saved indicator — driven by the real syncProject state, not decorative copy. */}
@@ -5965,8 +5971,8 @@ export default function ResearchAgentPage() {
                     <StepHeader
                       eyebrow={STEPS[currentStep].group === 'setup'
                         ? `Setup step ${currentStep + 1} of ${SETUP_STEP_IDS.length}`
-                        : getStepLabel(STEPS[currentStep], project.methodologyType)}
-                      title={getStepLabel(STEPS[currentStep], project.methodologyType)}
+                        : currentStepLabel}
+                      title={currentStepLabel}
                       subtitle={STEPS[currentStep].description}
                     />
                   )}
